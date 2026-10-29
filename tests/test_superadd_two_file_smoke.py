@@ -76,7 +76,8 @@ def test_real_superadd_checkpoint_exports_and_reloads_with_trainer_parity(tmp_pa
     assert metadata["model"]["export_adapter"] == "superadd_native_v1"
     assert metadata["validation"]["status"] == "PASS"
 
-    device = "cuda" if config.superadd_precision == "float16" else "cpu"
+    # Replay the device actually validated by export; FP32 does not imply CPU parity.
+    device = str(metadata["validation"]["validation_device"])
     deployment = DeploymentPackage.load(report.package_directory, device=device)
     tolerance = float(metadata["validation"]["score_tolerance"])
     for expected in expected_predictions:
@@ -91,5 +92,5 @@ def test_real_superadd_checkpoint_exports_and_reloads_with_trainer_parity(tmp_pa
         assert np.isfinite(result.anomaly_map).all()
         assert result.decision_score == pytest.approx(expected.anomaly_score, abs=tolerance)
         assert result.anomaly_map.shape == trainer_map.shape
-        np.testing.assert_allclose(result.anomaly_map, trainer_map, rtol=0, atol=tolerance)
+        np.testing.assert_allclose(result.anomaly_map, trainer_map, rtol=0, atol=float(metadata["validation"]["map_tolerance"]))
         assert result.is_ng is (expected.predicted_label.upper() == "NG")

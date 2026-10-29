@@ -20,6 +20,7 @@ def freeze_run(project, manager, cancelled=lambda: False, progress=lambda curren
     payload['run_snapshot_version'] = 1
     payload['effective_split'] = {role: [str(path) for path in paths] for role, paths in split.roles().items()}
     payload['evaluation_method'] = split.evaluation_method
+    payload['capture_metadata'] = split.capture_metadata
     payload['source_manifest'] = manifest
     if cancelled(): raise OperationCancelled()
     run_dir = manager.create_run_directory(project, project.training.model_name)
@@ -32,4 +33,4 @@ def read_frozen_split(payload):
         if sha256_file(Path(record['path'])) != record['sha256']:
             raise ValueError(f"Source changed after launch: {record['path']}")
     roles = {role: tuple(Path(path) for path in paths) for role, paths in payload['effective_split'].items()}
-    return EffectiveSplit(**roles, seed=int(payload['training']['split_seed']), evaluation_method=payload['evaluation_method'])
+    return EffectiveSplit(**roles, seed=int(payload['training']['split_seed']), evaluation_method=payload['evaluation_method'], capture_metadata=payload.get('capture_metadata', {}))

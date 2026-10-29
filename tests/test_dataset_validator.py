@@ -115,7 +115,7 @@ def test_validator_recursively_checks_the_same_files_used_by_manifests(tmp_path:
     }
 
 
-def test_validator_marks_explicit_independent_evaluation_as_production_quality(tmp_path: Path) -> None:
+def test_validator_requires_provenance_even_with_explicit_folders(tmp_path: Path) -> None:
     root = tmp_path / "dataset"
     for role in DatasetRole:
         (root / role.value).mkdir(parents=True)
@@ -126,7 +126,7 @@ def test_validator_marks_explicit_independent_evaluation_as_production_quality(t
     report = DatasetValidator().validate(_config_for(root))
 
     assert report.stats["evaluation"]["method"] == "independent_explicit"
-    assert not any(issue.role == "evaluation" for issue in report.warnings)
+    assert any("independence is unverified" in issue.message for issue in report.warnings)
 
 
 def test_enabled_inspection_region_requires_matching_source_resolution(synthetic_dataset: Path) -> None:

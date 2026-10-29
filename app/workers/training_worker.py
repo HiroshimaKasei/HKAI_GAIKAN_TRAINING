@@ -413,7 +413,7 @@ def run(project_file: Path) -> int:
         rectified_width, rectified_height = project.inspection_region.rectified_size()
         write_inspection_region(run_dir / "inspection_region.json", project.inspection_region)
         project.training.apply_model_defaults(len(effective_split.training_ok))
-        manifest = build_dataset_manifest(effective_split.roles(), Path(project.project_path))
+        manifest = build_dataset_manifest(effective_split.roles(), Path(project.project_path), effective_split.capture_metadata)
         write_dataset_manifest(run_dir / "dataset_manifest.json", manifest)
         calibration_manifest = build_dataset_manifest(
             {
@@ -421,6 +421,7 @@ def run(project_file: Path) -> int:
                 "validation_ng": effective_split.validation_ng,
             },
             Path(project.project_path),
+            effective_split.capture_metadata,
         )
         write_dataset_manifest(run_dir / "calibration_manifest.json", calibration_manifest)
         final_test_manifest = build_dataset_manifest(
@@ -429,6 +430,7 @@ def run(project_file: Path) -> int:
                 "final_test_ng": effective_split.final_test_ng,
             },
             Path(project.project_path),
+            effective_split.capture_metadata,
         )
         write_dataset_manifest(run_dir / "final_test_manifest.json", final_test_manifest)
         staged_dataset = stage_effective_split(
@@ -618,6 +620,13 @@ def run(project_file: Path) -> int:
                 minimum_ng_test_images=project.training.minimum_final_test_ng_images,
             ),
         )
+        from app.core.evidence_report import build_evidence_report
+        evidence = build_evidence_report(predictions, effective_split.capture_metadata, quality_report.status)
+        (run_dir / "evidence_report.json").write_text(json.dumps(evidence, indent=2), encoding="utf-8")
+        run_metrics["Evidence Status"] = evidence["evidence_status"]
+        run_metrics["Evidence Limitation"] = evidence["warning"]
+        run_metrics["NG Capture Groups"] = evidence["ng_capture_groups"] if evidence["ng_capture_groups"] is not None else "NOT RECORDED"
+        run_metrics["Zero-Escape 95% Upper Bound (if independent)"] = evidence["zero_escape_image_upper_95_if_independent"]
         run_metrics.update(quality_report.metrics)
         run_metrics["Quality Status"] = quality_report.status
         run_metrics["Threshold Method"] = calibration_result.threshold_method

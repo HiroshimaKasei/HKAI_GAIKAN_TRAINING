@@ -388,3 +388,14 @@ Then copy the built `release\` artifacts to the target PC.
 ## Model support policy
 
 Lifecycle status is evidence-based. Training-validated models have automated training-path coverage; experimental models have not met that bar. `TORCH_EXPORT_VALIDATED` requires real train/export/reload numerical and decision-parity evidence, and is the only status permitted to export. SuperADD and EfficientAD currently have that status.
+
+## Capture provenance and deployment evidence
+
+For related captures from cameras, sessions or lots, see [capture metadata](docs/CAPTURE_METADATA.md).
+Existing folder-only datasets still work, with an explicit independence warning.
+Results distinguish development evidence from production qualification.
+
+Torch exports produce a separate AIGAIKAN target report in the run folder; the
+portable package remains exactly two files. See [target runtime validation](docs/TARGET_RUNTIME_VALIDATION.md)
+for the checks needed in the production application. EfficientAD trainer export
+parity does not establish AIGAIKAN runtime support.

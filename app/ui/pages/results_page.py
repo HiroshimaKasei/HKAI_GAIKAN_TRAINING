@@ -94,12 +94,12 @@ class ResultsPage(QWidget):
             self.export_format_checks[export_format] = checkbox
             advanced_format_row.addWidget(checkbox)
         advanced_format_row.addStretch(1)
-        self.export_model_button = QPushButton("Export for AIGAIKAN")
+        self.export_model_button = QPushButton("Export Torch Package")
         self.export_model_button.setObjectName("PrimaryButton")
         self.export_model_button.setEnabled(False)
         export_form.addRow("Training Run", self.load_completed_run_button)
         export_form.addRow("Destination", export_directory_row)
-        export_form.addRow("Export for AIGAIKAN", torch_checkbox)
+        export_form.addRow("Export Torch Package", torch_checkbox)
         export_form.addRow("Advanced Formats", advanced_format_row)
         export_form.addRow("", self.export_model_button)
         root.addWidget(export_group)
@@ -176,6 +176,8 @@ class ResultsPage(QWidget):
             "True NG",
             "False OK",
             "Quality Status",
+            "Evidence Status",
+            "Evidence Limitation",
             "Defect Detection Evidence",
             "Threshold Method",
             "Threshold Revision",
@@ -283,6 +285,8 @@ class ResultsPage(QWidget):
             "Training Duration": self._format_duration(run.training_duration_seconds),
             "Evaluation Duration": self._format_duration(run.evaluation_duration_seconds),
             "Quality Status": run.quality_status or "Not available",
+            "Evidence Status": str(run.metrics.get("Evidence Status", "Not recorded")),
+            "Evidence Limitation": str(run.metrics.get("Evidence Limitation", "Development evidence only; production qualification requires independent factory validation.")),
             "Canonical Checkpoint": Path(run.final_checkpoint_path).name if run.final_checkpoint_path else "Not available",
             "Export Status": run.export_status,
             "Anomalib Export Parity": run.anomalib_export_parity_status,

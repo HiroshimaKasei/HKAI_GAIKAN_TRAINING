@@ -20,7 +20,7 @@ class QualityReport:
 
 @dataclass(frozen=True, slots=True)
 class FinalTestAcceptancePolicy:
-    """Production acceptance limits applied only to independent final-test evidence."""
+    """Development acceptance limits; not automatic factory qualification."""
 
     maximum_false_reject_rate: float
     minimum_ok_test_images: int

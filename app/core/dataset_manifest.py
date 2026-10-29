@@ -42,6 +42,7 @@ class EffectiveSplit:
     final_test_ng: tuple[Path, ...]
     seed: int
     evaluation_method: str = "deterministic_partition"
+    capture_metadata: dict[str, dict[str, str]] = field(default_factory=dict)
 
     def counts(self) -> dict[str, dict[str, int]]:
         """Return UI-friendly class counts for the effective split."""
@@ -104,6 +105,10 @@ def build_effective_split(config: DatasetConfig, seed: int) -> EffectiveSplit:
     never borrowed from final testing to calibrate a threshold.
     """
     images = collect_configured_images(config)
+    from app.core.capture_provenance import read_capture_metadata, grouped_split
+    metadata = read_capture_metadata(config, images)
+    if metadata:
+        return grouped_split(config, images, seed, metadata)
     ok_train = images.get(DatasetRole.OK_TRAIN, [])
     ok_test = images.get(DatasetRole.OK_TEST, [])
     ng_test = images.get(DatasetRole.NG_TEST, [])
@@ -175,6 +180,7 @@ def validate_effective_split(split: EffectiveSplit) -> None:
 def build_dataset_manifest(
     roles: Mapping[str, Iterable[Path]],
     project_root: Path | None = None,
+    capture_metadata: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, object]:
     """Build an auditable, content-hashed dataset manifest for a run."""
     records: list[DatasetManifestRecord] = []
@@ -201,6 +207,11 @@ def build_dataset_manifest(
     payload: dict[str, object] = {
         "records": [asdict(record) for record in records],
     }
+    if capture_metadata:
+        for record in payload["records"]:
+            source = Path(record["path"])
+            resolved = (project_root / source).resolve() if project_root and not source.is_absolute() else source.resolve()
+            record["capture_metadata"] = capture_metadata.get(str(resolved), {})
     payload["manifest_sha256"] = hashlib.sha256(
         json.dumps(payload["records"], ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()

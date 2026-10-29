@@ -479,6 +479,11 @@ class MainWindow(QMainWindow):
             return
 
         exported_lines = [f"{result.export_format.upper()}: {result.exported_path}" for result in report.exported]
+        if report.target_report is not None:
+            import json
+            target = json.loads(report.target_report.read_text(encoding="utf-8"))
+            exported_lines.append(f"AIGAIKAN target: {target['status']} (report: {report.target_report})")
+            self.results_page.metric_labels["AIGAIKAN Compatibility"].setText(target['status'])
         if report.package_directory is not None:
             exported_lines.insert(0, f"Deployment package: {report.package_directory}")
         failure_lines = [f"{export_format.upper()}: {message}" for export_format, message in report.failures.items()]

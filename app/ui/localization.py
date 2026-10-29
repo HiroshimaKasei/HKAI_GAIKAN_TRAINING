@@ -15,6 +15,10 @@ class UiTranslator(QObject):
     _ITEM_SOURCE_ROLE = int(Qt.ItemDataRole.UserRole) + 1
 
     _JAPANESE = {
+        "Evidence Status": "評価根拠の状態",
+        "Evidence Limitation": "評価根拠の制限",
+        "Optional capture_metadata.csv in each image folder keeps related captures together. Without metadata, capture independence is unverified.": "各画像フォルダーに capture_metadata.csv を追加すると、関連する撮影画像を同じ分割に保持します。メタデータがない場合、撮影の独立性は未確認です。",
+        "Export Torch Package": "Torch パッケージを出力",
         "English": "英語",
         "Japanese": "日本語",
         "Language": "言語",

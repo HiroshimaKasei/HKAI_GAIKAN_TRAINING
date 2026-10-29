@@ -90,6 +90,16 @@ class DatasetValidator:
                 continue
             self._validate_folder(role, path, report, role_files)
 
+        from app.core.capture_provenance import read_capture_metadata, grouped_split
+        try:
+            metadata = read_capture_metadata(config, role_files)
+            if metadata:
+                grouped_split(config, role_files, 42, metadata)
+                report.stats["capture_provenance"] = {"images": len(metadata), "groups": len({row['split_group'] for row in metadata.values()})}
+            else:
+                report.warnings.append(ValidationIssue("warning", "evaluation", "Capture metadata not supplied: byte hashes cannot detect adjacent-frame/session leakage; independence is unverified."))
+        except ValueError as exc:
+            report.errors.append(ValidationIssue("error", "evaluation", str(exc)))
         self._validate_counts(role_files, report)
         self._describe_evaluation_method(role_files, report)
         self._validate_cross_role_duplicates(role_files, report)
@@ -133,6 +143,8 @@ class DatasetValidator:
         content_hashes: dict[str, Path] = {}
 
         for file_path in all_files:
+            if file_path == path / "capture_metadata.csv":
+                continue
             self._check_cancel()
             self._checked += 1
             self.progress(self._checked, 0)
@@ -238,7 +250,7 @@ class DatasetValidator:
         if has_explicit_ok_evidence and has_explicit_ng_evidence:
             report.stats["evaluation"] = {
                 "method": "independent_explicit",
-                "description": "Production-quality independent validation and final-test folders are configured.",
+                "description": "Explicit validation and final-test folders are configured; capture independence still requires provenance and review.",
             }
             return
         report.stats["evaluation"] = {

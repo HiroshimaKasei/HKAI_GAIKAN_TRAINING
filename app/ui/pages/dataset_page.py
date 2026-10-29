@@ -51,6 +51,10 @@ class DatasetPage(QWidget):
         header_row.addWidget(self.validate_button)
         header_row.addWidget(self.clear_button)
         root.addLayout(header_row)
+        self.provenance_help_label = QLabel("Optional capture_metadata.csv in each image folder keeps related captures together. Without metadata, capture independence is unverified.")
+        self.provenance_help_label.setWordWrap(True)
+        self.provenance_help_label.setObjectName("ModelSupport")
+        root.addWidget(self.provenance_help_label)
 
         splitter = QSplitter()
         left_column = QWidget()

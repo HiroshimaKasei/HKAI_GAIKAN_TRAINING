@@ -88,6 +88,7 @@ class ModelExportReport:
     exported: list[ExportResult]
     failures: dict[str, str]
     package_directory: Path | None = None
+    target_report: Path | None = None
 
 
 class ExportService:
@@ -255,7 +256,10 @@ class ExportService:
             sha256=sha256_file(package_directory / DEPLOYMENT_MODEL_FILENAME),
             validation=validation,
         )
-        return ModelExportReport(exported=[result], failures={}, package_directory=package_directory)
+        from app.core.target_compatibility import write_target_report
+        target_report = run_directory / "aigaikan_target_report.json"
+        write_target_report(package_directory, target_report)
+        return ModelExportReport(exported=[result], failures={}, package_directory=package_directory, target_report=target_report)
 
     @staticmethod
     def _write_superadd_torch_artifact(model: Any, checkpoint_path: Path, destination: Path) -> dict[str, object]:
