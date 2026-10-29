@@ -425,6 +425,11 @@ class PreprocessImagesPage(QWidget):
         """Return the latest exact pre-padding ROI preview for tests and diagnostics."""
         return None if self._preview_arrays is None else self._preview_arrays[1].copy()
 
+    def set_status(self, status: str) -> None:
+        """Display a preprocessing workflow status message."""
+        self.status_label.setText(status)
+        self.ui_text_changed.emit()
+
     def set_context(
         self,
         *,
@@ -685,7 +690,13 @@ class PreprocessImagesPage(QWidget):
         }[self._state.source]
         self.active_source_label.setText(f"Active preview source: {source_kind} | {source_name}")
         self.active_source_label.setToolTip(str(source_path))
-        self.status_label.setText(" | ".join(warnings) if warnings else "Preview uses the same ROI and preprocessing implementation as training and inference.")
+        if warnings:
+            status = " | ".join(warnings)
+        elif self._inspection_region.enabled:
+            status = "Preview uses the same ROI and preprocessing implementation as training and inference."
+        else:
+            status = "ROI is disabled. Preprocessing is applied to the complete image in training and inference."
+        self.status_label.setText(status)
         self.ui_text_changed.emit()
 
     def _preview_arrays_for_source(

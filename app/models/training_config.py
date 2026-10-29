@@ -257,6 +257,8 @@ class TrainingConfig:
                 "model_size": "small",
                 "teacher_out_channels": 384,
                 "batch_size": 1,
+                "max_epochs": self.max_epochs,
+                "learning_rate": 1e-4,
                 "preprocessing": "anomalib-native",
             }
         if self._normalized_model_name == "supersimplenet":

@@ -128,9 +128,9 @@ class ModelRegistry:
             "EfficientAd",
             algorithm="EfficientAD",
             model_variant="efficient_ad",
-            requirement="Requires Anomalib's ImageNette reference data. Export formats remain unavailable pending parity validation.",
-            supports_export=False,
-            support_level=ModelSupportLevel.EXPERIMENTAL,
+            requirement="Requires Anomalib's ImageNette reference data. Torch export/reload parity is validated.",
+            supports_export=True,
+            support_level=ModelSupportLevel.TORCH_EXPORT_VALIDATED,
         ),
         ModelDefinition(
             "supersimplenet",

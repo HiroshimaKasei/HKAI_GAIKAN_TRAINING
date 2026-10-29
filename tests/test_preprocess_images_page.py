@@ -108,6 +108,9 @@ def test_preview_pixels_use_the_same_pipeline_operations_as_training(tmp_path: P
     assert values is not None
     assert np.array_equal(values[:, :, 0], values[:, :, 1])
     assert np.array_equal(values[:, :, 1], values[:, :, 2])
+    assert page.status_label.text() == (
+        "ROI is disabled. Preprocessing is applied to the complete image in training and inference."
+    )
     page.close()
 
 

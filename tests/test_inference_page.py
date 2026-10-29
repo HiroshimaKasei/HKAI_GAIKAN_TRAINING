@@ -186,8 +186,25 @@ def test_image_decision_preview_changes_only_derived_columns_and_preserves_artif
         contour_overlay_image="contours.png",
     )
     page.append_prediction(prediction)
+    text_changes: list[bool] = []
+    page.ui_text_changed.connect(lambda: text_changes.append(True))
     page.decision_preview_check.setChecked(True)
+    application.processEvents()
+
+    assert not text_changes
+    assert page.results_table.item(0, 5).text() == "NG"
+    assert page.apply_decision_preview_button.isEnabled()
+
     page.decision_preview_spin.setValue(0.15)
+    application.processEvents()
+
+    assert not text_changes
+    assert page.results_table.item(0, 5).text() == "NG"
+    assert page.displayed_threshold_label.text() == "0.1"
+    assert page.apply_decision_preview_button.isEnabled()
+    assert not page.save_decision_revision_button.isEnabled()
+
+    page.apply_decision_preview_button.click()
     application.processEvents()
 
     assert page.results_table.columnCount() == 7
@@ -212,6 +229,20 @@ def test_image_decision_preview_changes_only_derived_columns_and_preserves_artif
     assert page.threshold_label.text() == "0.1"
     assert page.displayed_decision_label.text() == "OK"
     assert page.displayed_threshold_label.text() == "0.15"
+
+    text_changes.clear()
+    page.decision_preview_check.setChecked(False)
+    application.processEvents()
+
+    assert not text_changes
+    assert page.results_table.item(0, 5).text() == "OK"
+    assert page.apply_decision_preview_button.isEnabled()
+    assert not page.save_decision_revision_button.isEnabled()
+
+    page.apply_decision_preview_button.click()
+
+    assert page.results_table.item(0, 5).text() == "NG"
+    assert page.displayed_threshold_label.text() == "0.1"
     page.close()
 
 
@@ -226,6 +257,7 @@ def test_image_decision_preview_preserves_tiny_and_unbounded_score_scales() -> N
     )
     page.decision_preview_check.setChecked(True)
     page.decision_preview_spin.setValue(0.041)
+    page.apply_decision_preview_button.click()
     application.processEvents()
 
     assert page.decision_preview_spin.value() == pytest.approx(0.041, abs=1e-9)
@@ -240,8 +272,10 @@ def test_image_decision_preview_preserves_tiny_and_unbounded_score_scales() -> N
     )
     unbounded_page.decision_preview_check.setChecked(True)
     unbounded_page.decision_preview_spin.setValue(3.5)
+    unbounded_page.apply_decision_preview_button.click()
 
     assert unbounded_page.results_table.item(0, 5).text() == "NG"
+    assert unbounded_page.displayed_decision_threshold() == pytest.approx(3.5)
     assert unbounded_page.decision_preview_spin.value() == pytest.approx(3.5)
     unbounded_page.close()
     page.close()
@@ -256,6 +290,7 @@ def test_image_decision_preview_reset_and_custom_copy_filter_are_independent() -
     page.export_threshold_spin.setValue(0.8)
     page.decision_preview_check.setChecked(True)
     page.decision_preview_spin.setValue(0.9)
+    page.apply_decision_preview_button.click()
     application.processEvents()
 
     assert page.export_threshold() == pytest.approx(0.8)
@@ -276,15 +311,19 @@ def test_image_decision_preview_reset_and_custom_copy_filter_are_independent() -
 def test_streamed_prediction_uses_active_preview_and_loading_run_clears_preview_state() -> None:
     application = QApplication.instance() or QApplication([])
     page = _preview_page(0.1)
+    page.append_prediction(
+        PredictionResult("initial.png", "NG", "Unknown", 0.11, 0.1, score_semantic=_SCORE_SEMANTIC)
+    )
     page.decision_preview_check.setChecked(True)
     page.decision_preview_spin.setValue(0.15)
+    page.apply_decision_preview_button.click()
     page.append_prediction(
         PredictionResult("streamed.png", "NG", "Unknown", 0.12, 0.1, score_semantic=_SCORE_SEMANTIC)
     )
     application.processEvents()
 
-    assert page.results_table.item(0, 5).text() == "OK"
-    assert page.results_table.item(0, 6).text() == "NG → OK"
+    assert page.results_table.item(1, 5).text() == "OK"
+    assert page.results_table.item(1, 6).text() == "NG → OK"
     page.set_training_run(Path("other-run"), "PatchCore", threshold=0.8, score_semantic=_SCORE_SEMANTIC)
 
     assert not page.predictions
@@ -323,6 +362,8 @@ def test_image_decision_preview_save_signal_carries_precise_threshold_and_note()
     page.decision_preview_spin.setValue(0.041)
     page.decision_preview_note_edit.setText("line adjustment")
 
+    assert not page.save_decision_revision_button.isEnabled()
+    page.apply_decision_preview_button.click()
     page.save_decision_revision_button.click()
 
     assert received == [(pytest.approx(0.041, abs=1e-9), "line adjustment")]
@@ -335,6 +376,8 @@ def test_image_decision_preview_save_is_disabled_while_inference_runs() -> None:
         PredictionResult("part.png", "NG", "Unknown", 0.12, 0.1, score_semantic=_SCORE_SEMANTIC)
     )
     page.decision_preview_check.setChecked(True)
+    page.decision_preview_spin.setValue(0.15)
+    page.apply_decision_preview_button.click()
 
     assert page.save_decision_revision_button.isEnabled()
     page.set_running(True)

@@ -199,6 +199,20 @@ def test_saving_image_preprocessing_profile_marks_results_stale_but_preview_sour
     window.close()
 
 
+def test_saving_unchanged_image_preprocessing_profile_reports_status_without_crashing(tmp_path: Path) -> None:
+    application = QApplication.instance() or QApplication([])
+    manager = ProjectManager(tmp_path / "projects")
+    window = MainWindow(SettingsManager(), manager)
+    project = manager.create_project("unchanged-image-profile")
+    window._set_current_project(project)
+
+    window._save_image_preprocessing_profile(project.preprocessing.image_preprocessing)
+
+    assert window.preprocess_images_page.status_label.text() == "Preprocessing profile is unchanged."
+    assert application is not None
+    window.close()
+
+
 def test_v3_padding_geometry_and_custom_policy_persist_and_invalid_sizes_are_blocked(tmp_path: Path) -> None:
     application = QApplication.instance() or QApplication([])
     manager = ProjectManager(tmp_path / "projects")
@@ -274,6 +288,8 @@ def test_model_controls_only_allow_verified_runtime_settings() -> None:
     application.processEvents()
     assert window.config_page.batch_size_spin.value() == 1
     assert not window.config_page.batch_size_spin.isEnabled()
+    assert window.config_page.max_epochs_spin.value() == 100
+    assert window.config_page.max_epochs_spin.isEnabled()
     window.close()
 
 
@@ -379,6 +395,7 @@ def test_inference_preview_save_revises_only_the_inference_selected_run_and_pres
     window.inference_page.append_prediction(prediction)
     window.inference_page.decision_preview_check.setChecked(True)
     window.inference_page.decision_preview_spin.setValue(0.15)
+    window.inference_page.apply_decision_preview_button.click()
     window.results_page.current_run_directory = results_run
     window.results_page._predictions = [
         PredictionResult("results.png", "NG", "OK", 0.9, 0.5, score_semantic=semantic)
@@ -462,6 +479,7 @@ def test_inference_preview_save_refreshes_matching_results_run_and_keeps_active_
     window.inference_page.append_prediction(PredictionResult("input.png", "NG", "Unknown", 0.12, 0.1, score_semantic=semantic))
     window.inference_page.decision_preview_check.setChecked(True)
     window.inference_page.decision_preview_spin.setValue(0.15)
+    window.inference_page.apply_decision_preview_button.click()
     revision_path = run_directory / "threshold_revisions" / "threshold-001.json"
     revision = ThresholdRevisionResult(
         revision_path,
@@ -491,6 +509,7 @@ def test_inference_preview_save_refreshes_matching_results_run_and_keeps_active_
 
     window.inference_page.decision_preview_check.setChecked(True)
     window.inference_page.decision_preview_spin.setValue(0.2)
+    window.inference_page.apply_decision_preview_button.click()
     monkeypatch.setattr(
         window.threshold_revision_service,
         "create_revision",

@@ -125,6 +125,7 @@ class InferencePage(QWidget):
         self.decision_preview_spin.setRange(-1_000_000_000.0, 1_000_000_000.0)
         self.decision_preview_spin.setDecimals(9)
         self.decision_preview_spin.setSingleStep(0.0001)
+        self.apply_decision_preview_button = QPushButton("Apply Preview")
         self.reset_decision_preview_button = QPushButton("Reset to Active Threshold")
         self.decision_preview_note_edit = QLineEdit()
         self.decision_preview_note_edit.setPlaceholderText("Optional operator note")
@@ -134,12 +135,14 @@ class InferencePage(QWidget):
         self.decision_preview_summary_label.setObjectName("ModelSupport")
         self.decision_preview_summary_label.setWordWrap(True)
         self.decision_preview_explanation_label = QLabel(
-            "Decision-only preview. The model is not rerun, and heatmaps and pixel masks do not change."
+            "Edit the proposed threshold, then choose Apply Preview. The model is not rerun, and heatmaps and "
+            "pixel masks do not change."
         )
         self.decision_preview_explanation_label.setObjectName("ModelSupport")
         self.decision_preview_explanation_label.setWordWrap(True)
         decision_preview_form.addRow(self.decision_preview_check)
         decision_preview_form.addRow("Proposed NG Score Threshold", self.decision_preview_spin)
+        decision_preview_form.addRow("", self.apply_decision_preview_button)
         decision_preview_form.addRow("", self.reset_decision_preview_button)
         decision_preview_form.addRow("Operator Note", self.decision_preview_note_edit)
         decision_preview_form.addRow("", self.save_decision_revision_button)
@@ -270,6 +273,8 @@ class InferencePage(QWidget):
         root.addWidget(preview_group)
         self.predictions: list[PredictionResult] = []
         self._trained_threshold: float | None = None
+        self._applied_decision_preview_threshold: float | None = None
+        self._applied_decision_preview_enabled = False
         self._decision_score_semantic = ""
         self._inference_running = False
         self.cancel_inference_button.setEnabled(False)
@@ -281,8 +286,9 @@ class InferencePage(QWidget):
         self.export_benchmark_csv_button.setEnabled(False)
         self.export_threshold_check.toggled.connect(self._update_export_ng_controls)
         self.export_threshold_spin.valueChanged.connect(self._update_export_ng_controls)
-        self.decision_preview_check.toggled.connect(self._refresh_decision_preview)
-        self.decision_preview_spin.valueChanged.connect(self._refresh_decision_preview)
+        self.decision_preview_check.toggled.connect(self._update_decision_preview_draft_controls)
+        self.decision_preview_spin.valueChanged.connect(self._update_decision_preview_draft_controls)
+        self.apply_decision_preview_button.clicked.connect(self._apply_decision_preview)
         self.reset_decision_preview_button.clicked.connect(self.reset_decision_preview)
         self.save_decision_revision_button.clicked.connect(self._request_decision_revision_save)
         self._update_decision_preview_controls()
@@ -327,7 +333,6 @@ class InferencePage(QWidget):
         if not self.export_threshold_check.isChecked():
             self.export_threshold_spin.setValue(active_threshold)
         self.reset_decision_preview()
-        self._refresh_decision_preview()
         self.ui_text_changed.emit()
 
     def export_threshold(self) -> float | None:
@@ -569,10 +574,12 @@ class InferencePage(QWidget):
         return source_path.replace("\\", "\\\n").replace("/", "/\n")
 
     def displayed_decision_threshold(self) -> float | None:
-        """Return the active threshold unless the independent live preview is enabled."""
+        """Return the active threshold unless an explicitly applied preview is enabled."""
         if self._trained_threshold is None:
             return None
-        return self.decision_preview_spin.value() if self.decision_preview_check.isChecked() else self._trained_threshold
+        if self._applied_decision_preview_enabled:
+            return self._applied_decision_preview_threshold
+        return self._trained_threshold
 
     @property
     def active_deployment_threshold(self) -> float | None:
@@ -641,12 +648,32 @@ class InferencePage(QWidget):
             self.decision_preview_spin.setValue(self._trained_threshold)
             del blocker
             self._set_decision_preview_step(self._trained_threshold)
+        self._applied_decision_preview_threshold = self._trained_threshold
+        self._applied_decision_preview_enabled = False
         self.decision_preview_note_edit.clear()
+        self._refresh_decision_preview()
+
+    def _apply_decision_preview(self) -> None:
+        """Apply the edited threshold to derived decisions in one deliberate refresh."""
+        try:
+            self.validate_decision_preview_semantics()
+            threshold = self.decision_preview_spin.value()
+            if not isfinite(threshold):
+                raise ValueError("The proposed deployment threshold must be finite.")
+        except ValueError as exc:
+            self.set_status(str(exc))
+            return
+        self._applied_decision_preview_threshold = threshold
+        self._applied_decision_preview_enabled = self.decision_preview_check.isChecked()
         self._refresh_decision_preview()
 
     def _request_decision_revision_save(self) -> None:
         try:
             self.validate_decision_preview_semantics()
+            if self._decision_preview_has_unapplied_changes():
+                raise ValueError("Apply the proposed threshold preview before saving it.")
+            if not self._applied_decision_preview_enabled:
+                raise ValueError("Apply a different threshold preview before saving it.")
             threshold = self.displayed_decision_threshold()
             if threshold is None or not isfinite(threshold):
                 raise ValueError("The proposed deployment threshold must be finite.")
@@ -713,11 +740,37 @@ class InferencePage(QWidget):
     def _update_decision_preview_controls(self) -> None:
         semantic_safe = self._decision_semantics_are_safe()
         enabled = not self._inference_running and bool(self.predictions) and semantic_safe
+        preview_enabled = enabled and self.decision_preview_check.isChecked()
+        has_unapplied_changes = self._decision_preview_has_unapplied_changes()
         self.decision_preview_check.setEnabled(enabled)
-        self.decision_preview_spin.setEnabled(enabled and self.decision_preview_check.isChecked())
+        self.decision_preview_spin.setEnabled(preview_enabled)
+        self.apply_decision_preview_button.setEnabled(enabled and has_unapplied_changes)
         self.reset_decision_preview_button.setEnabled(enabled)
         self.decision_preview_note_edit.setEnabled(enabled)
-        self.save_decision_revision_button.setEnabled(enabled and self.decision_preview_check.isChecked())
+        self.save_decision_revision_button.setEnabled(
+            enabled and self._applied_decision_preview_enabled and not has_unapplied_changes
+        )
+
+    def _update_decision_preview_draft_controls(self, *_args: object) -> None:
+        """Update only constant-time editor state while the operator changes the preview draft."""
+        enabled = self.decision_preview_check.isEnabled()
+        preview_enabled = enabled and self.decision_preview_check.isChecked()
+        has_unapplied_changes = self._decision_preview_has_unapplied_changes()
+        self.decision_preview_spin.setEnabled(preview_enabled)
+        self.apply_decision_preview_button.setEnabled(enabled and has_unapplied_changes)
+        self.save_decision_revision_button.setEnabled(
+            enabled and self._applied_decision_preview_enabled and not has_unapplied_changes
+        )
+
+    def _decision_preview_has_unapplied_changes(self) -> bool:
+        draft_enabled = self.decision_preview_check.isChecked()
+        if draft_enabled != self._applied_decision_preview_enabled:
+            return True
+        return (
+            draft_enabled
+            and self._applied_decision_preview_threshold is not None
+            and self.decision_preview_spin.value() != self._applied_decision_preview_threshold
+        )
 
     def _decision_semantics_are_safe(self) -> bool:
         try:

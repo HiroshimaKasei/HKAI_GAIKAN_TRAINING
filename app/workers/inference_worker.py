@@ -29,6 +29,7 @@ from app.core.prediction_contract import PREDICTION_CONTRACT_VERSION, RAW_SCORE_
 from app.core.preprocessing_pipeline import PreprocessingPipeline
 from app.core.quality_metrics import FinalTestAcceptancePolicy, calculate_quality_metrics
 from app.core.result_parser import ResultParser
+from app.core.training_progress import legacy_training_checkpoint_aliases
 from app.core.run_artifacts import (
     read_canonical_checkpoint,
     read_persisted_pixel_operating_point,
@@ -154,6 +155,12 @@ class InferenceResultCollector:
         self._preprocessed_accumulator: PreprocessedPredictionAccumulator | None = None
         self._preview_path_by_source: dict[Path, Path] = {}
         self._preprocessing_timing_by_source: dict[Path, dict[str, object]] = {}
+        # Keep the worker protocol sink stable while legacy checkpoint symbols
+        # are temporarily installed in ``__main__`` during checkpoint loading.
+        # When this module is launched with ``python -m``, its global namespace
+        # is ``__main__`` and the compatibility alias for the historical
+        # ``emit`` function would otherwise suppress streamed UI events.
+        self._emit = emit
         self.predictions: list[PredictionResult] = []
         self.predicted_paths: set[Path] = set()
 
@@ -181,7 +188,6 @@ class InferenceResultCollector:
 
     def add_timed_batch(self, output: Any, batch_timing: dict[str, object] | None) -> None:
         """Process one output batch with writer-measured timing metadata."""
-        """Emit every source result completed by one Anomalib batch."""
         if self._preprocessing_pipeline is None:
             for anomalib_prediction in iter_anomalib_predictions(output):
                 source_path = _expected_source_path(anomalib_prediction.image_path, self._expected_paths)
@@ -310,8 +316,8 @@ class InferenceResultCollector:
             decision_revision_id=self._decision_revision_id,
         )
         self.predictions.append(prediction)
-        emit({"type": "prediction", **prediction.to_dict()})
-        emit({"type": "progress", "current": len(self.predictions), "total": self._total_images})
+        self._emit({"type": "prediction", **prediction.to_dict()})
+        self._emit({"type": "progress", "current": len(self.predictions), "total": self._total_images})
 
     def _prediction_timing(
         self,
@@ -676,12 +682,13 @@ def run(run_directory: Path, input_path: Path) -> int:
 
         dataset = PredictDataset(input_path, transform=inspection_processor)
         prediction_writer.start_prediction_timing()
-        components["engine"].predict(
-            model=components["model"],
-            dataloaders=_create_prediction_loader(dataset, str(components["device"])),
-            return_predictions=False,
-            ckpt_path=checkpoint_path,
-        )
+        with legacy_training_checkpoint_aliases():
+            components["engine"].predict(
+                model=components["model"],
+                dataloaders=_create_prediction_loader(dataset, str(components["device"])),
+                return_predictions=False,
+                ckpt_path=checkpoint_path,
+            )
     else:
         from anomalib.data import PredictDataset
 
@@ -706,12 +713,13 @@ def run(run_directory: Path, input_path: Path) -> int:
             )
             dataset = PredictDataset(prepared_directory)
             prediction_writer.start_prediction_timing()
-            components["engine"].predict(
-                model=components["model"],
-                dataloaders=_create_prediction_loader(dataset, str(components["device"])),
-                return_predictions=False,
-                ckpt_path=checkpoint_path,
-            )
+            with legacy_training_checkpoint_aliases():
+                components["engine"].predict(
+                    model=components["model"],
+                    dataloaders=_create_prediction_loader(dataset, str(components["device"])),
+                    return_predictions=False,
+                    ckpt_path=checkpoint_path,
+                )
     collector.finalize()
     ResultParser().export_predictions_csv(output_directory / "predictions.csv", collector.predictions)
     timing_values = [

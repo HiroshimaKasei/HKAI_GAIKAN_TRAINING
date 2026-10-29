@@ -2,7 +2,7 @@
 
 ## Application purpose
 
-Anomalib Trainer is a Windows desktop application for creating reproducible anomaly-detection training runs from inspection images. PatchCore, PaDiM, Dinomaly-DINOv2, and Dinomaly-DINOv3 have validated training paths; AnomalyDINO, SuperADD, EfficientAD, and SuperSimpleNet are explicitly experimental. No model is currently declared portable-export validated. Promotion requires a real train, evaluation, Torch export, reload, and score-parity pass for that exact configuration; unit tests alone are not production evidence.
+Anomalib Trainer is a Windows desktop application for creating reproducible anomaly-detection training runs from inspection images. PatchCore, PaDiM, Dinomaly-DINOv2, and Dinomaly-DINOv3 have validated training paths; AnomalyDINO and SuperSimpleNet remain explicitly experimental. SuperADD and EfficientAD have passed real-checkpoint Torch export, reload, score, map, and decision-parity validation. Promotion requires that real integration evidence for the exact configuration; unit tests alone are not production evidence.
 
 ## Screenshots
 
@@ -38,6 +38,8 @@ The setup script detects RTX 50-series (Blackwell) GPUs and installs the matchin
 PyTorch 2.7.1 CUDA 12.8 build. Other NVIDIA GPUs use the CUDA 12.6 build. CUDA
 setup verifies that the installed PyTorch supports the active GPU architecture
 before it completes.
+
+EfficientAD uses a fixed training batch size of one and defaults to 100 trainable epochs in the UI. Its first training run also needs Anomalib's pretrained teacher weights and ImageNette reference images. A source checkout reuses `datasets\imagenette` when present; an installed build downloads ImageNette into `%LOCALAPPDATA%\AIGAIKAN Trainer\datasets\imagenette`. Set `AIGAIKAN_EFFICIENTAD_IMAGENETTE_DIR` to use a prepared offline copy in another location.
 
 ## GitHub installation
 
@@ -183,9 +185,9 @@ AUROC and F1 are supplementary ranking metrics. An escaped NG is always treated 
 
 ## Model export
 
-Export is blocked for every default model until it reaches `TORCH_EXPORT_VALIDATED`; the interface does not treat an unverified export as deployable. **No default model is currently Torch-export validated.** PatchCore, PaDiM, and both Dinomaly profiles are training-validated only; AnomalyDINO, SuperADD, EfficientAD, and SuperSimpleNet remain experimental. The blocker is missing demonstrated real Anomalib export, reload, map, score, and decision-parity evidence for the exact model/configuration. No registry flag is changed by this repository work.
+Export remains blocked until a model reaches `TORCH_EXPORT_VALIDATED`; the interface does not treat an unverified export as deployable. SuperADD and EfficientAD currently meet that gate. PatchCore, PaDiM, and both Dinomaly profiles are training-validated only; AnomalyDINO and SuperSimpleNet remain experimental.
 
-Once SuperADD passes that separate evidence gate, the exporter reads the manifest-verified canonical checkpoint rather than the newest file in a folder and emits exactly `model.pt` and `deployment.json`. The JSON document binds the model SHA-256 and embeds the frozen ROI, preprocessing plan, decision policy, and export/reload parity evidence. Other models remain export-disabled. Historical v2/v3 multi-file manifests remain readable only for migration and audit; they are not current production export outputs.
+For both validated models, the exporter reads the manifest-verified canonical checkpoint rather than the newest file in a folder and emits exactly `model.pt` and `deployment.json`. The JSON document binds the model SHA-256 and embeds the frozen ROI, preprocessing plan, decision policy, and export/reload parity evidence. SuperADD uses its native-score deployment adapter; EfficientAD uses Anomalib's postprocessed Torch model contract. Other models remain export-disabled. Historical v2/v3 multi-file manifests remain readable only for migration and audit; they are not current production export outputs.
 
 The evidence gate is the real-checkpoint integration test, not a mocked exporter: set `SUPERADD_EXPORT_RUN` to a completed SuperADD run that has an active saved decision revision and retained final-test raw-map artifacts, then run:
 
@@ -194,7 +196,16 @@ $env:SUPERADD_EXPORT_RUN = "path\to\completed_superadd_run"
 python -m pytest tests\test_superadd_two_file_smoke.py -m anomalib_smoke -q
 ```
 
-It exports the real checkpoint, reloads only the staged local `model.pt` with network access disabled, compares native scores, raw continuous maps, and decisions against the trainer artifacts, and verifies the saved active threshold/revision/note in `deployment.json`. SuperADD stays export-gated until this passes.
+It exports the real checkpoint, reloads only the staged local `model.pt` with network access disabled, compares native scores, raw continuous maps, and decisions against the trainer artifacts, and verifies the saved active threshold/revision/note in `deployment.json`.
+
+EfficientAD has an equivalent real-checkpoint gate using its postprocessed scores and continuous maps:
+
+```powershell
+$env:EFFICIENTAD_EXPORT_RUN = "path\to\completed_efficient_ad_run"
+python -m pytest tests\test_efficientad_two_file_smoke.py -m anomalib_smoke -q
+```
+
+The validated run matched all 10 final-test decisions on the CPU deployment baseline. Cross-device comparison against its GPU-produced trainer evidence had a maximum absolute score error of `0.00351` (tolerance `0.005`) and maximum absolute continuous-map error of `0.000340` (tolerance `0.001`). The exported metadata records the validation device and both tolerances. The loader also supports checkpoints produced by older workers that accidentally serialized progress callback names under `__main__`; new checkpoints use a stable callback module and omit the worker output callable from serialized state.
 
 The embedded `decision` object is authoritative for the image decision. It is independent from Anomalib's embedded thresholds and uses the unchanged rule `score >= threshold -> NG`. Thresholds are finite but are not restricted to $[0,1]$ because SuperADD distance scores may legitimately exceed one:
 
@@ -218,7 +229,7 @@ The Results page keeps calibrated and active deployment thresholds separate from
 
 ### Inference decision preview
 
-Inference results preserve their **inference-time prediction** and **inference-time threshold** as historical record columns. The Inference page also shows the active deployment threshold separately and offers an unsaved **Image Decision Threshold Preview**. Its displayed decision is calculated only as `anomaly_score >= displayed threshold -> NG`; equality is NG. The preview never reruns the model and never mutates a prediction record, score, continuous map, heatmap, overlay, binary mask, contour overlay, timing record, checkpoint, or canonical `results.json`. Changing the image decision threshold changes only displayed OK/NG decisions; it does not change a heatmap.
+Inference results preserve their **inference-time prediction** and **inference-time threshold** as historical record columns. The Inference page also shows the active deployment threshold separately and offers an unsaved **Image Decision Threshold Preview**. Enabling preview mode and editing the proposed score change only a lightweight draft; the operator then selects **Apply Preview** to recalculate the results table once. Its displayed decision is calculated only as `anomaly_score >= displayed threshold -> NG`; equality is NG. The preview never reruns the model and never mutates a prediction record, score, continuous map, heatmap, overlay, binary mask, contour overlay, timing record, checkpoint, or canonical `results.json`. Applying the image decision threshold changes only displayed OK/NG decisions; it does not change a heatmap.
 
 The preview summary reports inference-time and displayed OK/NG counts and both transition directions. **Save and Activate Decision Revision** confirms the persisted final-test effect before calling the immutable threshold-revision service. The active revision then drives later trainer inference, deployment export, `active_threshold_revision.json`, and the embedded `deployment.json` decision object, including its score semantic, comparator, revision ID, and operator note.
 
@@ -234,7 +245,7 @@ deployment/
 	deployment.json
 ```
 
-`model.pt` is the executable SuperADD Torch deployment model and contains its required model tensors/state. It serializes the `superadd_native_v1` adapter, which applies the saved Anomalib preprocessor and calls the trained `SuperADDModel` directly without Anomalib score normalization or postprocessing. Its output contract is the native top-quantile `decision_score` (`superadd_native_top_quantile_score_v1`) and a continuous, unthresholded `anomaly_map`. `deployment.json` is the versioned non-tensor contract: raw pixel input adaptation, saved four-point ROI, deterministic image preprocessing operations, resolved padding/alignment plan, model metadata, score semantic, active immutable image threshold, independent pixel policy, model SHA-256 binding, and export/reload parity evidence. No training-run file, checkpoint, preprocessing sidecar, ROI sidecar, policy sidecar, or internet lookup is required by the package loader.
+`model.pt` is the executable Torch deployment model and contains its required model tensors/state. SuperADD serializes the `superadd_native_v1` adapter, which applies the saved Anomalib preprocessor and calls the trained `SuperADDModel` directly without Anomalib score normalization or postprocessing. Its output contract is the native top-quantile `decision_score` (`superadd_native_top_quantile_score_v1`) and a continuous, unthresholded `anomaly_map`. EfficientAD serializes Anomalib's full Torch module, including its saved preprocessor and postprocessor, and exposes `anomalib_postprocessed_pred_score_v1` plus the postprocessed continuous anomaly map. `deployment.json` is the versioned non-tensor contract: raw pixel input adaptation, saved four-point ROI, deterministic image preprocessing operations, resolved padding/alignment plan, model metadata, score semantic, active immutable image threshold, independent pixel policy, model SHA-256 binding, and export/reload parity evidence. No training-run file, checkpoint, preprocessing sidecar, ROI sidecar, policy sidecar, or internet lookup is required by the package loader.
 
 The raw input boundary is explicit: a `numpy.uint8` Mono8 frame uses `HW` layout and is converted with `cv2.COLOR_GRAY2RGB`; color uses `HWC` with exactly three channels in declared `RGB` order. The canonical internal representation before ROI/preprocessing is always RGB `uint8` in $[0,255]$. The loader never infers BGR/RGB from array shape, normalizes raw input outside the saved contract, or accepts floating tensors from a camera caller.
 
@@ -253,7 +264,7 @@ raw numpy uint8 frame
 	-> NG / OK
 ```
 
-The two-file reference API is `DeploymentPackage.load(path)` followed by `deployment.predict(raw_uint8_frame)`. It verifies the SHA-256 binding before loading `model.pt`, and its result exposes `decision_score`, `threshold`, `is_ng`, `score_semantic`, and `anomaly_map`. Loading a SuperADD Torch artifact uses PyTorch pickle and requires `TRUST_REMOTE_CODE=1`; set it only in a trusted environment for a `model.pt` exported by this toolchain. During export validation, the newly generated local staged artifact is reloaded directly without modifying that environment setting. SuperADD packages additionally require a finite explicit `decision_score` from the exported adapter and verified non-empty registered memory-bank state; raw alias fields such as `raw_pred_score` are not accepted.
+The two-file reference API is `DeploymentPackage.load(path)` followed by `deployment.predict(raw_uint8_frame)`. It verifies the SHA-256 binding before loading `model.pt`, and its result exposes `decision_score`, `threshold`, `is_ng`, `score_semantic`, and `anomaly_map`. Loading either Torch artifact uses PyTorch pickle and requires `TRUST_REMOTE_CODE=1`; set it only in a trusted environment for a `model.pt` exported by this toolchain. During export validation, the newly generated local staged artifact is reloaded through an explicit local-artifact trust path without modifying that environment setting. SuperADD packages additionally require a finite explicit `decision_score` from the exported adapter and verified non-empty registered memory-bank state; raw alias fields such as `raw_pred_score` are not accepted.
 
 Use the standalone reference loader with only the two deployment files available:
 
@@ -376,4 +387,4 @@ Then copy the built `release\` artifacts to the target PC.
 
 ## Model support policy
 
-Lifecycle status is evidence-based. Training-validated models have automated training-path coverage; experimental models have not met that bar. `TORCH_EXPORT_VALIDATED` requires real train/export/reload numerical and decision-parity evidence, and is the only status permitted to export. No default definition currently has that status.
+Lifecycle status is evidence-based. Training-validated models have automated training-path coverage; experimental models have not met that bar. `TORCH_EXPORT_VALIDATED` requires real train/export/reload numerical and decision-parity evidence, and is the only status permitted to export. SuperADD and EfficientAD currently have that status.

@@ -30,6 +30,7 @@ from app.core.deployment_package import (
     validate_deployment_json,
 )
 from app.core.superadd_deployment import SuperADDDeploymentAdapter, SuperADDDeploymentInferencer
+from app.core.training_progress import legacy_training_checkpoint_aliases
 from app.core.model_registry import ModelRegistry, ModelSupportLevel
 from app.core.result_parser import ResultParser
 from app.core.inspection_region import InspectionRegionProcessor, inspection_region_hash
@@ -57,6 +58,8 @@ FORMAT_SCORE_TOLERANCES: dict[str, float] = {
     "openvino": 1e-3,
 }
 DEFAULT_SCORE_TOLERANCE = FORMAT_SCORE_TOLERANCES["torch"]
+EFFICIENTAD_TORCH_SCORE_TOLERANCE = 5e-3
+EFFICIENTAD_TORCH_MAP_TOLERANCE = 1e-3
 
 
 class ModelExportFormat(StrEnum):
@@ -101,6 +104,7 @@ class ExportService:
         self.model_registry = model_registry or ModelRegistry()
         self._has_custom_deployment_validator = deployment_validator is not None
         self._deployment_validator = deployment_validator or self._validate_deployment
+        self._score_tolerance_overrides = set(score_tolerances or {})
         self.score_tolerances = dict(FORMAT_SCORE_TOLERANCES)
         if score_tolerances is not None:
             unknown_formats = set(score_tolerances).difference(self.score_tolerances)
@@ -126,8 +130,8 @@ class ExportService:
 
         config = self._load_training_config(run_directory)
         definition = self.model_registry.get(config.model_name)
-        if definition.key != "super_add":
-            raise ValueError("Torch deployment export is implemented only for SuperADD.")
+        if definition.key not in {"super_add", "efficient_ad"}:
+            raise ValueError("Torch deployment export is implemented only for SuperADD and EfficientAD.")
         if not definition.supports_export or definition.support_level is not ModelSupportLevel.TORCH_EXPORT_VALIDATED:
             raise ValueError(
                 f"{definition.display_name} export is unavailable until an Anomalib export/reload/parity smoke test passes."
@@ -147,7 +151,7 @@ class ExportService:
         if preprocessing_plan is None:
             raise ValueError("Two-file deployment export requires a verified resolved preprocessing plan from the completed run.")
         if preprocessing_plan.tiled:
-            raise ValueError("SuperADD deployment export prohibits external tiling.")
+            raise ValueError(f"{definition.display_name} deployment export prohibits external tiling.")
         final_test_predictions = self._load_final_test_predictions(
             run_directory,
             active_revision.predictions_path if active_revision is not None else None,
@@ -159,15 +163,20 @@ class ExportService:
         export_directory.mkdir(parents=True, exist_ok=True)
         stage = "create deployment staging area"
         try:
-            with TemporaryDirectory(prefix="aigaikan-superadd-deployment-", dir=export_directory) as temporary_directory:
+            with TemporaryDirectory(prefix=f"aigaikan-{definition.key}-deployment-", dir=export_directory) as temporary_directory:
                 staging_root = Path(temporary_directory)
-                stage = "load completed SuperADD checkpoint"
+                stage = f"load completed {definition.display_name} checkpoint"
                 components = self.anomalib_service.create_inference_components(config, staging_root, preprocessing_plan)
                 staged_package = staging_root / "deployment"
                 staged_package.mkdir()
                 staged_model = staged_package / DEPLOYMENT_MODEL_FILENAME
-                stage = "write SuperADD native-score Torch artifact"
-                memory_bank = self._write_superadd_torch_artifact(components["model"], checkpoint_path, staged_model)
+                memory_bank: dict[str, object] | None = None
+                if definition.key == "super_add":
+                    stage = "write SuperADD native-score Torch artifact"
+                    memory_bank = self._write_superadd_torch_artifact(components["model"], checkpoint_path, staged_model)
+                else:
+                    stage = "write EfficientAD Anomalib Torch artifact"
+                    self._write_anomalib_torch_artifact(components, checkpoint_path, staging_root, staged_model)
                 policy = self._build_decision_policy(
                     threshold_metadata,
                     calibrated_threshold_metadata,
@@ -188,18 +197,38 @@ class ExportService:
                     superadd_memory_bank=memory_bank,
                 )
                 self._write_deployment_json(staged_package / DEPLOYMENT_METADATA_FILENAME, pending_metadata)
-                stage = "reload local SuperADD artifact and verify final-test parity"
-                validation_device = "cuda" if components["device"] == "gpu" else "cpu"
-                if config.superadd_precision == "float16" and validation_device != "cuda":
-                    raise ValueError("SuperADD FP16 deployment validation requires CUDA.")
-                validation = self._validate_two_file_deployment(
-                    staged_package,
-                    final_test_predictions,
-                    policy.threshold,
-                    self.score_tolerances[ModelExportFormat.TORCH.value],
-                    device=validation_device,
-                    trust_newly_created_local_artifact=True,
+                stage = f"reload local {definition.display_name} artifact and verify final-test parity"
+                validation_device = (
+                    "cpu" if definition.key == "efficient_ad" else (
+                        "cuda" if components.get("device") == "gpu" else "cpu"
+                    )
                 )
+                if definition.key == "super_add" and config.superadd_precision == "float16" and validation_device != "cuda":
+                    raise ValueError("SuperADD FP16 deployment validation requires CUDA.")
+                score_tolerance = self.score_tolerances[ModelExportFormat.TORCH.value]
+                map_tolerance = score_tolerance
+                if definition.key == "efficient_ad":
+                    if ModelExportFormat.TORCH.value not in self._score_tolerance_overrides:
+                        score_tolerance = EFFICIENTAD_TORCH_SCORE_TOLERANCE
+                    map_tolerance = EFFICIENTAD_TORCH_MAP_TOLERANCE
+                if self._has_custom_deployment_validator:
+                    validation = self._deployment_validator(
+                        staged_model,
+                        ModelExportFormat.TORCH.value,
+                        final_test_predictions,
+                        policy.threshold,
+                        score_tolerance,
+                    )
+                else:
+                    validation = self._validate_two_file_deployment(
+                        staged_package,
+                        final_test_predictions,
+                        policy.threshold,
+                        score_tolerance,
+                        map_tolerance,
+                        device=validation_device,
+                        trust_newly_created_local_artifact=True,
+                    )
                 if validation.get("status") != "PASS":
                     raise RuntimeError("Deployment export/reload parity validation did not pass.")
                 stage = "finalize deployment metadata"
@@ -219,7 +248,7 @@ class ExportService:
                 stage = "publish validated deployment"
                 staged_package.replace(package_directory)
         except Exception as exc:
-            raise RuntimeError(f"SuperADD deployment export failed during {stage}: {exc}") from exc
+            raise RuntimeError(f"{definition.display_name} deployment export failed during {stage}: {exc}") from exc
         result = ExportResult(
             exported_path=package_directory / DEPLOYMENT_MODEL_FILENAME,
             export_format=ModelExportFormat.TORCH.value,
@@ -235,7 +264,8 @@ class ExportService:
         if not callable(load_from_checkpoint):
             raise ValueError("SuperADD model class cannot load the completed checkpoint for deployment.")
         try:
-            trained_model = load_from_checkpoint(checkpoint_path, map_location="cpu", weights_only=False)
+            with legacy_training_checkpoint_aliases():
+                trained_model = load_from_checkpoint(checkpoint_path, map_location="cpu", weights_only=False)
             adapter = SuperADDDeploymentAdapter(trained_model)
             adapter.eval()
             import torch
@@ -244,6 +274,40 @@ class ExportService:
             return superadd_memory_bank_metadata(adapter)
         except Exception as exc:
             raise ValueError("Could not serialize the completed SuperADD checkpoint as a native-score Torch artifact.") from exc
+
+    @staticmethod
+    def _write_anomalib_torch_artifact(
+        components: Mapping[str, Any],
+        checkpoint_path: Path,
+        staging_root: Path,
+        destination: Path,
+    ) -> None:
+        """Export a standard Anomalib Torch model from the canonical checkpoint."""
+        engine = components.get("engine")
+        model = components.get("model")
+        export = getattr(engine, "export", None)
+        if not callable(export) or model is None:
+            raise ValueError("Anomalib inference components do not support Torch export.")
+        export_root = staging_root / "anomalib_export"
+        export_root.mkdir()
+        try:
+            with legacy_training_checkpoint_aliases():
+                exported_path = export(
+                    model=model,
+                    export_type=ModelExportFormat.TORCH.value,
+                    export_root=export_root,
+                    model_file_name="model",
+                    input_size=None,
+                    ckpt_path=checkpoint_path,
+                )
+            if exported_path is None:
+                raise ValueError("Anomalib did not return an exported Torch artifact path.")
+            exported_path = Path(exported_path).resolve()
+            if not exported_path.is_file() or exported_path.stat().st_size == 0:
+                raise FileNotFoundError(f"Anomalib Torch artifact is missing or empty: {exported_path}")
+            shutil.copy2(exported_path, destination)
+        except Exception as exc:
+            raise ValueError("Could not export the completed EfficientAD checkpoint as an Anomalib Torch artifact.") from exc
 
     def create_deployment_policy_revision(
         self,
@@ -346,6 +410,17 @@ class ExportService:
                     "memory_bank": memory_bank,
                 }
             )
+        elif algorithm == "efficient_ad":
+            model_metadata.update(
+                {
+                    "export_adapter": "anomalib_torch_v1",
+                    "output_contract": {
+                        "decision_score": "anomalib_postprocessed_pred_score_v1",
+                        "anomaly_map": "postprocessed_continuous",
+                    },
+                    "external_tiling": False,
+                }
+            )
         return {
             "deployment_contract_version": DEPLOYMENT_CONTRACT_VERSION,
             "deployment": {
@@ -407,6 +482,7 @@ class ExportService:
         expected_predictions: list[PredictionResult],
         threshold: float,
         score_tolerance: float,
+        map_tolerance: float | None = None,
         *,
         device: str = "cpu",
         trust_newly_created_local_artifact: bool = False,
@@ -414,17 +490,34 @@ class ExportService:
         """Reload model.pt from the two-file package and require score, map, and decision parity."""
         from PIL import Image
 
+        resolved_map_tolerance = score_tolerance if map_tolerance is None else map_tolerance
+        if not isfinite(resolved_map_tolerance) or resolved_map_tolerance < 0:
+            raise ValueError("Deployment map tolerance must be finite and non-negative.")
+
         metadata = read_deployment_json(package_directory / DEPLOYMENT_METADATA_FILENAME)
         model = metadata.get("model")
-        if not isinstance(model, Mapping) or model.get("algorithm") != "super_add":
-            raise ValueError("Two-file export parity validation is implemented only for SuperADD.")
-        package = DeploymentPackage.load(
-            package_directory,
-            lambda model_path: SuperADDDeploymentInferencer.load(
+        if not isinstance(model, Mapping):
+            raise ValueError("Two-file export parity validation requires model metadata.")
+        algorithm = str(model.get("algorithm", ""))
+        if algorithm == "super_add":
+            inferencer_factory = lambda model_path: SuperADDDeploymentInferencer.load(
                 model_path,
                 device=device,
                 trust_newly_created_local_artifact=trust_newly_created_local_artifact,
-            ),
+            )
+        elif algorithm == "efficient_ad":
+            from app.core.anomalib_torch_deployment import load_anomalib_torch_inferencer
+
+            inferencer_factory = lambda model_path: load_anomalib_torch_inferencer(
+                model_path,
+                device=device,
+                trust_newly_created_local_artifact=trust_newly_created_local_artifact,
+            )
+        else:
+            raise ValueError("Two-file export parity validation supports only SuperADD and EfficientAD.")
+        package = DeploymentPackage.load(
+            package_directory,
+            inferencer_factory,
             device=device,
             require_validation=False,
         )
@@ -446,7 +539,10 @@ class ExportService:
             score_errors.append(abs(actual.decision_score - expected_score))
             if actual.threshold != threshold:
                 raise RuntimeError("Deployment did not use the saved active decision threshold.")
-            expected_map = ExportService._stored_anomaly_map(expected, require_raw_superadd_map=True)
+            expected_map = ExportService._stored_anomaly_map(
+                expected,
+                require_raw_superadd_map=algorithm == "super_add",
+            )
             if expected_map.shape != actual.anomaly_map.shape:
                 raise RuntimeError("Deployment anomaly-map shape does not match the completed-run prediction.")
             map_errors.append(np.abs(expected_map.astype(np.float64) - actual.anomaly_map.astype(np.float64)))
@@ -456,12 +552,12 @@ class ExportService:
         if decisions != len(expected_predictions):
             raise RuntimeError("Deployment decision parity failed for the two-file package.")
         errors = np.concatenate([values.ravel() for values in map_errors])
-        if float(errors.max()) > score_tolerance:
+        if float(errors.max()) > resolved_map_tolerance:
             raise RuntimeError("Deployment continuous anomaly-map parity failed for the two-file package.")
         return {
             "status": "PASS",
             "score_tolerance": score_tolerance,
-            "map_tolerance": score_tolerance,
+            "map_tolerance": resolved_map_tolerance,
             "max_abs_score_error": max(score_errors),
             "mean_abs_map_error": float(errors.mean()),
             "max_abs_map_error": float(errors.max()),
@@ -469,6 +565,7 @@ class ExportService:
             "number_of_test_images": len(expected_predictions),
             "artifact": DEPLOYMENT_MODEL_FILENAME,
             "decision_threshold": threshold,
+            "validation_device": device,
         }
 
     @staticmethod

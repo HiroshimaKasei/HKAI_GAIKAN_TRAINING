@@ -9,9 +9,7 @@ import sys
 import traceback
 from pathlib import Path
 from time import perf_counter
-from typing import Any, Callable
-
-from lightning.pytorch.callbacks import Callback
+from typing import Any
 
 from app.core.environment_info import collect_environment_info
 from app.core.decision_score import resolve_decision_score
@@ -37,6 +35,12 @@ from app.core.result_parser import ResultParser
 from app.core.score_diagnostics import summarize_prediction_score_ranges
 from app.core.run_artifacts import resolve_canonical_checkpoint, write_evaluation_revision, write_run_manifest
 from app.core.threshold_calibrator import CalibrationSample, ThresholdCalibrationConfig, ThresholdCalibrator
+from app.core.training_progress import (
+    LightningTrainingProgressCallback,
+    TrainingProgressReporter,
+    create_training_progress_callback,
+    emit,
+)
 from app.models.prediction_result import PredictionResult
 from app.models.preprocessing_config import PreprocessingTile
 from app.models.project_config import ProjectConfig
@@ -63,95 +67,6 @@ def configure_worker_stdio() -> None:
         reconfigure = getattr(stream, "reconfigure", None)
         if callable(reconfigure):
             reconfigure(encoding="utf-8", errors="backslashreplace")
-
-
-class TrainingProgressReporter:
-    """Report Lightning batch progress through the worker JSON Lines protocol."""
-
-    def __init__(self, emitter: Callable[[dict[str, object]], None]) -> None:
-        self._emitter = emitter
-
-    @staticmethod
-    def _batch_total(value: object) -> int:
-        if isinstance(value, (list, tuple)):
-            return max(sum(TrainingProgressReporter._batch_total(item) for item in value), 1)
-        try:
-            return max(int(value), 1)
-        except (TypeError, ValueError, OverflowError):
-            return 1
-
-    def _start_stage(self, name: str, total: object) -> None:
-        self._emitter({"type": "stage", "name": name})
-        self._emitter({"type": "stage_progress", "current": 0, "total": self._batch_total(total)})
-
-    def _update_stage_progress(self, batch_index: int, total: object) -> None:
-        self._emitter(
-            {
-                "type": "stage_progress",
-                "current": batch_index + 1,
-                "total": self._batch_total(total),
-            }
-        )
-
-    def on_train_epoch_start(self, trainer: Any, pl_module: Any) -> None:
-        self._start_stage("Training model", trainer.num_training_batches)
-
-    def on_train_batch_end(
-        self,
-        trainer: Any,
-        pl_module: Any,
-        outputs: Any,
-        batch: Any,
-        batch_idx: int,
-    ) -> None:
-        self._update_stage_progress(batch_idx, trainer.num_training_batches)
-
-    def on_validation_epoch_start(self, trainer: Any, pl_module: Any) -> None:
-        self._start_stage("Calibrating model", trainer.num_val_batches)
-
-    def on_validation_batch_end(
-        self,
-        trainer: Any,
-        pl_module: Any,
-        outputs: Any,
-        batch: Any,
-        batch_idx: int,
-        dataloader_idx: int = 0,
-    ) -> None:
-        self._update_stage_progress(batch_idx, trainer.num_val_batches)
-
-    def on_test_epoch_start(self, trainer: Any, pl_module: Any) -> None:
-        self._start_stage("Evaluating test images", trainer.num_test_batches)
-
-    def on_test_batch_end(
-        self,
-        trainer: Any,
-        pl_module: Any,
-        outputs: Any,
-        batch: Any,
-        batch_idx: int,
-        dataloader_idx: int = 0,
-    ) -> None:
-        self._update_stage_progress(batch_idx, trainer.num_test_batches)
-
-
-class LightningTrainingProgressCallback(TrainingProgressReporter, Callback):
-    """Module-scoped progress callback so Lightning can serialize it into checkpoints."""
-
-    def __init__(self, callback_emitter: Callable[[dict[str, object]], None]) -> None:
-        Callback.__init__(self)
-        TrainingProgressReporter.__init__(self, callback_emitter)
-
-
-def create_training_progress_callback(emitter: Callable[[dict[str, object]], None]) -> Any:
-    """Create the checkpoint-serializable Lightning progress callback."""
-    return LightningTrainingProgressCallback(emitter)
-
-
-def emit(message: dict[str, object]) -> None:
-    """Emit a JSON line to stdout."""
-    sys.stdout.write(json.dumps(message, ensure_ascii=False) + "\n")
-    sys.stdout.flush()
 
 
 def calibration_samples_from_predictions(

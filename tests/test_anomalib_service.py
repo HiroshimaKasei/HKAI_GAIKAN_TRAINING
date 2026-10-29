@@ -513,7 +513,11 @@ def test_preprocessing_v2_uses_explicit_model_geometry_without_a_second_folder_t
                     "patch_overlap": 16,
                 },
         ),
-        ("efficient_ad", "EfficientAd", {}),
+        (
+            "efficient_ad",
+            "EfficientAd",
+            {"imagenet_dir": str(AnomalibService().efficientad_imagenette_dir)},
+        ),
         (
             "supersimplenet",
             "Supersimplenet",

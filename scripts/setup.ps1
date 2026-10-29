@@ -31,7 +31,7 @@ function Get-CudaRequirementsFile {
             Select-Object -ExpandProperty Name
     }
     catch {
-        Write-Warning "Could not detect the NVIDIA GPU. Installing the standard CUDA 12.6 build."
+        Write-Warning "Could not detect the NVIDIA GPU. Installing the CUDA 12.8 build."
         return "requirements/cuda.txt"
     }
 
@@ -42,7 +42,7 @@ function Get-CudaRequirementsFile {
     }
 
     Write-Host "Detected NVIDIA GPU: $($nvidiaNames -join ', ')"
-    Write-Host "Installing the standard CUDA 12.6 PyTorch build."
+    Write-Host "Installing PyTorch 2.7.1 with CUDA 12.8 support."
     return "requirements/cuda.txt"
 }
 

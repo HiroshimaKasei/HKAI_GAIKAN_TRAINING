@@ -110,15 +110,18 @@ def explicitly_postprocessed_predict(engine: Any, model: Any, **kwargs: Any) -> 
 
     Lightweight test doubles that do not model Anomalib components retain their existing direct-output behavior.
     """
-    post_processor = getattr(model, "post_processor", None)
-    if post_processor is None:
-        return engine.predict(model=model, **kwargs)
-    processor = ExplicitPredictionPostProcessor(post_processor)
-    try:
-        output = engine.predict(model=model, **kwargs)
-        return processor.postprocess_output(output)
-    finally:
-        processor.close()
+    from app.core.training_progress import legacy_training_checkpoint_aliases
+
+    with legacy_training_checkpoint_aliases():
+        post_processor = getattr(model, "post_processor", None)
+        if post_processor is None:
+            return engine.predict(model=model, **kwargs)
+        processor = ExplicitPredictionPostProcessor(post_processor)
+        try:
+            output = engine.predict(model=model, **kwargs)
+            return processor.postprocess_output(output)
+        finally:
+            processor.close()
 
 
 @dataclass(frozen=True, slots=True)

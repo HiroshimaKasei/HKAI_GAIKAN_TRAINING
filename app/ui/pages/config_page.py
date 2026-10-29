@@ -410,6 +410,8 @@ class ConfigPage(QWidget):
         self.trainer_group.setTitle("Trainer Settings" if is_training_model else "Trainer Settings (Not used for zero-shot evaluation)")
         uses_fixed_one_pass = model_key in {"patchcore", "padim", "anomaly_dino", "super_add"}
         self.max_epochs_spin.setValue(1 if uses_fixed_one_pass else self.max_epochs_spin.value())
+        if model_key == "efficient_ad" and self.max_epochs_spin.value() == 1:
+            self.max_epochs_spin.setValue(100)
         self.max_epochs_spin.setEnabled(not uses_fixed_one_pass and not is_dinomaly and is_training_model)
         self.max_epochs_spin.setToolTip(
             "Dinomaly uses its Anomalib trainer defaults and the configured step budget."
@@ -417,7 +419,11 @@ class ConfigPage(QWidget):
             else (
                 "This model uses one memory-bank collection pass."
                 if uses_fixed_one_pass
-                else ""
+                else (
+                    "EfficientAD is trainable; 100 epochs is the recommended starting point."
+                    if model_key == "efficient_ad"
+                    else ""
+                )
             )
         )
         fixed_batch_size = {"patchcore": 8, "efficient_ad": 1}.get(model_key)

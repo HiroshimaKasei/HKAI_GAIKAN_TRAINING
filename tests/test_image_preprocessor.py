@@ -8,7 +8,7 @@ import numpy as np
 from app.core.image_preprocessor import ImagePreprocessor
 from app.core.inspection_region import InspectionRegionProcessor
 from app.core.dataset_manifest import EffectiveSplit, stage_effective_split
-from app.core.preprocessing_pipeline import PreprocessingPipeline
+from app.core.preprocessing_pipeline import PreprocessingPipeline, resolve_preprocessing_plan
 from app.models.image_preprocessing import (
     BorderMode,
     ColorMode,
@@ -92,6 +92,38 @@ def test_pipeline_preview_and_training_tiles_share_the_same_preprocessed_pixels(
 
     assert np.array_equal(prepared.image_rgb[:5, :7], preview)
     assert np.array_equal(difference, cv2.absdiff(rectified, preview))
+
+
+def test_disabled_roi_applies_image_preprocessing_to_the_complete_source_before_padding(tmp_path) -> None:
+    from PIL import Image
+
+    profile = ImagePreprocessingConfig(
+        profile_id="gray-v1",
+        color_mode=ColorMode.GRAYSCALE_REPLICATED_RGB,
+    )
+    source = np.zeros((200, 300, 3), dtype=np.uint8)
+    source[:, :150] = (255, 0, 0)
+    source[:, 150:] = (0, 255, 0)
+    source_path = tmp_path / "full-image.png"
+    Image.fromarray(source, "RGB").save(source_path)
+    inspection_region = InspectionRegionConfig()
+    assert not inspection_region.enabled
+    plan = resolve_preprocessing_plan(
+        PreprocessingConfig(image_preprocessing=profile),
+        inspection_region,
+        "efficient_ad",
+        [source_path],
+    )
+    pipeline = PreprocessingPipeline(inspection_region, plan)
+
+    prepared, full_image = pipeline.prepare_path_with_rectified(source_path)
+    expected = ImagePreprocessor(profile).apply(source)
+
+    assert plan.rectified_size == (300, 200)
+    assert np.array_equal(full_image, source)
+    assert np.array_equal(prepared[0].image_rgb[:200, :300], expected)
+    assert prepared[0].valid_mask[:200, :300].all()
+    assert not prepared[0].valid_mask[200:, :].any()
 
 
 def test_pipeline_orders_roi_then_operations_then_padding_with_dynamic_quad_geometry() -> None:

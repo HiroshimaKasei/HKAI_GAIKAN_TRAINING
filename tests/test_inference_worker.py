@@ -153,6 +153,37 @@ def test_folder_inference_streams_explicit_eight_item_batches(tmp_path: Path, mo
     assert len(inference_manifest["timing"]["per_image"]) == 9
 
 
+def test_collector_keeps_streaming_when_worker_emit_is_temporarily_rebound(tmp_path: Path, monkeypatch) -> None:
+    """Legacy ``__main__`` aliases must not discard live inference events."""
+    source_path = tmp_path / "input.png"
+    source_path.touch()
+    messages: list[dict[str, object]] = []
+    monkeypatch.setattr(inference_worker, "emit", messages.append)
+    collector = inference_worker.InferenceResultCollector(
+        total_images=1,
+        expected_paths={source_path.resolve()},
+        visualizations_directory=tmp_path / "visualizations",
+        threshold=0.5,
+        pixel_threshold=None,
+        region_metadata={},
+    )
+    monkeypatch.setattr(inference_worker, "save_prediction_artifacts", lambda *_args, **_kwargs: PredictionArtifacts())
+
+    # ``legacy_training_checkpoint_aliases`` performs the equivalent rebind
+    # when inference_worker is executing as ``python -m ...``.
+    monkeypatch.setattr(inference_worker, "emit", lambda _message: None)
+    collector.add_batch(
+        {
+            "image_path": [str(source_path)],
+            "pred_score": [0.75],
+        }
+    )
+
+    assert [message["type"] for message in messages] == ["prediction", "progress"]
+    assert messages[0]["source_path"] == str(source_path.resolve())
+    assert messages[1] == {"type": "progress", "current": 1, "total": 1}
+
+
 def test_folder_inference_uses_anomalib_discovery_and_logs_selected_patchcore_run(tmp_path: Path, monkeypatch) -> None:
     run_directory = tmp_path / "run"
     checkpoint = _write_run(run_directory)

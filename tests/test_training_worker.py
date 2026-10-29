@@ -54,10 +54,13 @@ def test_progress_callback_reports_batch_counts() -> None:
 
 def test_lightning_progress_callback_is_pickleable_for_checkpoint_saves() -> None:
     callback = create_training_progress_callback(emit)
+    serialized = pickle.dumps(callback)
 
-    restored = pickle.loads(pickle.dumps(callback))
+    restored = pickle.loads(serialized)
 
-    assert type(restored).__module__ == "app.workers.training_worker"
+    assert b"__main__" not in serialized
+    assert type(restored).__module__ == "app.core.training_progress"
+    assert restored._emitter.__module__ == "app.core.training_progress"
 
 
 def test_calibration_samples_reject_final_test_predictions(tmp_path: Path) -> None:

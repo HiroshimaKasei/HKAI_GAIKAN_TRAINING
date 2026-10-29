@@ -183,10 +183,12 @@ def test_japanese_translation_refreshes_results_and_inference_decision_previews(
     )
     window.inference_page.decision_preview_check.setChecked(True)
     window.inference_page.decision_preview_spin.setValue(0.1)
+    window.inference_page.apply_decision_preview_button.click()
     application.processEvents()
 
     assert "既存値" in window.results_page.threshold_preview_label.text()
     assert "警告" in window.results_page.threshold_preview_label.text()
+    assert window.inference_page.apply_decision_preview_button.text() == "プレビューを適用"
     assert window.inference_page.decision_preview_summary_label.text().startswith("推論時:")
     window.close()
 

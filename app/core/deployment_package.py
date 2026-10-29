@@ -92,9 +92,9 @@ class DeploymentPackage:
 
                 inferencer = SuperADDDeploymentInferencer.load(model_path, device=device)
             else:
-                from anomalib.deploy import TorchInferencer
+                from app.core.anomalib_torch_deployment import load_anomalib_torch_inferencer
 
-                inferencer = TorchInferencer(path=model_path, device=device)
+                inferencer = load_anomalib_torch_inferencer(model_path, device=device)
         else:
             inferencer = inferencer_factory(model_path)
         if str(model.get("algorithm", "")) == "super_add":
@@ -227,6 +227,8 @@ def validate_deployment_json(
         raise ValueError("model expected_precision must be float16 or float32.")
     if plan.model_id == "super_add":
         _validate_superadd_adapter_contract(model, model_preprocessing)
+    elif plan.model_id == "efficient_ad":
+        _validate_efficientad_adapter_contract(model, model_preprocessing)
     _validate_decision(_section(metadata, "decision"), deployment, plan)
     validation = _section(metadata, "validation")
     if require_validation:
@@ -309,6 +311,22 @@ def _validate_superadd_adapter_contract(
         raise ValueError("SuperADD deployment must prohibit external tiling.")
 
 
+def _validate_efficientad_adapter_contract(
+    model: Mapping[str, object],
+    model_preprocessing: Mapping[str, object],
+) -> None:
+    """Require the standard postprocessed EfficientAD Torch output contract."""
+    if model.get("export_adapter") != "anomalib_torch_v1":
+        raise ValueError("EfficientAD model.pt must use the anomalib_torch_v1 deployment adapter.")
+    if model.get("output_contract") != {
+        "decision_score": "anomalib_postprocessed_pred_score_v1",
+        "anomaly_map": "postprocessed_continuous",
+    }:
+        raise ValueError("EfficientAD deployment adapter output contract is invalid.")
+    if model.get("external_tiling") is not False or model_preprocessing.get("external_tiling") is not False:
+        raise ValueError("EfficientAD deployment must prohibit external tiling.")
+
+
 def _section(metadata: Mapping[str, object], name: str) -> Mapping[str, object]:
     value = metadata.get(name)
     if not isinstance(value, Mapping):
@@ -347,6 +365,8 @@ def _validate_decision(decision: Mapping[str, object], deployment: Mapping[str, 
     PixelThresholdOperatingPoint.from_dict(pixel_policy)
     if plan.model_id == "super_add" and decision.get("score_semantic") != "superadd_native_top_quantile_score_v1":
         raise ValueError("SuperADD deployment decision must preserve the native top-quantile score semantic.")
+    if plan.model_id == "efficient_ad" and decision.get("score_semantic") != "anomalib_postprocessed_pred_score_v1":
+        raise ValueError("EfficientAD deployment decision must preserve the Anomalib postprocessed score semantic.")
     if not isfinite(threshold) or str(deployment.get("algorithm", "")) != plan.model_id:
         raise ValueError("deployment decision is inconsistent with the resolved model contract.")
 
@@ -370,6 +390,9 @@ def _validate_validation(validation: Mapping[str, object]) -> None:
             raise ValueError(f"validation {name} must be non-negative.")
     if _finite_scalar(validation.get("decision_match_rate"), "validation decision_match_rate") != 1.0:
         raise ValueError("deployment validation decision_match_rate must equal 1.0.")
+    validation_device = validation.get("validation_device")
+    if validation_device is not None and validation_device not in {"cpu", "cuda", "xpu"}:
+        raise ValueError("deployment validation_device must name a supported runtime device.")
     count = validation.get("number_of_test_images")
     if not isinstance(count, int) or isinstance(count, bool):
         raise ValueError("validation number_of_test_images must be positive.")

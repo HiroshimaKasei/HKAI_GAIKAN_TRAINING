@@ -19,6 +19,7 @@ from PIL import Image
 from app.core.decision_score import require_matching_score_semantic, resolve_decision_score
 from app.core.inference_timing import InferenceTimingRecord, timed_call, timed_model_call, timing_percentiles
 from app.core.preprocessing_pipeline import PreprocessingPipeline
+from app.core.training_progress import legacy_training_checkpoint_aliases
 from app.core.run_artifacts import (
     read_canonical_checkpoint,
     read_persisted_threshold,
@@ -497,7 +498,8 @@ def _load_checkpoint_model(
         }
         if plan is not None:
             kwargs["pre_processor"] = service._create_v2_pre_processor(model_class, definition, plan)
-        model = loader(str(checkpoint_path), map_location=target, **kwargs)
+        with legacy_training_checkpoint_aliases():
+            model = loader(str(checkpoint_path), map_location=target, **kwargs)
         model.to(target)
         model.eval()
         return model

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+import os
 from pathlib import Path
 from typing import Any
 import warnings
@@ -43,8 +44,17 @@ class _ModelAdapter:
 class AnomalibService:
     """Wrap installed Anomalib APIs behind a stable interface."""
 
-    def __init__(self, model_registry: ModelRegistry | None = None) -> None:
+    def __init__(
+        self,
+        model_registry: ModelRegistry | None = None,
+        efficientad_imagenette_dir: Path | None = None,
+    ) -> None:
         self.model_registry = model_registry or ModelRegistry()
+        self.efficientad_imagenette_dir = (
+            efficientad_imagenette_dir.expanduser().resolve()
+            if efficientad_imagenette_dir is not None
+            else self._default_efficientad_imagenette_dir()
+        )
         self._model_adapters = {
             "patchcore": _ModelAdapter(self._create_patchcore_model),
             "padim": _ModelAdapter(self._create_padim_model),
@@ -485,7 +495,29 @@ class AnomalibService:
         _config: TrainingConfig,
         preprocessing_plan: ResolvedPreprocessingPlan | None,
     ) -> Any:
-        return self._instantiate_model(model_class, definition, preprocessing_plan, {})
+        return self._instantiate_model(
+            model_class,
+            definition,
+            preprocessing_plan,
+            {"imagenet_dir": str(self.efficientad_imagenette_dir)},
+        )
+
+    @staticmethod
+    def _default_efficientad_imagenette_dir() -> Path:
+        """Resolve ImageNette outside the process working directory.
+
+        A source checkout may already contain the reference data.  Installed
+        builds instead use a writable per-user location where Anomalib can
+        perform its normal first-run download.
+        """
+        override = os.environ.get("AIGAIKAN_EFFICIENTAD_IMAGENETTE_DIR", "").strip()
+        if override:
+            return Path(override).expanduser().resolve()
+        checkout_data = Path(__file__).resolve().parents[2] / "datasets" / "imagenette"
+        if checkout_data.is_dir():
+            return checkout_data.resolve()
+        local_app_data = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+        return (local_app_data / "AIGAIKAN Trainer" / "datasets" / "imagenette").resolve()
 
     def _create_supersimplenet_model(
         self,
