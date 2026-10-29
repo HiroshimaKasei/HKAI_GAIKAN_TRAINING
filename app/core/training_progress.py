@@ -30,11 +30,11 @@ class TrainingProgressReporter:
     @staticmethod
     def _batch_total(value: object) -> int:
         if isinstance(value, (list, tuple)):
-            return max(sum(TrainingProgressReporter._batch_total(item) for item in value), 1)
+            return max(sum(TrainingProgressReporter._batch_total(item) for item in value), 0)
         try:
-            return max(int(value), 1)
+            return max(int(value), 0)
         except (TypeError, ValueError, OverflowError):
-            return 1
+            return 0
 
     def _start_stage(self, name: str, total: object) -> None:
         self._emitter({"type": "stage", "name": name})

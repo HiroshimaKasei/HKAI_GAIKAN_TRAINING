@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from copy import deepcopy
 from pathlib import Path
 import shutil
 from typing import cast
@@ -18,6 +19,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QProgressDialog,
     QMessageBox as _QMessageBox,
     QPushButton,
     QScrollArea,
@@ -27,6 +29,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.core.background_task import BackgroundTask, OperationCancelled
+from app.core.run_snapshot import freeze_run
 from app.core.dataset_manager import DatasetManager
 from app.core.benchmark_controller import BenchmarkController
 from app.core.inference_benchmark import read_benchmark_json
@@ -131,6 +135,8 @@ class MainWindow(QMainWindow):
         self.export_service = ExportService()
         self.threshold_revision_service = ThresholdRevisionService()
         self.current_project: ProjectConfig | None = None
+        self._background_task = None
+        self._validated_training_count = None
         self._run_metrics: dict[str, str] = {}
         self._inference_run_directory: Path | None = None
         self._inference_input_path: Path | None = None
@@ -301,7 +307,7 @@ class MainWindow(QMainWindow):
             browse_button = cast(QPushButton, widgets["browse_button"])
             import_button.clicked.connect(lambda _checked=False, selected_role=role: self._choose_dataset_folder(selected_role))
             browse_button.clicked.connect(lambda _checked=False, selected_role=role: self._open_dataset_folder(selected_role))
-        self.dataset_page.validate_button.clicked.connect(lambda: self._validate_dataset(show_dialog=True))
+        self.dataset_page.validate_button.clicked.connect(self._validate_dataset_async)
         self.dataset_page.clear_button.clicked.connect(self._clear_dataset)
         self.inspection_region_page.save_button.clicked.connect(self._save_inspection_region)
         self.preprocess_images_page.profile_save_requested.connect(self._save_image_preprocessing_profile)
@@ -342,6 +348,7 @@ class MainWindow(QMainWindow):
         self.training_controller.metric_emitted.connect(self._record_metric)
         self.training_controller.completed.connect(self._training_completed)
         self.training_controller.failed.connect(self._training_failed)
+        self.training_controller.cancelled.connect(self._training_cancelled)
         self.training_controller.running_changed.connect(self._set_training_running)
 
         self.inference_page.load_run_button.clicked.connect(self._choose_inference_run)
@@ -405,6 +412,9 @@ class MainWindow(QMainWindow):
         self._set_current_project(project)
 
     def _set_current_project(self, project: ProjectConfig) -> None:
+        if self.training_controller.is_busy() or self._background_task is not None:
+            return
+        self._validated_training_count = None
         self.current_project = project
         self.results_page.set_default_export_directory(project.root_path)
         self._add_recent_project(project)
@@ -731,6 +741,80 @@ class MainWindow(QMainWindow):
         self.ui_translator.apply(self)
         self._set_active_page(self.navigation.currentRow())
 
+    def _run_background(self, title, operation, on_success):
+        if self._background_task is not None and self._background_task.isRunning():
+            return
+        dialog = QProgressDialog(title, "Cancel", 0, 0, self)
+        dialog.setWindowModality(Qt.WindowModality.WindowModal)
+        dialog.setMinimumDuration(0)
+        dialog.setAutoClose(False)
+        task = BackgroundTask(operation, self)
+        self._background_task = task
+        dialog.canceled.connect(task.cancel)
+        task.progress.connect(lambda current, total: (dialog.setRange(0, total), dialog.setValue(current)) if total else dialog.setLabelText(f"{title}: {current} files"))
+        task.succeeded.connect(on_success)
+        task.failed.connect(lambda message: QMessageBox.warning(self, title, message))
+        self.pages.setEnabled(False)
+        task.finished.connect(lambda: self.pages.setEnabled(True))
+        task.finished.connect(dialog.close)
+        task.finished.connect(task.deleteLater)
+        task.finished.connect(lambda: setattr(self, "_background_task", None))
+        dialog.show()
+        task.start()
+
+    def closeEvent(self, event):
+        if self._background_task is not None or self.training_controller.is_busy():
+            if self._background_task is not None:
+                self._background_task.cancel()
+            self.training_controller.cancel()
+            event.ignore()
+            return
+        super().closeEvent(event)
+
+    @staticmethod
+    def _inspect_dataset(candidate, cancelled=lambda: False, progress=lambda current, total: None):
+        report = DatasetValidator(cancelled, progress).validate(candidate.dataset, candidate.inspection_region)
+        if cancelled(): raise OperationCancelled()
+        try:
+            split = build_effective_split(candidate.dataset, candidate.training.split_seed)
+            report.stats["effective_split"] = {"counts": split.counts(), "seed": split.seed, "method": split.evaluation_method}
+        except ValueError as exc:
+            report.stats["effective_split"] = {"error": str(exc)}
+        return report
+
+    def _validate_dataset_async(self):
+        project = self.current_project
+        if project is None:
+            return
+        candidate = deepcopy(project)
+        def operation(cancelled, progress):
+            report = self._inspect_dataset(candidate, cancelled, progress)
+            if cancelled(): raise OperationCancelled()
+            return report
+        def done(report):
+            if self.current_project is project:
+                self._apply_validation_report(report)
+        self._run_background("Validating dataset", operation, done)
+
+    def _apply_validation_report(self, report):
+        split = report.stats.get("effective_split", {})
+        counts = split.get("counts")
+        if counts:
+            self._validated_training_count = counts["training"]["ok"]
+            self.dataset_page.effective_split_summary.setPlainText(
+                "\n".join(f"{role}: OK {values['ok']}, NG {values['ng']}" for role, values in counts.items())
+                + f"\nSplit Seed: {split['seed']}\nEvaluation Method: {split['method']}")
+        else:
+            self._validated_training_count = None
+            self.dataset_page.effective_split_summary.setPlainText(f"Split unavailable: {split.get('error', 'Not validated')}")
+        self._update_dataset_metadata(report)
+        self.dataset_page.set_validation_rows([(issue.level, issue.role, issue.message, issue.path)
+                                              for issue in [*report.errors, *report.warnings]])
+        self.dataset_page.validation_summary.setPlainText(f"{len(report.errors)} error(s), {len(report.warnings)} warning(s).")
+        self._save_project(show_dialog=False)
+        self._refresh_dataset_page()
+        self._refresh_inspection_region_page()
+
     def _choose_dataset_folder(self, role: DatasetRole) -> None:
         project = self.current_project
         if project is None:
@@ -745,17 +829,22 @@ class MainWindow(QMainWindow):
             if self.dataset_page.import_mode_combo.currentIndex() == 0
             else FolderImportMode.REFERENCE
         )
-        try:
+        candidate = deepcopy(project)
+        def operation(cancelled, progress):
             destination = project.root_path / "dataset" / role.value
             assigned_path = self.project_manager.import_dataset_folder(
-                source,
-                destination,
-                copy_files=import_mode is FolderImportMode.COPY,
-            )
-            self.dataset_manager.assign_folder(project.dataset, role, assigned_path, import_mode)
-            self._validate_dataset(show_dialog=False)
-        except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "Could Not Select Folder", str(exc))
+                source, destination, copy_files=import_mode is FolderImportMode.COPY,
+                cancelled=cancelled, progress=progress)
+            self.dataset_manager.assign_folder(candidate.dataset, role, assigned_path, import_mode)
+            # Once the copy commits, deliver the mapping even if cancellation was requested late.
+            report = self._inspect_dataset(candidate)
+            return candidate.dataset, report
+        def done(result):
+            if self.current_project is project:
+                project.dataset, report = result
+                self._mark_retraining_required()
+                self._apply_validation_report(report)
+        self._run_background("Importing dataset", operation, done)
 
     def _open_dataset_folder(self, role: DatasetRole) -> None:
         project = self.current_project
@@ -771,6 +860,7 @@ class MainWindow(QMainWindow):
         if self.current_project is None:
             return
         self.dataset_manager.clear(self.current_project.dataset)
+        self._mark_retraining_required()
         self._save_project(show_dialog=False)
         self.dataset_page.set_validation_rows([])
         self.dataset_page.validation_summary.clear()
@@ -985,13 +1075,8 @@ class MainWindow(QMainWindow):
             if show_dialog:
                 QMessageBox.information(self, "No Project", "Create or open a project before saving training settings.")
             return False
-        config = project.training
+        config = deepcopy(project.training)
         previous_preprocessing_hash = preprocessing_hash(project.preprocessing)
-        previous_superadd_settings = (
-            config.model_name,
-            config.superadd_backbone_id,
-            config.superadd_precision,
-        )
         config.model_name = str(self.config_page.model_combo.currentData())
         config.device = DeviceMode(str(self.config_page.device_combo.currentData()))
         config.batch_size = self.config_page.batch_size_spin.value()
@@ -1035,16 +1120,23 @@ class MainWindow(QMainWindow):
             if show_dialog:
                 QMessageBox.warning(self, "Invalid Training Settings", str(exc))
             return False
-        project.preprocessing = updated_preprocessing
-        if preprocessing_hash(updated_preprocessing) != previous_preprocessing_hash:
+        changed = config != project.training or preprocessing_hash(updated_preprocessing) != previous_preprocessing_hash
+        candidate = deepcopy(project)
+        candidate.training = config
+        candidate.preprocessing = updated_preprocessing
+        if changed:
+            candidate.last_training_status = "Retraining required"
+        try:
+            self.project_manager.save_project(candidate)
+        except OSError as exc:
+            if show_dialog:
+                QMessageBox.warning(self, "Could Not Save Project", str(exc))
+            return False
+        project.training = candidate.training
+        project.preprocessing = candidate.preprocessing
+        project.last_training_status = candidate.last_training_status
+        if changed:
             self._mark_retraining_required()
-        if config.is_super_add and previous_superadd_settings != (
-            config.model_name,
-            config.superadd_backbone_id,
-            config.superadd_precision,
-        ):
-            self._mark_retraining_required()
-        self._save_project(show_dialog=False)
         self._refresh_config_page()
         if show_dialog:
             QMessageBox.information(self, "Configuration Saved", "Training settings were saved to the project.")
@@ -1112,10 +1204,7 @@ class MainWindow(QMainWindow):
         project = self.current_project
         if project is None:
             return 1
-        try:
-            return len(build_effective_split(project.dataset, project.training.split_seed).training_ok)
-        except ValueError:
-            return max(project.dataset.folders[DatasetRole.OK_TRAIN].image_count, 1)
+        return self._validated_training_count or max(project.dataset.folders[DatasetRole.OK_TRAIN].image_count, 1)
 
     def _update_estimated_training_steps(self) -> None:
         """Keep the UI estimate aligned with the selected model and saved default policy."""
@@ -1151,10 +1240,11 @@ class MainWindow(QMainWindow):
     def _reset_training_config(self) -> None:
         if self.current_project is None:
             return
+        previous_training = deepcopy(self.current_project.training)
         previous_preprocessing_hash = preprocessing_hash(self.current_project.preprocessing)
         self.current_project.training = TrainingConfig()
         self.current_project.preprocessing = PreprocessingConfig()
-        if preprocessing_hash(self.current_project.preprocessing) != previous_preprocessing_hash:
+        if self.current_project.training != previous_training or preprocessing_hash(self.current_project.preprocessing) != previous_preprocessing_hash:
             self._mark_retraining_required()
         self._refresh_config_page()
 
@@ -1289,9 +1379,20 @@ class MainWindow(QMainWindow):
             return
         if not self._save_training_config(show_dialog=False):
             return
-        report = self._validate_dataset(show_dialog=False)
-        if report is None or not report.is_valid:
-            QMessageBox.warning(self, "Dataset Needs Attention", "Resolve dataset validation errors before training.")
+        candidate = deepcopy(project)
+        def prepare(cancelled, progress):
+            report = DatasetValidator(cancelled, progress).validate(candidate.dataset, candidate.inspection_region)
+            if not report.is_valid:
+                raise ValueError("Resolve dataset validation errors before training: " + "; ".join(issue.message for issue in report.errors[:3]))
+            return freeze_run(candidate, self.project_manager, cancelled, progress)
+        def launch(snapshot):
+            if self.current_project is project:
+                self._launch_training(snapshot)
+        self._run_background("Preparing training snapshot", prepare, launch)
+
+    def _launch_training(self, snapshot):
+        project = self.current_project
+        if project is None:
             return
         self._run_metrics.clear()
         self.training_page.log_output.clear()
@@ -1302,7 +1403,7 @@ class MainWindow(QMainWindow):
             f"NG: {project.dataset.folders[DatasetRole.NG_TEST].image_count}"
         )
         try:
-            self.training_controller.start(project.root_path / ProjectManager.PROJECT_FILE_NAME)
+            self.training_controller.start(snapshot)
         except RuntimeError as exc:
             QMessageBox.warning(self, "Could Not Start Training", str(exc))
 
@@ -1321,7 +1422,7 @@ class MainWindow(QMainWindow):
         self.training_page.stage_progress.setRange(0, 0)
 
     def _update_training_stage_progress(self, current: int, total: int) -> None:
-        self.training_page.stage_progress.setRange(0, max(total, 1))
+        self.training_page.stage_progress.setRange(0, max(total, 0))
         self.training_page.stage_progress.setValue(min(current, max(total, 1)))
 
     def _append_training_log(self, level: str, message: str) -> None:
@@ -1334,19 +1435,17 @@ class MainWindow(QMainWindow):
     def _set_training_running(self, running: bool) -> None:
         self.training_page.start_button.setEnabled(not running)
         self.training_page.cancel_button.setEnabled(running)
+        for page in (self.home_page, self.dataset_page, self.config_page, self.inspection_region_page, self.preprocess_images_page):
+            page.setEnabled(not running)
 
     def _training_completed(self, result_dir: str) -> None:
         run_path = Path(result_dir)
         try:
-            completed_run = self.result_parser.read_training_run(run_path / "results.json")
-        except (OSError, ValueError, TypeError):
-            completed_run = TrainingRun(
-                run_name=run_path.name,
-                run_dir=str(run_path),
-                model_name=self.current_project.training.model_name if self.current_project else "",
-                device=self.current_project.training.device.value if self.current_project else "",
-                metrics=self._run_metrics,
-            )
+            completed_run = self.result_parser.read_completed_training_run(run_path)
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            self.results_page.clear_results()
+            self._training_failed("Training results are incomplete or invalid", str(exc))
+            return
         self.results_page.set_training_run(completed_run)
         if self.current_project is not None:
             self.current_project.last_training_status = "Completed"
@@ -1388,11 +1487,21 @@ class MainWindow(QMainWindow):
                 continue
         self.results_page.clear_results()
 
+    def _training_cancelled(self) -> None:
+        if self.current_project is not None:
+            self.current_project.last_training_status = "Cancelled"
+            self._save_project(show_dialog=False)
+        self.training_page.current_stage_label.setText("Cancelled")
+        self.training_page.stage_progress.setRange(0, 1)
+        self.training_page.stage_progress.setValue(0)
+        self._append_training_log("info", "Training cancelled; partial artifacts retained for diagnosis.")
+
     def _training_failed(self, message: str, details: str) -> None:
         if self.current_project is not None:
             self.current_project.last_training_status = "Failed"
             self._save_project(show_dialog=False)
             self._refresh_project_views()
+        self.training_page.current_stage_label.setText("Failed")
         self._append_training_log("error", details or message)
         self.training_page.stage_progress.setRange(0, 1)
         self.training_page.stage_progress.setValue(0)

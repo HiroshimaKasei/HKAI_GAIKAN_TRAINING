@@ -93,6 +93,13 @@ class ResultParser:
     def read_training_run(self, path: Path) -> TrainingRun:
         """Load a persisted training run summary."""
         payload = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict) or any(not isinstance(payload.get(key), str) or not payload[key].strip()
+                                               for key in ("run_name", "run_dir", "model_name", "device")):
+            raise ValueError("Training summary is missing required run identity fields.")
+        if not isinstance(payload.get("metrics", {}), dict) or not isinstance(payload.get("predictions", []), list):
+            raise ValueError("Training summary metrics/predictions have invalid types.")
+        if any(not isinstance(item, dict) for item in payload.get("predictions", [])):
+            raise ValueError("Training summary contains an invalid prediction.")
         predictions = [PredictionResult.from_dict(item) for item in payload.get("predictions", []) if isinstance(item, dict)]
         metrics = payload.get("metrics", {})
         return TrainingRun(
@@ -138,6 +145,36 @@ class ResultParser:
             metrics=metrics if isinstance(metrics, dict) else {},
             predictions=predictions,
         )
+
+    def read_completed_training_run(self, run_directory: Path) -> TrainingRun:
+        """Validate new worker completion without weakening legacy summary viewing."""
+        from math import isfinite
+        from app.core.run_artifacts import read_canonical_checkpoint, read_persisted_threshold, read_run_manifest
+        run = self.read_training_run(run_directory / "results.json")
+        manifest = read_run_manifest(run_directory)
+        if not isinstance(manifest.get("canonical_checkpoint"), dict) or not isinstance(manifest.get("effective_split_counts"), dict):
+            raise ValueError("Completed run manifest is missing checkpoint or split evidence.")
+        checkpoint = read_canonical_checkpoint(run_directory)
+        threshold = read_persisted_threshold(run_directory)
+        counts = manifest.get("effective_split_counts", {}).get("final_test", {})
+        if not isinstance(counts, dict) or any(type(counts.get(key)) is not int or counts[key] < 0 for key in ("ok", "ng")):
+            raise ValueError("Completed run has invalid final-test counts.")
+        expected = sum(counts[key] for key in ("ok", "ng"))
+        if expected <= 0 or len(run.predictions) != expected:
+            raise ValueError("Completed results do not match the frozen final-test counts.")
+        if run.final_checkpoint_sha256 != checkpoint.sha256:
+            raise ValueError("Results checkpoint hash does not match the run manifest.")
+        if any(not isfinite(item.anomaly_score) or item.threshold != threshold for item in run.predictions):
+            raise ValueError("Completed results contain invalid scores or inconsistent thresholds.")
+        paths = [item.source_path for item in run.predictions]
+        if any(not path for path in paths) or len(set(paths)) != len(paths):
+            raise ValueError("Completed results contain missing or duplicate source paths.")
+        for label, key in (("OK", "ok"), ("NG", "ng")):
+            if sum(item.ground_truth_label == label for item in run.predictions) != counts[key]:
+                raise ValueError("Completed results disagree with final-test class counts.")
+        if any(item.predicted_label != ("NG" if item.anomaly_score >= threshold else "OK") for item in run.predictions):
+            raise ValueError("Completed results disagree with the persisted decision threshold.")
+        return run
 
     def export_predictions_csv(self, path: Path, predictions: list[PredictionResult]) -> Path:
         """Export prediction rows to a CSV file."""

@@ -53,6 +53,24 @@ class DatasetValidator:
         DatasetRole.MASKS,
     )
 
+    def __init__(self, cancelled=lambda: False, progress=lambda current, total: None):
+        self.cancelled = cancelled
+        self.progress = progress
+        self._checked = 0
+
+    def _check_cancel(self):
+        if self.cancelled():
+            from app.core.background_task import OperationCancelled
+            raise OperationCancelled("Dataset validation cancelled")
+
+    def _hash_path(self, path):
+        digest = hashlib.sha256()
+        with path.open("rb") as handle:
+            while chunk := handle.read(1024 * 1024):
+                self._check_cancel()
+                digest.update(chunk)
+        return digest.hexdigest()
+
     def validate(
         self,
         config: DatasetConfig,
@@ -63,6 +81,7 @@ class DatasetValidator:
         role_files: dict[DatasetRole, list[Path]] = {}
 
         for role, folder in config.folders.items():
+            self._check_cancel()
             path = folder.resolved_path()
             if path is None:
                 if role not in self.REQUIRED_ROLES:
@@ -114,6 +133,9 @@ class DatasetValidator:
         content_hashes: dict[str, Path] = {}
 
         for file_path in all_files:
+            self._check_cancel()
+            self._checked += 1
+            self.progress(self._checked, 0)
             file_names[file_path.name] += 1
             if file_path.suffix.lower() not in SUPPORTED_IMAGE_EXTENSIONS:
                 report.errors.append(
@@ -131,7 +153,7 @@ class DatasetValidator:
                 report.errors.append(ValidationIssue("error", role.value, "Corrupt image", str(file_path)))
                 continue
 
-            digest = hashlib.sha256(file_path.read_bytes()).hexdigest()
+            digest = self._hash_path(file_path)
             if digest in content_hashes:
                 report.warnings.append(
                     ValidationIssue(
@@ -232,8 +254,8 @@ class DatasetValidator:
             )
         )
 
-    @staticmethod
     def _validate_cross_role_duplicates(
+        self,
         role_files: dict[DatasetRole, list[Path]],
         report: DatasetValidationReport,
     ) -> None:
@@ -244,7 +266,7 @@ class DatasetValidator:
             if role is DatasetRole.MASKS:
                 continue
             for path in paths:
-                digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                digest = self._hash_path(path)
                 previous = hashes.get(digest)
                 if previous is not None and previous[0] is not role:
                     report.errors.append(

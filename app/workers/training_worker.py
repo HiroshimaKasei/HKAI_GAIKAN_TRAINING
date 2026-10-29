@@ -52,9 +52,9 @@ LOGGER = logging.getLogger(__name__)
 STAGES = [
     "Validating dataset",
     "Preparing datamodule",
-    "Loading model",
-    "Extracting normal features",
-    "Building anomaly model",
+    "Training model",
+    "Predicting calibration images",
+    "Calibrating decision threshold",
     "Evaluating test images",
     "Generating visualizations",
     "Saving results",
@@ -329,6 +329,14 @@ def _peak_gpu_memory_mb(device: str) -> float | None:
     """Return measured CUDA peak memory when the runtime provides it."""
     if device != "gpu":
         return None
+    try:
+        import torch
+
+        if not torch.cuda.is_available():
+            return None
+        return torch.cuda.max_memory_allocated() / (1024 * 1024)
+    except Exception:
+        return None
 
 
 def _memory_bank_metadata(model: Any) -> tuple[tuple[int, ...], str]:
@@ -338,19 +346,22 @@ def _memory_bank_metadata(model: Any) -> tuple[tuple[int, ...], str]:
         if value is not None and hasattr(value, "shape"):
             return tuple(int(size) for size in value.shape), str(getattr(value, "dtype", ""))
     return (), ""
-    try:
-        import torch
-
-        return torch.cuda.max_memory_allocated() / (1024 * 1024)
-    except Exception:
-        return None
 
 
 def run(project_file: Path) -> int:
     """Run training for the given project."""
     configure_worker_stdio()
+    stage_started = perf_counter()
+    def stage(index):
+        nonlocal stage_started
+        now = perf_counter()
+        emit({"type": "stage", "name": STAGES[index], "key": f"stage_{index + 1}",
+              "previous_stage_elapsed_seconds": now - stage_started})
+        stage_started = now
     manager = ProjectManager(project_file.parent.parent)
-    project = manager.load_project(project_file)
+    launch_payload = json.loads(project_file.read_text(encoding="utf-8"))
+    frozen_launch = launch_payload.get("run_snapshot_version") == 1
+    project = ProjectConfig.from_dict(launch_payload) if frozen_launch else manager.load_project(project_file)
     service = AnomalibService()
     api_info = service.inspect_api()
     if not api_info.available:
@@ -369,8 +380,8 @@ def run(project_file: Path) -> int:
         emit({"type": "error", "message": "Dataset validation failed", "details": summary})
         return 1
 
-    run_dir = manager.create_run_directory(project, project.training.model_name)
-    emit({"type": "stage", "name": STAGES[0]})
+    run_dir = project_file.parent if frozen_launch else manager.create_run_directory(project, project.training.model_name)
+    stage(0)
     emit({"type": "progress", "current": 1, "total": len(STAGES)})
     emit({"type": "log", "level": "info", "message": f"Loaded project {project.name}"})
 
@@ -379,7 +390,8 @@ def run(project_file: Path) -> int:
     result_parser = ResultParser()
 
     try:
-        effective_split = build_effective_split(project.dataset, project.training.split_seed)
+        from app.core.run_snapshot import read_frozen_split
+        effective_split = read_frozen_split(launch_payload) if frozen_launch else build_effective_split(project.dataset, project.training.split_seed)
         validate_inspection_region_sources(
             project.inspection_region,
             (path for paths in effective_split.roles().values() for path in paths),
@@ -426,6 +438,8 @@ def run(project_file: Path) -> int:
             preprocessing_pipeline,
             prepared_data_cache,
         )
+        if frozen_launch:
+            read_frozen_split(launch_payload)  # Reject inputs changed during staging.
         cache_report = prepared_data_cache.report().to_dict()
         emit(
             {
@@ -451,7 +465,7 @@ def run(project_file: Path) -> int:
                 "message": f"Staged deterministic split: {effective_split.counts()}",
             }
         )
-        emit({"type": "stage", "name": STAGES[1]})
+        stage(1)
         emit({"type": "progress", "current": 2, "total": len(STAGES)})
         progress_callback = create_training_progress_callback(emit)
         components = service.create_components(
@@ -467,7 +481,7 @@ def run(project_file: Path) -> int:
         if device_note:
             emit({"type": "log", "level": "warning", "message": device_note})
         emit({"type": "log", "level": "info", "message": f"Using {components['device']} device"})
-        emit({"type": "stage", "name": STAGES[2]})
+        stage(2)
         emit({"type": "progress", "current": 3, "total": len(STAGES)})
         definition = components["definition"]
         training_duration = 0.0
@@ -492,6 +506,8 @@ def run(project_file: Path) -> int:
                 "message": f"Using Anomalib canonical checkpoint: {canonical_checkpoint.path.name}",
             }
         )
+        stage(3)
+        emit({"type": "progress", "current": 4, "total": len(STAGES)})
         calibration_predictions_output = explicitly_postprocessed_predict(
             components["engine"],
             model=components["model"],
@@ -521,6 +537,8 @@ def run(project_file: Path) -> int:
                 f"Calibration prediction count mismatch: expected {expected_calibration_count}, "
                 f"received {len(calibration_samples)}."
             )
+        stage(4)
+        emit({"type": "progress", "current": 5, "total": len(STAGES)})
         calibration_result = ThresholdCalibrator().calibrate(
             calibration_samples,
             ThresholdCalibrationConfig(
@@ -546,7 +564,7 @@ def run(project_file: Path) -> int:
                 ),
             }
         )
-        emit({"type": "stage", "name": STAGES[5]})
+        stage(5)
         emit({"type": "progress", "current": 6, "total": len(STAGES)})
         evaluation_started = perf_counter()
         final_test_datamodule = service.create_datamodule(
@@ -557,7 +575,7 @@ def run(project_file: Path) -> int:
             preprocessing_plan=preprocessing_plan,
         )
         _reset_gpu_peak_memory(str(components["device"]))
-        emit({"type": "stage", "name": STAGES[6]})
+        stage(6)
         final_predictions_output = explicitly_postprocessed_predict(
             components["engine"],
             model=components["model"],
@@ -646,6 +664,7 @@ def run(project_file: Path) -> int:
         run_metrics["Prepared Data Cache Hits"] = cache_report["hits"]
         run_metrics["Prepared Data Cache Misses"] = cache_report["misses"]
         run_metrics["Prepared Data Cache Rebuilt Entries"] = cache_report["rebuilt_entries"]
+        stage(7)
         result_parser.write_training_run(
             run_dir / "results.json",
             TrainingRun(
@@ -735,7 +754,6 @@ def run(project_file: Path) -> int:
                 "evaluation_method": effective_split.evaluation_method,
             },
         )
-        emit({"type": "stage", "name": STAGES[7]})
         emit({"type": "progress", "current": 8, "total": len(STAGES)})
         emit({"type": "completed", "result_dir": str(run_dir)})
         return 0

@@ -32,7 +32,8 @@ from scripts.capture_ui_matrix import MATRIX, inspect_page
 @pytest.mark.parametrize('width,height,scale', MATRIX)
 def test_all_pages_actions_reachable(tmp_path: Path, language, width, height, scale):
     app = QApplication.instance() or QApplication([])
-    app.setStyleSheet(APP_STYLE)
+    if app.styleSheet() != APP_STYLE:
+        app.setStyleSheet(APP_STYLE)
     window = MainWindow(SettingsManager(), ProjectManager(tmp_path))
     window.language_combo.setCurrentIndex(window.language_combo.findData(language))
     for widgets in window.dataset_page.role_widgets.values():

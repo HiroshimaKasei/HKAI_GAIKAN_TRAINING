@@ -5,6 +5,9 @@ from __future__ import annotations
 import json
 import logging
 import shutil
+import hashlib
+from uuid import uuid4
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
@@ -77,10 +80,29 @@ class ProjectManager:
         project_root = Path(project.project_path).expanduser().resolve()
         project_root.mkdir(parents=True, exist_ok=True)
         project_file = project_root / self.PROJECT_FILE_NAME
-        write_inspection_region(project_root / self.INSPECTION_REGION_FILE_NAME, project.inspection_region)
-        write_preprocessing_config(project_root / self.PREPROCESSING_FILE_NAME, project.preprocessing)
-        payload = project.to_dict()
-        self._atomic_write_json(project_file, payload)
+        # Stage all three files before replacing any; restore earlier replacements on failure.
+        with TemporaryDirectory(dir=project_root, prefix=".project-save-") as directory:
+            stage = Path(directory)
+            write_inspection_region(stage / self.INSPECTION_REGION_FILE_NAME, project.inspection_region)
+            write_preprocessing_config(stage / self.PREPROCESSING_FILE_NAME, project.preprocessing)
+            self._atomic_write_json(stage / self.PROJECT_FILE_NAME, project.to_dict())
+            names = (self.INSPECTION_REGION_FILE_NAME, self.PREPROCESSING_FILE_NAME, self.PROJECT_FILE_NAME)
+            originals = {name: (project_root / name).read_bytes() if (project_root / name).exists() else None for name in names}
+            replaced = []
+            try:
+                for name in names:
+                    (stage / name).replace(project_root / name)
+                    replaced.append(name)
+            except OSError:
+                for name in reversed(replaced):
+                    original = originals[name]
+                    if original is None:
+                        (project_root / name).unlink(missing_ok=True)
+                    else:
+                        recovery = project_root / f".{name}.recovery-{uuid4().hex}"
+                        recovery.write_bytes(original)
+                        recovery.replace(project_root / name)
+                raise
         return project_file
 
     def create_run_directory(self, project: ProjectConfig, model_slug: str) -> Path:
@@ -97,7 +119,9 @@ class ProjectManager:
         candidate.mkdir(parents=True, exist_ok=False)
         return candidate
 
-    def import_dataset_folder(self, source: Path, destination: Path, copy_files: bool) -> Path:
+    def import_dataset_folder(self, source: Path, destination: Path, copy_files: bool,
+                              cancelled: Callable[[], bool] = lambda: False,
+                              progress: Callable[[int, int], None] = lambda current, total: None) -> Path:
         """Copy a dataset folder into the project or keep the original reference."""
         source = source.expanduser().resolve()
         destination = destination.expanduser().resolve()
@@ -113,19 +137,52 @@ class ProjectManager:
         if destination.is_relative_to(source):
             raise ValueError("Cannot copy a folder into one of its own subfolders. Select the image folder instead.")
 
+        from app.core.background_task import OperationCancelled
         destination.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            with TemporaryDirectory(dir=destination.parent, prefix=f".{destination.name}-import-") as temp_directory:
-                staged_destination = Path(temp_directory) / "data"
-                shutil.copytree(source, staged_destination)
-                if destination.exists():
-                    shutil.rmtree(destination)
+        total = sum(1 for item in source.rglob("*") if item.is_file())
+        copied = 0
+        def copy_checked(src, dst):
+            nonlocal copied
+            digest = hashlib.sha256()
+            with open(src, "rb") as reader, open(dst, "wb") as writer:
+                while chunk := reader.read(1024 * 1024):
+                    if cancelled():
+                        raise OperationCancelled("Dataset import cancelled")
+                    digest.update(chunk)
+                    writer.write(chunk)
+            check = hashlib.sha256()
+            with open(dst, "rb") as reader:
+                while chunk := reader.read(1024 * 1024):
+                    if cancelled():
+                        raise OperationCancelled("Dataset import cancelled")
+                    check.update(chunk)
+            if digest.digest() != check.digest():
+                raise OSError(f"Copied file verification failed: {src}")
+            shutil.copystat(src, dst)
+            copied += 1
+            progress(copied, total)
+            return str(dst)
+        backup = destination.with_name(f".{destination.name}-backup-{uuid4().hex}")
+        with TemporaryDirectory(dir=destination.parent, prefix=f".{destination.name}-import-") as temp_directory:
+            staged_destination = Path(temp_directory) / "data"
+            shutil.copytree(source, staged_destination, copy_function=copy_checked)
+            if cancelled():
+                raise OperationCancelled("Dataset import cancelled")
+            had_destination = destination.exists()
+            if had_destination:
+                destination.replace(backup)
+            try:
                 staged_destination.replace(destination)
-        except PermissionError as exc:
-            blocked_path = exc.filename or str(source)
-            raise PermissionError(
-                f"Cannot copy '{blocked_path}'. Close applications using this file or select Reference original folder."
-            ) from exc
+            except OSError:
+                if had_destination:
+                    # Backup is outside the temporary directory: preserve it if rollback is locked.
+                    backup.replace(destination)
+                raise
+        if backup.exists():
+            try:
+                shutil.rmtree(backup)
+            except OSError:
+                LOGGER.warning("Import committed; previous dataset retained at %s", backup)
         return destination
 
     def _read_project_payload(self, project_file: Path) -> dict[str, Any]:
