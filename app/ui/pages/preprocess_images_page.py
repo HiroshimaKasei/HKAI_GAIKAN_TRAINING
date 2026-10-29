@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QRadioButton,
     QScrollArea,
     QSlider,
+    QSplitter,
     QSpinBox,
     QStyle,
     QSizePolicy,
@@ -145,7 +146,7 @@ class PreprocessImagesPage(QWidget):
         self._active_index = -1
         self._state = PreprocessingPreviewState()
         self._preview_arrays: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -221,6 +222,7 @@ class PreprocessImagesPage(QWidget):
 
         profile_group = QGroupBox("Image Preprocessing Profile")
         profile_form = QFormLayout(profile_group)
+        profile_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         profile_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         profile_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.preset_combo = QComboBox()
@@ -368,8 +370,14 @@ class PreprocessImagesPage(QWidget):
         preview_workspace_layout.addWidget(self.status_label)
         settings_layout.addStretch(1)
         self.settings_scroll_area.setWidget(settings_content)
-        root.addWidget(self.preview_workspace)
-        root.addWidget(self.settings_scroll_area, stretch=1)
+        self.workspace_splitter = QSplitter(Qt.Orientation.Vertical)
+        self.workspace_splitter.setChildrenCollapsible(False)
+        self.settings_scroll_area.setMinimumHeight(180)
+        self.workspace_splitter.addWidget(self.preview_workspace)
+        self.workspace_splitter.addWidget(self.settings_scroll_area)
+        self.workspace_splitter.setStretchFactor(0, 2)
+        self.workspace_splitter.setStretchFactor(1, 1)
+        root.addWidget(self.workspace_splitter)
 
         self.project_good_radio.toggled.connect(lambda checked: checked and self.reset_to_project_good_images())
         self.custom_image_radio.toggled.connect(lambda checked: checked and self._select_custom_radio(PreviewSource.CUSTOM_IMAGE))

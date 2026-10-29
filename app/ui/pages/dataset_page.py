@@ -17,6 +17,9 @@ from PySide6.QtWidgets import (
 )
 
 
+from app.ui.action_layout import ActionLayout
+
+
 class DatasetPage(QWidget):
     """Dataset management UI."""
 
@@ -35,7 +38,7 @@ class DatasetPage(QWidget):
         root.setContentsMargins(28, 24, 28, 28)
         root.setSpacing(16)
 
-        header_row = QHBoxLayout()
+        header_row = ActionLayout()
         self.import_mode_combo = QComboBox()
         self.import_mode_combo.addItems(["Copy images into project", "Reference original folder"])
         self.validate_button = QPushButton("Validate Dataset")
@@ -56,7 +59,9 @@ class DatasetPage(QWidget):
         for title, key in self.ROLES:
             group = QGroupBox(title)
             form = QFormLayout(group)
+            form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
             path_label = QLabel("-")
+            path_label.setWordWrap(True)
             count_label = QLabel("0")
             invalid_label = QLabel("0")
             resolution_label = QLabel("-")

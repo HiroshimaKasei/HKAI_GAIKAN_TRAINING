@@ -192,7 +192,7 @@ def test_preview_workspace_stays_fixed_while_settings_scroll(tmp_path: Path) -> 
     assert page.preview_workspace.isAncestorOf(page.difference_preview)
     assert settings_content.isAncestorOf(page.preset_combo)
     assert settings_content.isAncestorOf(page.project_good_radio)
-    assert scroll_area.verticalScrollBarPolicy() is Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+    assert scroll_area.verticalScrollBarPolicy() is Qt.ScrollBarPolicy.ScrollBarAsNeeded
     assert page.settings_scroll_area.verticalScrollBar().maximum() > 0
 
     scroll_area.close()

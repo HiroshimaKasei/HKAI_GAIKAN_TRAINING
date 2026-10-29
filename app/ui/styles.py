@@ -4,7 +4,7 @@ APP_STYLE = """
 QMainWindow, QWidget#AppShell {
     background: #0d1012;
     color: #e7eff0;
-    font-family: "Bahnschrift", "Segoe UI", sans-serif;
+    font-family: "Bahnschrift", "Segoe UI", "Noto Sans JP", "Meiryo", sans-serif;
     font-size: 13px;
 }
 QWidget#AppHeader {

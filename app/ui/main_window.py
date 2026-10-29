@@ -239,6 +239,11 @@ class MainWindow(QMainWindow):
 
     def _configure_application_font(self) -> None:
         """Load a Windows font when PySide does not discover system fonts itself."""
+        # Offscreen Qt on Windows may not discover CJK fallback fonts.
+        for fallback in ("NotoSansJP-VF.ttf", "meiryo.ttc"):
+            font_path = Path("C:/Windows/Fonts") / fallback
+            if font_path.is_file():
+                QFontDatabase.addApplicationFont(str(font_path))
         for font_name in ("bahnschrift.ttf", "segoeui.ttf", "arial.ttf"):
             font_path = Path("C:/Windows/Fonts") / font_name
             if not font_path.is_file():
@@ -280,11 +285,7 @@ class MainWindow(QMainWindow):
             if isinstance(page, PreprocessImagesPage)
             else Qt.ScrollBarPolicy.ScrollBarAsNeeded
         )
-        scroll_area.setVerticalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
-            if isinstance(page, PreprocessImagesPage)
-            else Qt.ScrollBarPolicy.ScrollBarAsNeeded
-        )
+        scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         scroll_area.setWidget(page)
         return scroll_area
 

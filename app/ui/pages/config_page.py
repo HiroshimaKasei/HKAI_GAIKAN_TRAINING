@@ -40,6 +40,7 @@ class ConfigPage(QWidget):
 
         basic_group = QGroupBox("Training Configuration")
         basic_form = QFormLayout(basic_group)
+        basic_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.model_combo = QComboBox()
         self.model_combo.setMinimumContentsLength(28)
         self._populate_models()
@@ -72,6 +73,7 @@ class ConfigPage(QWidget):
 
         self.trainer_group = QGroupBox("Trainer Settings")
         trainer_form = QFormLayout(self.trainer_group)
+        trainer_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.max_epochs_spin = QSpinBox()
         self.max_epochs_spin.setRange(1, 10000)
         self.max_epochs_spin.setValue(1)
@@ -99,6 +101,7 @@ class ConfigPage(QWidget):
 
         self.dinomaly_group = QGroupBox("Dinomaly Training")
         dinomaly_form = QFormLayout(self.dinomaly_group)
+        dinomaly_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.dinomaly_encoder_registry = DinomalyEncoderRegistry()
         self.dinomaly_encoder_combo = QComboBox()
         self.dinomaly_encoder_combo.setMinimumContentsLength(32)
@@ -117,6 +120,7 @@ class ConfigPage(QWidget):
 
         self.superadd_group = QGroupBox("SuperADD Settings")
         superadd_form = QFormLayout(self.superadd_group)
+        superadd_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.superadd_backbone_registry = SuperAddBackboneRegistry()
         self.superadd_backbone_combo = QComboBox()
         self.superadd_backbone_combo.setMinimumContentsLength(32)
@@ -141,6 +145,7 @@ class ConfigPage(QWidget):
 
         self.preprocessing_group = QGroupBox("Preprocessing Policy")
         preprocessing_form = QFormLayout(self.preprocessing_group)
+        preprocessing_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.rectified_roi_size_label = QLabel("Select an inspection ROI or dataset image")
         self.padding_policy_combo = QComboBox()
         self.padding_policy_combo.addItem("Automatic", PaddingPolicy.AUTOMATIC.value)
@@ -195,6 +200,7 @@ class ConfigPage(QWidget):
 
         self.threshold_group = QGroupBox("Decision Threshold Calibration")
         threshold_form = QFormLayout(self.threshold_group)
+        threshold_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.threshold_method_combo = QComboBox()
         for label, method in (
             ("Automatic from held-out calibration data", ThresholdMethod.AUTO),
@@ -243,6 +249,7 @@ class ConfigPage(QWidget):
 
         self.acceptance_group = QGroupBox("Final-Test Acceptance Policy")
         acceptance_form = QFormLayout(self.acceptance_group)
+        acceptance_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.maximum_final_test_false_reject_spin = QDoubleSpinBox()
         self.maximum_final_test_false_reject_spin.setRange(0.0, 100.0)
         self.maximum_final_test_false_reject_spin.setDecimals(3)

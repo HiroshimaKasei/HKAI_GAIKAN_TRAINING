@@ -26,6 +26,9 @@ from PySide6.QtWidgets import (
 )
 
 
+from app.ui.action_layout import ActionLayout
+
+
 class ResultsPage(QWidget):
     """Training results UI."""
 
@@ -40,7 +43,7 @@ class ResultsPage(QWidget):
         root.setContentsMargins(28, 24, 28, 28)
         root.setSpacing(16)
 
-        header = QHBoxLayout()
+        header = ActionLayout()
         self.filter_combo = QComboBox()
         for label in (
             "All",
@@ -67,6 +70,8 @@ class ResultsPage(QWidget):
 
         export_group = QGroupBox("Model Export")
         export_form = QFormLayout(export_group)
+        export_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        export_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.load_completed_run_button = QPushButton("Load Completed Run")
         export_directory_row = QHBoxLayout()
         self.export_directory_edit = QLineEdit()
@@ -101,6 +106,8 @@ class ResultsPage(QWidget):
 
         revision_group = QGroupBox("Deployment Decision Revision")
         revision_form = QFormLayout(revision_group)
+        revision_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        revision_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.threshold_revision_combo = QComboBox()
         self.calibrated_threshold_label = QLabel("Not available")
         self.active_deployment_threshold_label = QLabel("Not available")
@@ -140,6 +147,8 @@ class ResultsPage(QWidget):
         splitter = QSplitter()
         metrics_group = QGroupBox("Metrics")
         metrics_form = QFormLayout(metrics_group)
+        metrics_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        metrics_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.no_ng_warning_label = QLabel(
             "NO GENUINE NG TEST DATA.\nDEFECT-DETECTION PERFORMANCE HAS NOT BEEN VERIFIED."
         )
@@ -182,6 +191,7 @@ class ResultsPage(QWidget):
             "AIGAIKAN Compatibility",
         ):
             label = QLabel("Not available")
+            label.setWordWrap(True)
             self.metric_labels[key] = label
             metrics_form.addRow("Deployment NG Score Threshold" if key == "Threshold" else key, label)
         splitter.addWidget(metrics_group)

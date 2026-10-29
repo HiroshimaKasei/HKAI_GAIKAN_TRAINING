@@ -29,6 +29,9 @@ from PySide6.QtWidgets import (
 from app.models.prediction_result import PredictionResult
 
 
+from app.ui.action_layout import ActionLayout
+
+
 class InferencePage(QWidget):
     """Inference UI."""
 
@@ -41,7 +44,7 @@ class InferencePage(QWidget):
         root.setContentsMargins(28, 24, 28, 28)
         root.setSpacing(16)
 
-        controls = QHBoxLayout()
+        controls = ActionLayout()
         self.load_run_button = QPushButton("Load Training Run")
         self.select_image_button = QPushButton("Select Image")
         self.select_folder_button = QPushButton("Select Folder")
@@ -66,6 +69,7 @@ class InferencePage(QWidget):
 
         summary_group = QGroupBox("Inference Summary")
         summary_form = QFormLayout(summary_group)
+        summary_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.model_label = QLabel("-")
         self.score_label = QLabel("-")
         self.prediction_label = QLabel("-")
@@ -120,6 +124,7 @@ class InferencePage(QWidget):
 
         decision_preview_group = QGroupBox("Image Decision Threshold Preview")
         decision_preview_form = QFormLayout(decision_preview_group)
+        decision_preview_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.decision_preview_check = QCheckBox("Preview a different NG score threshold")
         self.decision_preview_spin = QDoubleSpinBox()
         self.decision_preview_spin.setRange(-1_000_000_000.0, 1_000_000_000.0)
@@ -152,6 +157,7 @@ class InferencePage(QWidget):
 
         benchmark_group = QGroupBox("Industrial Inference Benchmark")
         benchmark_form = QFormLayout(benchmark_group)
+        benchmark_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.benchmark_run_label = QLabel("No completed training run selected")
         self.benchmark_select_run_button = QPushButton("Select Training Run")
         benchmark_run_row = QHBoxLayout()

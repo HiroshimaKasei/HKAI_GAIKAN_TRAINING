@@ -23,6 +23,9 @@ from app.core.inspection_region import InspectionRegionProcessor
 from app.models.inspection_region import InspectionRegionConfig, order_quad_points
 
 
+from app.ui.action_layout import ActionLayout
+
+
 class InspectionRegionCanvas(QWidget):
     """Display one source image and allow four inspection corners to be clicked or dragged."""
 
@@ -166,7 +169,7 @@ class InspectionRegionPage(QWidget):
         root.setSpacing(16)
 
         controls = QGroupBox("Inspection Region")
-        controls_layout = QHBoxLayout(controls)
+        controls_layout = ActionLayout(controls)
         self.enable_checkbox = QCheckBox("Enable fixed ROI")
         self.previous_button = QPushButton()
         self.previous_button.setObjectName("RoiPreviousButton")
