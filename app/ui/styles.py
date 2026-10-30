@@ -250,6 +250,24 @@ QHeaderView::section {
     font-weight: 700;
     padding: 7px;
 }
+QTabWidget::pane {
+    border: 1px solid #38565a;
+    background: #101518;
+}
+QTabBar::tab {
+    background: #1a292b;
+    color: #b7d4d5;
+    border: 1px solid #38565a;
+    padding: 10px 16px;
+}
+QTabBar::tab:selected {
+    background: #153438;
+    color: #dcfffb;
+    border-bottom: 2px solid #32d6c7;
+}
+QTabBar::tab:hover {
+    background: #243e41;
+}
 QProgressBar {
     background: #101518;
     border: 1px solid #38565a;

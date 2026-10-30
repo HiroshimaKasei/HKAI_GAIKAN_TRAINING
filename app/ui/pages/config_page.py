@@ -71,6 +71,15 @@ class ConfigPage(QWidget):
         basic_form.addRow("Data-loader Workers", self.workers_spin)
         root.addWidget(basic_group)
 
+        self.advanced_toggle = QPushButton("Advanced Settings")
+        self.advanced_toggle.setObjectName("AdvancedToggle")
+        self.advanced_toggle.setCheckable(True)
+        self.advanced_content = QWidget()
+        advanced_layout = QVBoxLayout(self.advanced_content)
+        advanced_layout.setContentsMargins(0, 0, 0, 0)
+        self.advanced_content.setVisible(False)
+        self.advanced_toggle.toggled.connect(self.advanced_content.setVisible)
+
         self.trainer_group = QGroupBox("Trainer Settings")
         trainer_form = QFormLayout(self.trainer_group)
         trainer_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
@@ -97,7 +106,7 @@ class ConfigPage(QWidget):
         trainer_form.addRow("Validate Every (Epochs)", self.validation_every_n_epochs_spin)
         trainer_form.addRow("Gradient Clip Norm", self.gradient_clip_spin)
         trainer_form.addRow("Accumulate Batches", self.accumulate_grad_batches_spin)
-        root.addWidget(self.trainer_group)
+        advanced_layout.addWidget(self.trainer_group)
 
         self.dinomaly_group = QGroupBox("Dinomaly Training")
         dinomaly_form = QFormLayout(self.dinomaly_group)
@@ -116,7 +125,7 @@ class ConfigPage(QWidget):
         dinomaly_form.addRow("Encoder", self.dinomaly_encoder_combo)
         dinomaly_form.addRow("Availability", self.dinomaly_encoder_support_label)
         dinomaly_form.addRow("Training Steps Override", self.target_training_steps_spin)
-        root.addWidget(self.dinomaly_group)
+        advanced_layout.addWidget(self.dinomaly_group)
 
         self.superadd_group = QGroupBox("SuperADD Settings")
         superadd_form = QFormLayout(self.superadd_group)
@@ -141,7 +150,7 @@ class ConfigPage(QWidget):
         superadd_form.addRow("Feature Layers", self.superadd_feature_layers_label)
         superadd_form.addRow(self.superadd_guidance_label)
         superadd_form.addRow(self.superadd_native_score_label)
-        root.addWidget(self.superadd_group)
+        advanced_layout.addWidget(self.superadd_group)
 
         self.preprocessing_group = QGroupBox("Preprocessing Policy")
         preprocessing_form = QFormLayout(self.preprocessing_group)
@@ -196,7 +205,7 @@ class ConfigPage(QWidget):
         preprocessing_form.addRow("Score Aggregation", self.score_aggregation_combo)
         preprocessing_form.addRow("Top-k Fraction", self.top_k_fraction_spin)
         preprocessing_form.addRow(self.superadd_score_aggregation_note)
-        root.addWidget(self.preprocessing_group)
+        advanced_layout.addWidget(self.preprocessing_group)
 
         self.threshold_group = QGroupBox("Decision Threshold Calibration")
         threshold_form = QFormLayout(self.threshold_group)
@@ -264,7 +273,10 @@ class ConfigPage(QWidget):
         acceptance_form.addRow("Maximum False Reject Rate", self.maximum_final_test_false_reject_spin)
         acceptance_form.addRow("Minimum OK Test Images", self.minimum_final_test_ok_images_spin)
         acceptance_form.addRow("Minimum NG Test Images", self.minimum_final_test_ng_images_spin)
-        root.addWidget(self.acceptance_group)
+        advanced_layout.addWidget(self.acceptance_group)
+
+        root.addWidget(self.advanced_toggle)
+        root.addWidget(self.advanced_content)
 
         button_row = QHBoxLayout()
         self.save_button = QPushButton("Save Configuration")

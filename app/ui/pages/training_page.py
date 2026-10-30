@@ -35,6 +35,11 @@ class TrainingPage(QWidget):
         button_row.addStretch(1)
         root.addLayout(button_row)
 
+        self.frozen_run_summary = QLabel("A validated configuration and dataset split are frozen when training starts.")
+        self.frozen_run_summary.setWordWrap(True)
+        self.frozen_run_summary.setObjectName("ModelSupport")
+        root.addWidget(self.frozen_run_summary)
+
         status_group = QGroupBox("Training Status")
         status_form = QFormLayout(status_group)
         self.current_stage_label = QLabel("-")

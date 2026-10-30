@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QObject, Qt, Signal
-from PySide6.QtWidgets import QAbstractButton, QComboBox, QGroupBox, QLabel, QLineEdit, QTableWidget, QWidget
+from PySide6.QtWidgets import QAbstractButton, QComboBox, QGroupBox, QLabel, QLineEdit, QTableWidget, QTabWidget, QWidget
 
 
 class UiTranslator(QObject):
@@ -15,6 +15,15 @@ class UiTranslator(QObject):
     _ITEM_SOURCE_ROLE = int(Qt.ItemDataRole.UserRole) + 1
 
     _JAPANESE = {
+        "Back": "戻る",
+        "Continue": "次へ",
+        "Create Project": "プロジェクトを作成",
+        "Advanced Settings": "詳細設定",
+        "Overview": "概要",
+        "Detailed Results": "詳細結果",
+        "Threshold Preview": "しきい値のプレビュー",
+        "Benchmark": "ベンチマーク",
+        "A validated configuration and dataset split are frozen when training starts.": "学習開始時に、検証済みの設定とデータ分割を固定します。",
         "Evidence Status": "評価根拠の状態",
         "Evidence Limitation": "評価根拠の制限",
         "Optional capture_metadata.csv in each image folder keeps related captures together. Without metadata, capture independence is unverified.": "各画像フォルダーに capture_metadata.csv を追加すると、関連する撮影画像を同じ分割に保持します。メタデータがない場合、撮影の独立性は未確認です。",
@@ -606,6 +615,14 @@ class UiTranslator(QObject):
             self._translate_tooltip(widget)
             if isinstance(widget, QComboBox):
                 self._translate_combo_items(widget)
+            if isinstance(widget, QTabWidget):
+                for index in range(widget.count()):
+                    page = widget.widget(index)
+                    source = page.property("tab_title_source")
+                    if source is None:
+                        source = widget.tabText(index)
+                        page.setProperty("tab_title_source", source)
+                    widget.setTabText(index, self.text(str(source)))
             if isinstance(widget, QTableWidget):
                 self._translate_table_headers(widget)
 

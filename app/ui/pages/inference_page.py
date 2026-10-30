@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSpinBox,
     QTableWidget,
+    QTabWidget,
     QTableWidgetItem,
     QVBoxLayout,
     QWidget,
@@ -66,6 +67,10 @@ class InferencePage(QWidget):
         controls.addWidget(self.export_ng_images_button)
         controls.addStretch(1)
         root.addLayout(controls)
+
+        self.section_tabs = QTabWidget()
+        self.section_tabs.setObjectName("InferenceSections")
+        root.addWidget(self.section_tabs)
 
         summary_group = QGroupBox("Inference Summary")
         summary_form = QFormLayout(summary_group)
@@ -120,7 +125,7 @@ class InferencePage(QWidget):
         summary_form.addRow("True Batch-One Latency", self.timing_batch_one_label)
         summary_form.addRow("NG image copy filter", export_threshold_row)
         summary_form.addRow("Status", self.status_label)
-        root.addWidget(summary_group)
+        self.section_tabs.addTab(summary_group, "Inference")
 
         decision_preview_group = QGroupBox("Image Decision Threshold Preview")
         decision_preview_form = QFormLayout(decision_preview_group)
@@ -153,7 +158,7 @@ class InferencePage(QWidget):
         decision_preview_form.addRow("", self.save_decision_revision_button)
         decision_preview_form.addRow("Preview Summary", self.decision_preview_summary_label)
         decision_preview_form.addRow(self.decision_preview_explanation_label)
-        root.addWidget(decision_preview_group)
+        self.section_tabs.addTab(decision_preview_group, "Threshold Preview")
 
         benchmark_group = QGroupBox("Industrial Inference Benchmark")
         benchmark_form = QFormLayout(benchmark_group)
@@ -220,7 +225,7 @@ class InferencePage(QWidget):
         benchmark_form.insertRow(6, "Target FPS", self.benchmark_target_fps_spin)
         benchmark_form.insertRow(7, "Safety Reserve %", self.benchmark_safety_reserve_spin)
         benchmark_form.insertRow(8, "", benchmark_actions)
-        root.addWidget(benchmark_group)
+        self.section_tabs.addTab(benchmark_group, "Benchmark")
 
         self.progress_bar = QProgressBar()
         self.progress_bar.setRange(0, 1)

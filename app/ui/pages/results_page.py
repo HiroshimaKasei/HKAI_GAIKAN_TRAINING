@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSplitter,
     QTableWidget,
+    QTabWidget,
     QTableWidgetItem,
     QVBoxLayout,
     QWidget,
@@ -144,7 +145,8 @@ class ResultsPage(QWidget):
         revision_form.addRow("", self.apply_threshold_revision_button)
         root.addWidget(revision_group)
 
-        splitter = QSplitter()
+        self.result_tabs = QTabWidget()
+        self.result_tabs.setObjectName("ResultsSections")
         metrics_group = QGroupBox("Metrics")
         metrics_form = QFormLayout(metrics_group)
         metrics_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
@@ -196,7 +198,7 @@ class ResultsPage(QWidget):
             label.setWordWrap(True)
             self.metric_labels[key] = label
             metrics_form.addRow("Deployment NG Score Threshold" if key == "Threshold" else key, label)
-        splitter.addWidget(metrics_group)
+        self.result_tabs.addTab(metrics_group, "Overview")
 
         right_column = QWidget()
         right_layout = QVBoxLayout(right_column)
@@ -223,8 +225,8 @@ class ResultsPage(QWidget):
             self.gallery_table.setColumnWidth(column_index, 128)
         right_layout.addWidget(self.metrics_table, stretch=1)
         right_layout.addWidget(self.gallery_table, stretch=2)
-        splitter.addWidget(right_column)
-        root.addWidget(splitter, stretch=1)
+        self.result_tabs.addTab(right_column, "Detailed Results")
+        root.addWidget(self.result_tabs, stretch=1)
         self.current_run_directory: Path | None = None
         self.current_run: TrainingRun | None = None
         self.active_threshold_revision_id = ""

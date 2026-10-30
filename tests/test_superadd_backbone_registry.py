@@ -110,6 +110,9 @@ def test_superadd_settings_are_visible_and_disable_generic_aggregation(monkeypat
 
     page.set_superadd_settings(LEGACY_HUGE_BACKBONE_ID, "float16")
 
+    assert not page.superadd_group.isVisible()
+    page.advanced_toggle.setChecked(True)
+    application.processEvents()
     assert page.superadd_group.isVisible()
     assert page.superadd_backbone_combo.currentData() == "vit_huge_plus_patch16_dinov3.lvd1689m"
     assert page.superadd_precision_combo.currentData() == "float16"

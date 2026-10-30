@@ -5,14 +5,14 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-from PySide6.QtWidgets import QApplication, QAbstractButton, QScrollArea
+from PySide6.QtWidgets import QApplication, QAbstractButton, QScrollArea, QTabWidget
 from PySide6.QtCore import QPoint
 from app.core.project_manager import ProjectManager
 from app.core.settings_manager import SettingsManager
 from app.ui.main_window import MainWindow
 from app.ui.styles import APP_STYLE
 MATRIX = [(1920,1280,1),(1920,1280,1.25),(1920,1280,1.5),(1920,1080,1),(1920,1080,1.25),(1600,900,1),(1600,900,1.25),(1280,800,1),(2560,1440,1.5)]
-def inspect_page(area):
+def _inspect_visible_page(area):
     QApplication.processEvents()
     area.widget().layout().activate()
     QApplication.processEvents()
@@ -29,6 +29,23 @@ def inspect_page(area):
             if not scroll.viewport().rect().contains(rect):
                 failures.append(button.objectName() or button.text()); break
     return {'horizontal_overflow':area.horizontalScrollBar().maximum(),'unreachable_actions':sorted(set(failures))}
+def inspect_page(area):
+    results = [_inspect_visible_page(area)]
+    advanced = area.widget().findChild(QAbstractButton, "AdvancedToggle")
+    if advanced is not None:
+        previous = advanced.isChecked()
+        advanced.setChecked(True)
+        results.append(_inspect_visible_page(area))
+        advanced.setChecked(previous)
+    for tabs in area.widget().findChildren(QTabWidget):
+        previous = tabs.currentIndex()
+        for index in range(tabs.count()):
+            tabs.setCurrentIndex(index)
+            results.append(_inspect_visible_page(area))
+        tabs.setCurrentIndex(previous)
+    return {"horizontal_overflow": max(result["horizontal_overflow"] for result in results),
+            "unreachable_actions": sorted({action for result in results for action in result["unreachable_actions"]})}
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__); parser.add_argument('--output',type=Path,default=Path('work/ui-matrix')); args=parser.parse_args(); args.output.mkdir(parents=True,exist_ok=True)
     app=QApplication.instance() or QApplication([]); app.setStyleSheet(APP_STYLE); records=[]
@@ -49,6 +66,19 @@ def main():
                         scroll.horizontalScrollBar().setValue(0)
                     app.processEvents()
                     window.grab().save(str(args.output/f'{name}.png'))
+                    for tabs in area.widget().findChildren(QTabWidget):
+                        previous = tabs.currentIndex()
+                        for tab_index in range(tabs.count()):
+                            tabs.setCurrentIndex(tab_index)
+                            app.processEvents()
+                            window.grab().save(str(args.output/f'{name}-tab-{tab_index}.png'))
+                        tabs.setCurrentIndex(previous)
+                    advanced = area.widget().findChild(QAbstractButton, "AdvancedToggle")
+                    if advanced is not None:
+                        advanced.setChecked(True)
+                        app.processEvents()
+                        window.grab().save(str(args.output/f'{name}-advanced.png'))
+                        advanced.setChecked(False)
                     records.append({'case':name,'page':title,'actual_width':window.width(),'requested_width':int(width/scale),**inspect_page(area)})
         window.close()
     (args.output/'geometry.json').write_text(json.dumps(records,indent=2),encoding='utf-8')

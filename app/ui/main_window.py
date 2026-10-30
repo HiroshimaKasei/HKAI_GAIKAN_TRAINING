@@ -8,7 +8,7 @@ from pathlib import Path
 import shutil
 from typing import cast
 
-from PySide6.QtCore import QSize, Qt, QUrl
+from PySide6.QtCore import QSize, Qt, QUrl, QElapsedTimer, QTimer
 from PySide6.QtGui import QDesktopServices, QFont, QFontDatabase, QPixmap
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -137,6 +137,10 @@ class MainWindow(QMainWindow):
         self.current_project: ProjectConfig | None = None
         self._background_task = None
         self._validated_training_count = None
+        self._training_clock = QElapsedTimer()
+        self._elapsed_timer = QTimer(self)
+        self._elapsed_timer.setInterval(1000)
+        self._elapsed_timer.timeout.connect(self._update_elapsed_time)
         self._run_metrics: dict[str, str] = {}
         self._inference_run_directory: Path | None = None
         self._inference_input_path: Path | None = None
@@ -212,6 +216,17 @@ class MainWindow(QMainWindow):
         header_layout.addWidget(self.project_indicator)
         shell_layout.addWidget(header)
         shell_layout.addWidget(splitter, stretch=1)
+        workflow = QWidget()
+        workflow_layout = QHBoxLayout(workflow)
+        self.back_button = QPushButton("Back")
+        self.continue_button = QPushButton("Continue")
+        self.continue_button.setObjectName("PrimaryButton")
+        workflow_layout.addWidget(self.back_button)
+        workflow_layout.addStretch(1)
+        workflow_layout.addWidget(self.continue_button)
+        self.back_button.clicked.connect(lambda: self.navigation.setCurrentRow(max(0, self.navigation.currentRow() - 1)))
+        self.continue_button.clicked.connect(self._continue_workflow)
+        shell_layout.addWidget(workflow)
         self.setCentralWidget(shell)
 
         self.home_page = cast(HomePage, self.page_instances["Home / Projects"])
@@ -727,11 +742,21 @@ class MainWindow(QMainWindow):
         documents_directory = home_directory / "Documents"
         return documents_directory if documents_directory.is_dir() else home_directory
 
+    def _continue_workflow(self):
+        if self.current_project is None:
+            self._create_project()
+        else:
+            self.navigation.setCurrentRow(min(self.navigation.count() - 1, self.navigation.currentRow() + 1))
+
     def _set_active_page(self, index: int) -> None:
         """Keep the workspace header aligned with the selected navigation page."""
         self.pages.setCurrentIndex(index)
         if 0 <= index < len(self.PAGE_DEFINITIONS):
             self.workspace_title.setText(self.ui_translator.text(self.PAGE_DEFINITIONS[index][0]).upper())
+        if hasattr(self, "continue_button"):
+            self.back_button.setEnabled(index > 0)
+            self.continue_button.setEnabled(self.current_project is None or index < self.navigation.count() - 1)
+            self.ui_translator.set_button_text(self.continue_button, "Create Project" if self.current_project is None else "Continue")
 
     def _change_ui_language(self, index: int) -> None:
         """Apply the language selected in the UI without changing project or model data."""
@@ -1389,16 +1414,25 @@ class MainWindow(QMainWindow):
             report = DatasetValidator(cancelled, progress).validate(candidate.dataset, candidate.inspection_region)
             if not report.is_valid:
                 raise ValueError("Resolve dataset validation errors before training: " + "; ".join(issue.message for issue in report.errors[:3]))
-            return freeze_run(candidate, self.project_manager, cancelled, progress)
-        def launch(snapshot):
+            snapshot = freeze_run(candidate, self.project_manager, cancelled, progress)
+            import json
+            payload = json.loads(snapshot.read_text(encoding="utf-8"))
+            counts = {role: len(paths) for role, paths in payload["effective_split"].items()}
+            summary = (f"Model: {candidate.training.model_name} | Device selection: {candidate.training.device.value} | "
+                       f"Split seed: {candidate.training.split_seed}\n"
+                       + " | ".join(f"{role}: {count}" for role, count in counts.items())
+                       + f"\nPreflight: dataset validated; configuration and split frozen. {len(report.warnings)} warning(s).")
+            return snapshot, summary
+        def launch(prepared):
             if self.current_project is project:
-                self._launch_training(snapshot)
+                self._launch_training(*prepared)
         self._run_background("Preparing training snapshot", prepare, launch)
 
-    def _launch_training(self, snapshot):
+    def _launch_training(self, snapshot, summary=""):
         project = self.current_project
         if project is None:
             return
+        self.training_page.frozen_run_summary.setText(summary)
         self._run_metrics.clear()
         self.training_page.log_output.clear()
         self.ui_translator.set_label_text(self.training_page.current_stage_label, "Starting training")
@@ -1424,6 +1458,7 @@ class MainWindow(QMainWindow):
 
     def _update_training_stage(self, stage: str) -> None:
         self.ui_translator.set_label_text(self.training_page.current_stage_label, stage)
+        self._append_training_log("stage", f"{self.training_page.elapsed_time_label.text()} {stage}")
         self.training_page.stage_progress.setRange(0, 0)
 
     def _update_training_stage_progress(self, current: int, total: int) -> None:
@@ -1437,7 +1472,19 @@ class MainWindow(QMainWindow):
         self._run_metrics[name] = str(value)
         self.results_page.set_metrics(self._run_metrics)
 
+    def _update_elapsed_time(self):
+        if self._training_clock.isValid():
+            seconds = self._training_clock.elapsed() // 1000
+            self.training_page.elapsed_time_label.setText(f"{seconds // 3600:02d}:{seconds // 60 % 60:02d}:{seconds % 60:02d}")
+
     def _set_training_running(self, running: bool) -> None:
+        if running:
+            self._training_clock.start()
+            self._update_elapsed_time()
+            self._elapsed_timer.start()
+        else:
+            self._update_elapsed_time()
+            self._elapsed_timer.stop()
         self.training_page.start_button.setEnabled(not running)
         self.training_page.cancel_button.setEnabled(running)
         for page in (self.home_page, self.dataset_page, self.config_page, self.inspection_region_page, self.preprocess_images_page):
