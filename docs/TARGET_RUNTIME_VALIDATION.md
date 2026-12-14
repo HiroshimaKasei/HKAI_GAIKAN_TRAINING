@@ -11,6 +11,12 @@ report is PENDING_TARGET_RUNTIME_VALIDATION, never a target-runtime PASS. Unsupp
 algorithms (including EfficientAD) or failed gates are BLOCKED_FOR_AIGAIKAN.
 EfficientAD remains exportable for development/trainer parity testing.
 
+Since trainer 0.2.0 the trainer itself runs Anomalib 2.9.1 and Torch 2.14.1, so the two
+version gates fail for every new export and the report is BLOCKED_FOR_AIGAIKAN. The
+report's `reason` for each failed gate names the installed and the required version.
+This is the correct outcome until the AIGAIKAN runtime has been upgraded and
+validated with a real package; do not edit the gates to obtain a pending status.
+
 To complete physical validation, use the actual AIGAIKAN checkout and its documented
 opt-in `tests/test_superadd_real_package_parity.py` setup. Inspect that test's required
 environment variables in the target checkout; do not substitute trainer defaults.

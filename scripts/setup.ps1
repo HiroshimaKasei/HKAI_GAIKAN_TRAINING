@@ -10,6 +10,20 @@ $ErrorActionPreference = "Stop"
 
 $conda = Get-Command conda -ErrorAction SilentlyContinue
 if (-not $conda) {
+    # Miniconda is often installed without being added to PATH.
+    $condaCandidates = @(
+        "$env:ProgramData\miniconda3\Scripts\conda.exe",
+        "$env:ProgramData\anaconda3\Scripts\conda.exe",
+        "$env:USERPROFILE\miniconda3\Scripts\conda.exe",
+        "$env:USERPROFILE\anaconda3\Scripts\conda.exe",
+        "$env:LOCALAPPDATA\miniconda3\Scripts\conda.exe"
+    )
+    $condaPath = $condaCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if ($condaPath) {
+        $conda = [pscustomobject]@{ Source = $condaPath }
+    }
+}
+if (-not $conda) {
     throw "Conda was not found. Install Miniconda or Anaconda, then rerun setup."
 }
 
@@ -31,18 +45,19 @@ function Get-CudaRequirementsFile {
             Select-Object -ExpandProperty Name
     }
     catch {
-        Write-Warning "Could not detect the NVIDIA GPU. Installing the CUDA 12.8 build."
+        Write-Warning "Could not detect the NVIDIA GPU. Installing the CUDA 13.0 build."
         return "requirements/cuda.txt"
     }
 
-    if ($nvidiaNames | Where-Object { $_ -match "RTX\s+50\d{2}" }) {
-        Write-Host "Detected Blackwell GPU: $($nvidiaNames -join ', ')"
-        Write-Host "Installing PyTorch 2.7.1 with CUDA 12.8 support."
-        return "requirements/cuda-blackwell.txt"
+    # GTX 900/1000-series and older are not included in the CUDA 13.0 build of PyTorch.
+    if ($nvidiaNames | Where-Object { $_ -match "GTX\s+(9|10)\d{2}|GT\s+\d{3,4}|Quadro\s+[KMP]\d{3,4}" }) {
+        Write-Host "Detected older NVIDIA GPU: $($nvidiaNames -join ', ')"
+        Write-Host "Installing PyTorch 2.14.1 with CUDA 12.6 support (not verified on project hardware)."
+        return "requirements/cuda-legacy.txt"
     }
 
     Write-Host "Detected NVIDIA GPU: $($nvidiaNames -join ', ')"
-    Write-Host "Installing PyTorch 2.7.1 with CUDA 12.8 support."
+    Write-Host "Installing PyTorch 2.14.1 with CUDA 13.0 support."
     return "requirements/cuda.txt"
 }
 

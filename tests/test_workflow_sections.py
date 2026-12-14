@@ -14,6 +14,13 @@ def test_workflow_buttons_follow_project_state(tmp_path):
     assert not window.back_button.isEnabled()
     window._set_current_project(manager.create_project('workflow'))
     assert window.continue_button.text()=='Continue'
+    # Simple mode steps straight from Home to Training; the settings pages stay hidden.
+    assert not window.advanced_mode
+    window.continue_button.click()
+    assert window.navigation.currentRow()==5
+    window.back_button.click()
+    assert window.navigation.currentRow()==0
+    window.set_advanced_mode(True)
     window.continue_button.click()
     assert window.navigation.currentRow()==1
     window.back_button.click()
@@ -25,6 +32,7 @@ def test_workflow_buttons_follow_project_state(tmp_path):
 def test_advanced_toggle_and_tabs_preserve_values_and_translate(tmp_path):
     app=QApplication.instance() or QApplication([])
     window=MainWindow(SettingsManager(),ProjectManager(tmp_path))
+    window.set_advanced_mode(True)
     config=window.config_page
     config.max_epochs_spin.setValue(17)
     config.advanced_toggle.setChecked(True)
@@ -33,10 +41,10 @@ def test_advanced_toggle_and_tabs_preserve_values_and_translate(tmp_path):
     assert config.advanced_content.isHidden()
     assert config.max_epochs_spin.value()==17
     window.inference_page.section_tabs.setCurrentIndex(2)
-    window.language_combo.setCurrentIndex(window.language_combo.findData('ja'))
+    window.set_ui_language('ja')
     assert window.inference_page.section_tabs.tabText(2)=='ベンチマーク'
     assert window.results_page.result_tabs.tabText(0)=='概要'
-    window.language_combo.setCurrentIndex(window.language_combo.findData('en'))
+    window.set_ui_language('en')
     assert window.inference_page.section_tabs.tabText(2)=='Benchmark'
     assert window.results_page.result_tabs.tabText(0)=='Overview'
     assert window.inference_page.section_tabs.currentIndex()==2

@@ -44,6 +44,15 @@ class ResultsPage(QWidget):
         root.setContentsMargins(28, 24, 28, 28)
         root.setSpacing(16)
 
+        # Plain-language verdict first; the detailed evidence stays below it.
+        self.result_summary_source = ""
+        self.result_summary_state = "info"
+        self.result_summary_label = QLabel("")
+        self.result_summary_label.setObjectName("ResultSummary")
+        self.result_summary_label.setWordWrap(True)
+        self.result_summary_label.setVisible(False)
+        root.addWidget(self.result_summary_label)
+
         header = ActionLayout()
         self.filter_combo = QComboBox()
         for label in (
@@ -106,6 +115,7 @@ class ResultsPage(QWidget):
         root.addWidget(export_group)
 
         revision_group = QGroupBox("Deployment Decision Revision")
+        self.revision_group = revision_group
         revision_form = QFormLayout(revision_group)
         revision_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         revision_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
@@ -261,7 +271,66 @@ class ResultsPage(QWidget):
         self.no_ng_warning_label.setVisible(False)
         for label in self.metric_labels.values():
             label.setText("Not available")
+        self._set_result_summary("", "info")
         self.ui_text_changed.emit()
+
+    def set_advanced_mode(self, enabled: bool) -> None:
+        """Show threshold-revision tools only when the operator asked for every setting."""
+        self.revision_group.setVisible(enabled)
+
+    def _set_result_summary(self, source: str, state: str) -> None:
+        self.result_summary_source = source
+        self.result_summary_state = state
+        self.result_summary_label.setText(source)
+        self.result_summary_label.setVisible(bool(source))
+        if self.result_summary_label.property("state") != state:
+            self.result_summary_label.setProperty("state", state)
+            self.result_summary_label.style().unpolish(self.result_summary_label)
+            self.result_summary_label.style().polish(self.result_summary_label)
+
+    def _summarize_run(self, run: TrainingRun) -> None:
+        """Describe the final-test outcome in one or two sentences without overstating the evidence."""
+        verdicts = {
+            "PASS": (
+                "Result: PASS. The model met the acceptance limits on the final-test images. "
+                "This is development evidence, not factory qualification.",
+                "info",
+            ),
+            "FAIL": (
+                "Result: FAIL. The model did not meet the acceptance limits. "
+                "Add more images or try another model.",
+                "error",
+            ),
+            "NOT VERIFIED": (
+                "Result: trained, but not verified. No defect images were tested, "
+                "so defect detection is unknown.",
+                "warning",
+            ),
+        }
+        verdict, state = verdicts.get(
+            (run.quality_status or "").upper(),
+            (
+                "Result: needs review. The final test used too few images to accept the model. "
+                "Add more images to confirm it.",
+                "warning",
+            ),
+        )
+        counts: list[str] = []
+        defects_tested = self._whole_number(run.metrics.get("NG Tested"))
+        defects_detected = self._whole_number(run.metrics.get("NG Detected"))
+        if defects_tested and defects_detected is not None:
+            counts.append(f"Defects detected: {defects_detected} / {defects_tested}")
+        good_tested = self._whole_number(run.metrics.get("OK Tested"))
+        good_passed = self._whole_number(run.metrics.get("OK Correct"))
+        if good_tested and good_passed is not None:
+            counts.append(f"Good images passed: {good_passed} / {good_tested}")
+        self._set_result_summary("\n".join(filter(None, (verdict, "    ".join(counts)))), state)
+
+    @staticmethod
+    def _whole_number(value: object) -> int | None:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        return int(value) if float(value).is_integer() else None
 
     def set_training_run(self, run: TrainingRun) -> None:
         """Populate the completed-run metadata and metrics."""
@@ -332,6 +401,7 @@ class ResultsPage(QWidget):
                 summary[key] = "NOT MEASURED"
         for key, label in self.metric_labels.items():
             label.setText(summary.get(key, "Not available"))
+        self._summarize_run(run)
         self._apply_prediction_filter()
         self.ui_text_changed.emit()
 

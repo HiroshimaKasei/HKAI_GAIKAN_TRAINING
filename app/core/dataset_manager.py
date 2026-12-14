@@ -4,7 +4,20 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from app.models.dataset_config import DatasetConfig, DatasetRole, FolderImportMode
+from app.models.dataset_config import SUPPORTED_IMAGE_EXTENSIONS, DatasetConfig, DatasetRole, FolderImportMode
+
+
+def count_supported_images(folder: Path, cancelled=lambda: False) -> int:
+    """Count the images training would read from ``folder``, including its subfolders."""
+    from app.core.background_task import OperationCancelled
+
+    count = 0
+    for path in folder.rglob("*"):
+        if cancelled():
+            raise OperationCancelled()
+        if path.is_file() and path.suffix.lower() in SUPPORTED_IMAGE_EXTENSIONS:
+            count += 1
+    return count
 
 
 class DatasetManager:

@@ -1,4 +1,4 @@
-"""Real Anomalib 2.6.0 smoke coverage for the supported stock profiles."""
+"""Real Anomalib smoke coverage for the supported stock profiles."""
 
 from __future__ import annotations
 

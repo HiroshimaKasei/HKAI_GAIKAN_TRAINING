@@ -1,0 +1,7 @@
+# NVIDIA GPUs older than the RTX 20-series, which the CUDA 13.0 build no longer supports.
+# CUDA 12.6 build. NOT VERIFIED on project hardware; scripts/verify_installation.py --require-cuda
+# reports whether the installed build supports the GPU that is present.
+-r base.txt
+--extra-index-url https://download.pytorch.org/whl/cu126
+torch==2.14.1+cu126
+torchvision==0.29.1+cu126

@@ -14,6 +14,7 @@ from app.models.inspection_region import InspectionRegionConfig
 from app.models.preprocessing_config import PreprocessingConfig
 from app.models.training_config import DeviceMode, TrainingConfig
 from app.services.anomalib_service import (
+    REQUIRED_ANOMALIB_VERSION,
     DINOMALY_DINOV3_CROP_SIZE,
     DINOMALY_DINOV3_RESIZE_SIZE,
     AnomalibService,
@@ -636,7 +637,7 @@ def test_auto_device_falls_back_when_pytorch_lacks_the_gpu_architecture(monkeypa
         service.resolve_device(DeviceMode.CUDA)
 
 
-def test_inspect_api_rejects_anomalib_versions_other_than_2_6_0(monkeypatch) -> None:
+def test_inspect_api_rejects_anomalib_versions_other_than_the_pinned_release(monkeypatch) -> None:
     anomalib_module = ModuleType("anomalib")
     anomalib_module.__version__ = "2.5.1"
     anomalib_data = ModuleType("anomalib.data")
@@ -652,4 +653,5 @@ def test_inspect_api_rejects_anomalib_versions_other_than_2_6_0(monkeypatch) -> 
     info = AnomalibService().inspect_api()
 
     assert not info.available
-    assert "2.6.0 is required" in info.notes
+    assert REQUIRED_ANOMALIB_VERSION == "2.9.1"
+    assert "2.9.1 is required" in info.notes

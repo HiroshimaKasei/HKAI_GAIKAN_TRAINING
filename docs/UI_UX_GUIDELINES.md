@@ -5,8 +5,21 @@
 1. Engineers understand the next step without reading training framework terminology.
 2. The UI never gives a false assurance about quality, export compatibility or measured speed.
 3. Four-way image inspection and preprocessing visualization remain large and usable.
-4. Everything is reachable at 1920×1280, even with Windows display scaling and translated Japanese labels.
+4. Everything is reachable at 1920×1080 (primary target) and 1920×1280, even with Windows display scaling and translated Japanese labels.
 5. Usability improvements do not modify training or inference data semantics.
+6. A first-time user can train a model from one folder of good images without opening any settings page.
+
+## Implemented in 0.2.0
+
+- **Quick Train** on Home: three numbered steps (good images, optional defect images, model preset), one status line that always states what is missing or that training can start, and one large **Start Training** button. The latest result sits beside the steps so it is visible without scrolling at 1920×1080.
+- **Simple / Advanced** header switch. Simple is the default and hides Dataset, Inspection Region, Preprocess Images and Training Configuration, the Deployment Decision Revision group and the Threshold Preview and Benchmark tabs. Back/Continue skip hidden pages. Advanced restores everything; no data changes either way.
+- **Dark / Light** header switch. The dark style sheet is the single source of truth and the light sheet is generated from it by a colour map, so a new widget style needs one definition. Body text must keep a contrast ratio of at least 7:1 and muted text 4.5:1 in both themes (tested).
+- **EN / 日本語** header switch replacing the language drop-down; one click, applied immediately.
+- The three choices persist per user and are restored at start.
+- Results and Home show a plain-language verdict (`PASS`, `FAIL`, `NOT VERIFIED`, needs review) with detected-defect and passed-good counts. It restates the recorded quality status and never upgrades it.
+- Header items other than the page name keep their full width; the page name, which repeats the highlighted navigation row, is the only item allowed to clip on a very narrow window.
+
+Still open: the inspection-region canvas paints with fixed dark colours in both themes, model export runs on the UI thread, and the Home page's **New Project** / bottom **Create Project** actions overlap with Quick Train.
 
 ## Information architecture (preserve navigation IDs during transition)
 
@@ -24,7 +37,7 @@ Proposed wizard-like path: **Project → Dataset → ROI → Preprocessing → M
 
 ## Layout rules
 
-- Target **1920×1280 physical**. Also test 1920×1080, 1600×900 and 1280×800 client windows, 100/125/150% Windows scale. Screen physical resolution and Qt logical coordinates are different: always base sizing on Qt's available geometry and actual widget size.
+- Target **1920×1080 physical** first, then 1920×1280. Also test 1600×900 and 1280×800 client windows, 100/125/150% Windows scale. Screen physical resolution and Qt logical coordinates are different: always base sizing on Qt's available geometry and actual widget size.
 - Reserve space for Windows taskbar, title bar, app header and Qt style; do not hardcode 1920×1280 widget positions.
 - Use responsive breakpoints based on **available content width**, e.g. three-panel layout >=1500 logical px, two-panel ~1100–1499, one-column/tabbed narrower; these values are examples, not guaranteed DPI conversions.
 - For the preprocessing page, use `QSplitter` with a preview canvas panel and independently scrollable settings panel; ensure preview has a usable minimum. At low height, permit vertical scrolling of the page or collapsible preview; never have an outer `ScrollBarAlwaysOff` with content it can conceal.

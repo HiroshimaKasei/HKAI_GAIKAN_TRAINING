@@ -15,26 +15,11 @@ def configure_logging() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 
-def _install_dark_dialog_title_bars(app: object) -> None:
-    """Apply the Windows dark title-bar attribute when Qt shows a dialog."""
-    if sys.platform != "win32":
-        return
-    from ctypes import byref, c_int, c_void_p, sizeof, windll
-    from PySide6.QtCore import QEvent, QObject
-    from PySide6.QtWidgets import QDialog
+def _install_title_bar_theming(app: object) -> None:
+    """Keep native Windows title bars in step with the dark or light theme."""
+    from app.ui.window_chrome import install_title_bar_theming
 
-    class DarkDialogTitleBarFilter(QObject):
-        def eventFilter(self, watched: QObject, event: QEvent) -> bool:
-            if isinstance(watched, QDialog) and event.type() in {QEvent.Type.Show, QEvent.Type.WinIdChange}:
-                value = c_int(1)
-                window_handle = c_void_p(int(watched.winId()))
-                for attribute in (20, 19):
-                    if windll.dwmapi.DwmSetWindowAttribute(window_handle, attribute, byref(value), sizeof(value)) == 0:
-                        break
-            return False
-
-    dialog_filter = DarkDialogTitleBarFilter(app)
-    app.installEventFilter(dialog_filter)
+    install_title_bar_theming(app)
 
 
 def main() -> int:
@@ -54,7 +39,7 @@ def main() -> int:
         return 1
 
     from app.ui.main_window import MainWindow
-    from app.ui.styles import APP_STYLE
+    from app.ui.styles import apply_theme
 
     QApplication.setOrganizationName("AnomalibTrainer")
     QApplication.setApplicationName("AnomalibTrainer")
@@ -64,16 +49,21 @@ def main() -> int:
     app.setWindowIcon(application_icon)
     app.setApplicationDisplayName("Anomalib Trainer")
     app.setStyle("Fusion")
-    app.setStyleSheet(APP_STYLE)
-    _install_dark_dialog_title_bars(app)
     settings_manager = SettingsManager()
     settings_manager.app_data_directory().mkdir(parents=True, exist_ok=True)
     settings_manager.default_projects_directory().mkdir(parents=True, exist_ok=True)
+    # Language, theme and Simple/Advanced mode are remembered between sessions.
+    preferences = settings_manager.load_ui_preferences()
+    app.setProperty("ui_theme", preferences.theme)
+    apply_theme(app, preferences.theme)
+    _install_title_bar_theming(app)
     QSettings.setDefaultFormat(QSettings.Format.IniFormat)
     window = MainWindow(
         settings_manager=settings_manager,
         project_manager=ProjectManager(settings_manager.default_projects_directory()),
+        ui_preferences=preferences,
     )
+    window.ui_preferences_changed.connect(settings_manager.save_ui_preferences)
     window.setWindowIcon(application_icon)
     window.showMaximized()
     return app.exec()

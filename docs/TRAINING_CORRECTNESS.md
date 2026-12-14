@@ -18,6 +18,15 @@ The model must never read final-test pixels during fitting or calibration. Never
 - Run-local environment, config, preprocessing, checkpoint and provenance records.
 - Model registry distinguishing training validated vs export validated.
 
+## Changed in 0.2.0 (Anomalib 2.9.1)
+
+- **Labeled threshold margin (training behaviour change).** The labeled F1 and recall-priority methods used to return an observed calibration score, so the threshold sat exactly on the weakest calibration defect and any unseen defect scoring marginally lower escaped. `ThresholdCalibrator._center_in_score_gap` now moves the selected threshold to the midpoint between that score and the next lower calibration score. No calibration sample lies inside that gap, so calibration decisions, F1, recall and false-reject counts are unchanged; only the margin for unseen images changes. The threshold is left as it was when no lower score exists. Final-test data is still never read. Thresholds of existing runs are not rewritten; the change applies to new runs. Observed on a synthetic 60 OK / 14 NG set with SuperADD Small+: before, 6 of 7 final-test defects detected at AUROC 1.0; after, 7 of 7 with no false rejects. That is one toy data set, not evidence of a general improvement.
+- **Dataset validation.** `Thumbs.db`, `ehthumbs.db`, `desktop.ini` and `.DS_Store` are ignored. Every other non-image file is still reported, and corrupt images still block training.
+- **Quick Train** stores the selected folders by reference as `ok_train` and optional `ng_test`. Calibration and final-test partitions are then derived by the unchanged `build_effective_split`; the source folders are never modified. Without a defect folder the run is normal-only and is reported `NOT VERIFIED`.
+- **Presets** set model, backbone and precision only (`max_epochs=1`, no step override); calibration method, seeds, acceptance policy and every other setting keep their saved values.
+- **Result selection.** A completed run is shown for the open project when its inspection-region hash and the `project_policy_sha256` recorded in `run_manifest.json` match the project. Previously the resolved-plan hash stored in `results.json` was compared with the project policy hash, which can never be equal, so new runs disappeared from Results as soon as the project views refreshed.
+- **Verified with real runs** on Anomalib 2.9.1 / PyTorch 2.14.1+cu130 (RTX 5060): PaDiM and SuperADD Small+ train, calibrate, evaluate and write complete run artifacts through the unchanged worker; a SuperADD Torch export reloads with score error 0.0 and decision match 1.0. The opt-in smoke tests also pass on this stack: PatchCore, PaDiM, Dinomaly-DINOv2 and Dinomaly-DINOv3 train, export, reload and keep score and decision parity (`tests/test_anomalib_smoke.py`), the SuperADD Small, Small+ and Base constructors build, and a real SuperADD run exports and reloads with trainer parity (`tests/test_superadd_two_file_smoke.py`). Not run on 2.9.1: EfficientAD, AnomalyDINO and SuperSimpleNet training, the SuperADD Huge+ backbone, the EfficientAD export smoke test, and the CPU and CUDA 12.6 builds. Exact commands and counts are in `docs/TEST_MATRIX.md`.
+
 ## Required P0 corrections
 
 1. **Measured GPU memory:** `training_worker.py::_peak_gpu_memory_mb` returns `None` on GPU because the intended `torch.cuda.max_memory_allocated()` block is unreachable after a `return` in `_memory_bank_metadata`. Move the block to the correct function; test GPU selection with mocking, CUDA available/unavailable and exception cases; preserve `None` where measurement genuinely fails.
@@ -73,7 +82,7 @@ Before Start, show grouped checks: dataset paths, valid source sizes/ROI, split 
 
 1. Cross-role exact/path and grouped near-duplicate/session leakage tests.
 2. No NG calibration and no NG final-test reporting tests.
-3. Threshold score semantics, inclusive comparator (`score >= threshold -> NG`), pixel-threshold independence.
+3. Threshold score semantics, inclusive comparator (`score >= threshold -> NG`), pixel-threshold independence, and the labeled-threshold margin (`tests/test_threshold_calibrator.py`).
 4. Bad/missing results artifact never completes or exports.
 5. Cancel/start-failure/crash/nonzero exit exactly-one-terminal-event tests.
 6. Failed config save doesn't mutate in-memory or on-disk state.

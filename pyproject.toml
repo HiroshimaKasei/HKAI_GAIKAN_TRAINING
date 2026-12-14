@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "anomalib-trainer"
-version = "0.1.0"
-description = "Windows desktop UI for PatchCore training with Anomalib"
+version = "0.2.0"
+description = "Windows desktop UI for training anomaly-detection models with Anomalib"
 requires-python = ">=3.11,<3.12"
 
 [tool.pytest.ini_options]

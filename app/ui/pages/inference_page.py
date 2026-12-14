@@ -304,6 +304,13 @@ class InferencePage(QWidget):
         self.save_decision_revision_button.clicked.connect(self._request_decision_revision_save)
         self._update_decision_preview_controls()
 
+    def set_advanced_mode(self, enabled: bool) -> None:
+        """Keep threshold preview and benchmarking out of the way in Simple mode."""
+        for index in (1, 2):
+            self.section_tabs.setTabVisible(index, enabled)
+        if not enabled:
+            self.section_tabs.setCurrentIndex(0)
+
     def set_training_run(
         self,
         run_directory: Path,

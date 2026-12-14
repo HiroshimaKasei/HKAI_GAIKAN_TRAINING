@@ -35,7 +35,8 @@ def test_all_pages_actions_reachable(tmp_path: Path, language, width, height, sc
     if app.styleSheet() != APP_STYLE:
         app.setStyleSheet(APP_STYLE)
     window = MainWindow(SettingsManager(), ProjectManager(tmp_path))
-    window.language_combo.setCurrentIndex(window.language_combo.findData(language))
+    window.set_advanced_mode(True)
+    window.set_ui_language(language)
     for widgets in window.dataset_page.role_widgets.values():
         widgets['path'].setText('C:/検査データ/' + 'production lot long path/' * 12 + 'images')
     window.resize(int(width / scale), int((height - 80) / scale))

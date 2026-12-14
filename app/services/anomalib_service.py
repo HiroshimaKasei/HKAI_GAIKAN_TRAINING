@@ -15,7 +15,7 @@ from app.models.inspection_region import InspectionRegionConfig
 from app.models.preprocessing_config import ResolvedPreprocessingPlan
 from app.models.training_config import DeviceMode, TrainingConfig
 
-REQUIRED_ANOMALIB_VERSION = "2.6.0"
+REQUIRED_ANOMALIB_VERSION = "2.9.1"
 DINOMALY_DINOV3_RESIZE_SIZE = (448, 448)
 DINOMALY_DINOV3_CROP_SIZE = 384
 
@@ -589,7 +589,7 @@ class AnomalibService:
 
     @staticmethod
     def _filter_known_import_warnings() -> None:
-        """Hide Anomalib 2.6.0 dependency warnings unrelated to the selected model."""
+        """Hide Anomalib dependency warnings unrelated to the selected model."""
         warnings.filterwarnings(
             "ignore",
             message="Importing from timm.models.layers is deprecated, please import via timm.layers",

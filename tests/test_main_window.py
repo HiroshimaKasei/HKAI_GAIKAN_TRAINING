@@ -34,6 +34,7 @@ def test_navigation_items_reserve_space_for_their_styled_padding() -> None:
     application = QApplication.instance() or QApplication([])
     settings = SettingsManager()
     window = MainWindow(settings, ProjectManager(settings.default_projects_directory()))
+    window.set_advanced_mode(True)
     window.resize(557, 878)
     window.show()
     application.processEvents()

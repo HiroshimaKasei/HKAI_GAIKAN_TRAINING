@@ -10,6 +10,13 @@ from argparse import ArgumentParser
 from pathlib import Path
 
 
+# Run from the repository root (python scripts/verify_installation.py) or as a module.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+# Importing the application package first loads a current Visual C++ runtime before Qt.
+from app.services.anomalib_service import REQUIRED_ANOMALIB_VERSION  # noqa: E402
+
+
 def check_import(name: str) -> None:
     module = importlib.import_module(name)
     print(f"{name}: {getattr(module, '__version__', 'ok')}")
@@ -41,11 +48,13 @@ def main(require_cuda: bool = False) -> int:
     for module_name in ("PySide6", "torch", "torchvision", "anomalib"):
         check_import(module_name)
     import anomalib
-    from anomalib.models import Dinomaly, Padim, Patchcore
+    from anomalib.models import Dinomaly, Padim, Patchcore, SuperADD
 
-    if anomalib.__version__ != "2.6.0":
-        raise SystemExit(f"Anomalib 2.6.0 is required; found {anomalib.__version__}.")
-    print(f"Available models: {Patchcore.__name__}, {Padim.__name__}, {Dinomaly.__name__}")
+    if anomalib.__version__ != REQUIRED_ANOMALIB_VERSION:
+        raise SystemExit(f"Anomalib {REQUIRED_ANOMALIB_VERSION} is required; found {anomalib.__version__}.")
+    print(
+        f"Available models: {Patchcore.__name__}, {Padim.__name__}, {Dinomaly.__name__}, {SuperADD.__name__}"
+    )
     from PySide6.QtWidgets import QApplication
 
     app = QApplication([])

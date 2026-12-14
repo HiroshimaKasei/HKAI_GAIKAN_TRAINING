@@ -4,15 +4,17 @@ from __future__ import annotations
 
 from dataclasses import replace
 from copy import deepcopy
+import os
 from pathlib import Path
 import shutil
 from typing import cast
 
-from PySide6.QtCore import QSize, Qt, QUrl, QElapsedTimer, QTimer
+from PySide6.QtCore import QSize, Qt, QUrl, QElapsedTimer, QTimer, Signal
 from PySide6.QtGui import QDesktopServices, QFont, QFontDatabase, QPixmap
 from PySide6.QtWidgets import (
+    QApplication,
+    QButtonGroup,
     QFileDialog,
-    QComboBox,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -31,7 +33,7 @@ from PySide6.QtWidgets import (
 
 from app.core.background_task import BackgroundTask, OperationCancelled
 from app.core.run_snapshot import freeze_run
-from app.core.dataset_manager import DatasetManager
+from app.core.dataset_manager import DatasetManager, count_supported_images
 from app.core.benchmark_controller import BenchmarkController
 from app.core.inference_benchmark import read_benchmark_json
 from app.core.dataset_manifest import build_effective_split
@@ -53,7 +55,8 @@ from app.core.run_artifacts import (
     read_verified_inspection_region,
     read_verified_preprocessing_plan,
 )
-from app.core.settings_manager import SettingsManager
+from app.core.settings_manager import SettingsManager, UiPreferences
+from app.core.training_presets import DEFAULT_PRESET_KEY, apply_preset, get_preset, matching_preset
 from app.core.training_controller import TrainingController
 from app.models.dataset_config import DatasetRole, FolderImportMode, SUPPORTED_IMAGE_EXTENSIONS
 from app.models.inspection_region import InspectionRegionConfig
@@ -74,14 +77,15 @@ from app.services.export_service import ExportService
 from app.services.threshold_revision_service import ThresholdRevisionService
 from app.ui.pages.config_page import ConfigPage
 from app.ui.pages.dataset_page import DatasetPage
-from app.ui.pages.home_page import HomePage
+from app.ui.pages.home_page import CUSTOM_PRESET_KEY, HomePage
 from app.ui.pages.inference_page import InferencePage
 from app.ui.pages.inspection_region_page import InspectionRegionPage
 from app.ui.pages.preprocess_images_page import PreprocessImagesPage
 from app.ui.pages.results_page import ResultsPage
 from app.ui.pages.training_page import TrainingPage
 from app.ui.localization import UiTranslator
-from app.ui.styles import APP_STYLE
+from app.ui.styles import DARK_THEME, LIGHT_THEME, apply_theme, normalize_theme
+from app.ui.window_chrome import THEME_PROPERTY, refresh_title_bars
 
 
 class QMessageBox(_QMessageBox):
@@ -118,9 +122,23 @@ class MainWindow(QMainWindow):
         ("Results", ResultsPage),
         ("Inference", InferencePage),
     )
+    # Pages shown in Simple mode. The remaining pages hold detailed settings.
+    SIMPLE_MODE_PAGES = frozenset({"Home / Projects", "Training", "Results", "Inference"})
 
-    def __init__(self, settings_manager: SettingsManager, project_manager: ProjectManager) -> None:
+    ui_preferences_changed = Signal(object)
+
+    def __init__(
+        self,
+        settings_manager: SettingsManager,
+        project_manager: ProjectManager,
+        ui_preferences: UiPreferences | None = None,
+    ) -> None:
         super().__init__()
+        initial_preferences = ui_preferences or UiPreferences()
+        self._theme = normalize_theme(initial_preferences.theme)
+        self._advanced_mode = False
+        # True while Quick Train folders were picked but not yet written to a project.
+        self._quick_selection_pending = False
         self.ui_translator = UiTranslator()
         self._configure_application_font()
         self.settings_manager = settings_manager
@@ -197,21 +215,37 @@ class MainWindow(QMainWindow):
         brand.setObjectName("BrandTitle")
         self.workspace_title = QLabel("PROJECT WORKSPACE")
         self.workspace_title.setObjectName("WorkspaceTitle")
+        # The page name repeats the highlighted navigation row, so it is the one header item that
+        # may be clipped when large fonts or a narrow window leave no room for the toggles.
+        self.workspace_title.setMinimumWidth(1)
         self.project_indicator = QLabel("NO PROJECT OPEN")
         self.project_indicator.setObjectName("ProjectIndicator")
-        self.language_label = QLabel("Language")
-        self.language_combo = QComboBox()
-        self.language_combo.addItem("English", "en")
-        self.language_combo.addItem("Japanese", "ja")
-        self.language_combo.setMinimumContentsLength(10)
+        mode_toggle, self.mode_buttons = self._create_header_toggle(
+            (("Simple", False), ("Advanced", True)),
+            self.set_advanced_mode,
+            "Simple shows only the steps needed to train. Advanced shows every setting.",
+        )
+        theme_toggle, self.theme_buttons = self._create_header_toggle(
+            (("Dark", DARK_THEME), ("Light", LIGHT_THEME)),
+            self.set_theme,
+            "Color theme",
+        )
+        language_toggle, self.language_buttons = self._create_header_toggle(
+            (("EN", "en"), ("日本語", "ja")),
+            self.set_ui_language,
+            "Display language",
+        )
         header_layout.addWidget(brand_logo)
         header_layout.addSpacing(10)
         header_layout.addWidget(brand)
         header_layout.addSpacing(16)
         header_layout.addWidget(self.workspace_title)
         header_layout.addStretch(1)
-        header_layout.addWidget(self.language_label)
-        header_layout.addWidget(self.language_combo)
+        header_layout.addWidget(mode_toggle)
+        header_layout.addSpacing(12)
+        header_layout.addWidget(theme_toggle)
+        header_layout.addSpacing(12)
+        header_layout.addWidget(language_toggle)
         header_layout.addSpacing(16)
         header_layout.addWidget(self.project_indicator)
         shell_layout.addWidget(header)
@@ -224,7 +258,7 @@ class MainWindow(QMainWindow):
         workflow_layout.addWidget(self.back_button)
         workflow_layout.addStretch(1)
         workflow_layout.addWidget(self.continue_button)
-        self.back_button.clicked.connect(lambda: self.navigation.setCurrentRow(max(0, self.navigation.currentRow() - 1)))
+        self.back_button.clicked.connect(lambda: self._step_navigation(-1))
         self.continue_button.clicked.connect(self._continue_workflow)
         shell_layout.addWidget(workflow)
         self.setCentralWidget(shell)
@@ -237,16 +271,135 @@ class MainWindow(QMainWindow):
         self.training_page = cast(TrainingPage, self.page_instances["Training"])
         self.results_page = cast(ResultsPage, self.page_instances["Results"])
         self.inference_page = cast(InferencePage, self.page_instances["Inference"])
+        self.home_page.ui_text_changed.connect(self._retranslate_ui)
         self.config_page.ui_text_changed.connect(self._retranslate_ui)
         self.preprocess_images_page.ui_text_changed.connect(self._retranslate_ui)
         self.inference_page.ui_text_changed.connect(self._retranslate_ui)
         self.results_page.ui_text_changed.connect(self._retranslate_ui)
+        self.results_page.ui_text_changed.connect(self._refresh_home_result_summary)
         self._connect_actions()
-        self.language_combo.currentIndexChanged.connect(self._change_ui_language)
         self.ui_translator.language_changed.connect(self._retranslate_ui)
+        self._sync_header_toggles()
+        self.set_advanced_mode(initial_preferences.advanced_mode, notify=False)
+        self.set_ui_language(initial_preferences.language, notify=False)
         self._retranslate_ui()
         self._set_active_page(0)
         self._refresh_project_views()
+
+    # ----------------------------------------------------- display preferences
+
+    def _create_header_toggle(self, options, on_selected, tooltip: str) -> tuple[QWidget, dict[object, QPushButton]]:
+        """Build a two-segment switch whose every option is one click away."""
+        container = QWidget()
+        container.setToolTip(tooltip)
+        container_layout = QHBoxLayout(container)
+        container_layout.setContentsMargins(0, 0, 0, 0)
+        container_layout.setSpacing(0)
+        group = QButtonGroup(container)
+        group.setExclusive(True)
+        buttons: dict[object, QPushButton] = {}
+        for index, (label, value) in enumerate(options):
+            button = QPushButton(label)
+            button.setObjectName("HeaderToggle")
+            button.setCheckable(True)
+            button.setProperty("segment", "first" if index == 0 else "last")
+            button.setToolTip(tooltip)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda _checked=False, selected=value: on_selected(selected))
+            group.addButton(button)
+            container_layout.addWidget(button)
+            buttons[value] = button
+        return container, buttons
+
+    def _sync_header_toggles(self) -> None:
+        """Show the active language, theme and workflow mode on the header switches."""
+        for buttons, active in (
+            (self.language_buttons, self.ui_translator.language),
+            (self.theme_buttons, self._theme),
+            (self.mode_buttons, self._advanced_mode),
+        ):
+            for value, button in buttons.items():
+                button.setChecked(value == active)
+
+    def ui_preferences(self) -> UiPreferences:
+        """Return the display choices currently in effect."""
+        return UiPreferences(
+            language=self.ui_translator.language,
+            theme=self._theme,
+            advanced_mode=self._advanced_mode,
+        )
+
+    @property
+    def theme(self) -> str:
+        """Return the active color theme name."""
+        return self._theme
+
+    @property
+    def advanced_mode(self) -> bool:
+        """Return whether every detailed settings page is shown."""
+        return self._advanced_mode
+
+    def set_ui_language(self, language: str, notify: bool = True) -> None:
+        """Switch the display language without changing project or model data."""
+        changed = language != self.ui_translator.language
+        self.ui_translator.set_language(language)
+        self._sync_header_toggles()
+        if changed and notify:
+            self.ui_preferences_changed.emit(self.ui_preferences())
+
+    def set_theme(self, theme: str, notify: bool = True) -> None:
+        """Switch between the dark and light color themes."""
+        resolved = normalize_theme(theme)
+        changed = resolved != self._theme
+        self._theme = resolved
+        application = QApplication.instance()
+        if application is not None:
+            application.setProperty(THEME_PROPERTY, resolved)
+            apply_theme(application, resolved)
+            refresh_title_bars(application, resolved)
+        for page in self.page_instances.values():
+            page.update()
+        self._sync_header_toggles()
+        if changed and notify:
+            self.ui_preferences_changed.emit(self.ui_preferences())
+
+    def set_advanced_mode(self, enabled: bool, notify: bool = True) -> None:
+        """Show every settings page (Advanced) or only the steps needed to train (Simple)."""
+        enabled = bool(enabled)
+        changed = enabled != self._advanced_mode
+        self._advanced_mode = enabled
+        for index, (title, _page_type) in enumerate(self.PAGE_DEFINITIONS):
+            self.navigation.item(index).setHidden(not enabled and title not in self.SIMPLE_MODE_PAGES)
+        self.results_page.set_advanced_mode(enabled)
+        self.inference_page.set_advanced_mode(enabled)
+        current_item = self.navigation.currentItem()
+        if current_item is None or current_item.isHidden():
+            self.navigation.setCurrentRow(0)
+        self._sync_header_toggles()
+        self._set_active_page(self.navigation.currentRow())
+        if changed and notify:
+            self.ui_preferences_changed.emit(self.ui_preferences())
+
+    def _show_page(self, title: str) -> None:
+        """Open a page by its permanent title, revealing it when Simple mode hides it."""
+        index = next(row for row, (page_title, _page_type) in enumerate(self.PAGE_DEFINITIONS) if page_title == title)
+        if self.navigation.item(index).isHidden():
+            self.set_advanced_mode(True)
+        self.navigation.setCurrentRow(index)
+
+    def _visible_row(self, start: int, step: int) -> int | None:
+        """Return the nearest visible navigation row from ``start`` in direction ``step``."""
+        row = start + step
+        while 0 <= row < self.navigation.count():
+            if not self.navigation.item(row).isHidden():
+                return row
+            row += step
+        return None
+
+    def _step_navigation(self, step: int) -> None:
+        row = self._visible_row(self.navigation.currentRow(), step)
+        if row is not None:
+            self.navigation.setCurrentRow(row)
 
     def show_dependency_error(self, message: str, details: str = "") -> None:
         """Show a friendly dependency error."""
@@ -315,6 +468,13 @@ class MainWindow(QMainWindow):
         self.home_page.open_project_button.clicked.connect(self._choose_project_to_open)
         self.home_page.save_project_button.clicked.connect(self._save_project)
         self.home_page.recent_projects_list.itemActivated.connect(self._open_recent_project)
+        self.home_page.select_good_button.clicked.connect(lambda: self._choose_quick_folder(DatasetRole.OK_TRAIN))
+        self.home_page.select_defect_button.clicked.connect(lambda: self._choose_quick_folder(DatasetRole.NG_TEST))
+        self.home_page.clear_defect_button.clicked.connect(lambda: self.home_page.set_defect_folder(None))
+        self.home_page.quick_start_button.clicked.connect(self._start_quick_training)
+        self.home_page.advanced_settings_button.clicked.connect(self._open_advanced_settings)
+        self.home_page.view_results_button.clicked.connect(lambda: self._show_page("Results"))
+        self.home_page.test_images_button.clicked.connect(lambda: self._show_page("Inference"))
 
         for role_name, widgets in self.dataset_page.role_widgets.items():
             role = DatasetRole(role_name)
@@ -434,6 +594,150 @@ class MainWindow(QMainWindow):
         self.results_page.set_default_export_directory(project.root_path)
         self._add_recent_project(project)
         self._refresh_project_views()
+
+    # ------------------------------------------------------------ quick train
+
+    def _choose_quick_folder(self, role: DatasetRole) -> None:
+        """Pick the good or defect folder on the Home page and count its images off the UI thread."""
+        is_good = role is DatasetRole.OK_TRAIN
+        current = self.home_page.good_folder() if is_good else self.home_page.defect_folder()
+        start = current if current is not None and current.is_dir() else self._default_dialog_directory()
+        title = "Select the folder of good images" if is_good else "Select the folder of defect images"
+        selected = QFileDialog.getExistingDirectory(self, self.ui_translator.text(title), str(start))
+        if not selected:
+            return
+        folder = Path(selected)
+
+        def operation(cancelled, progress):
+            return count_supported_images(folder, cancelled)
+
+        def done(image_count):
+            self._quick_selection_pending = True
+            if is_good:
+                self.home_page.set_good_folder(folder, image_count)
+            else:
+                self.home_page.set_defect_folder(folder, image_count)
+
+        self._run_background("Checking folder", operation, done)
+
+    def _quick_project_name(self, good_folder: Path) -> str:
+        """Return an unused project name derived from the selected image folder."""
+        generic = {"ok", "good", "normal", "train", "training", "images", "image", "ok_train", "data", "dataset"}
+        name = good_folder.name
+        if name.casefold() in generic and good_folder.parent.name:
+            name = good_folder.parent.name
+        name = "".join(character if character.isalnum() or character in "-_ " else "_" for character in name).strip()
+        name = name or "Project"
+        candidate = name
+        suffix = 2
+        while (self.project_manager.default_root / candidate).exists():
+            candidate = f"{name}_{suffix}"
+            suffix += 1
+        return candidate
+
+    def _apply_quick_dataset(self, project: ProjectConfig) -> bool:
+        """Write the Home page folders to ``project`` by reference; return whether anything changed."""
+        changed = False
+        selections = (
+            (DatasetRole.OK_TRAIN, self.home_page.good_folder(), self.home_page.good_image_count()),
+            (DatasetRole.NG_TEST, self.home_page.defect_folder(), self.home_page.defect_image_count()),
+        )
+        for role, folder, image_count in selections:
+            configured = project.dataset.folders[role]
+            if folder is None:
+                if configured.path:
+                    self.dataset_manager.clear(project.dataset, role)
+                    changed = True
+                continue
+            current = configured.resolved_path()
+            if current is not None and os.path.normcase(os.path.abspath(current)) == os.path.normcase(
+                os.path.abspath(folder)
+            ):
+                continue
+            # The operator's folder is used in place: nothing is copied and nothing in it is modified.
+            self.dataset_manager.clear(project.dataset, role)
+            self.dataset_manager.assign_folder(project.dataset, role, folder, FolderImportMode.REFERENCE)
+            configured.image_count = image_count
+            changed = True
+        return changed
+
+    def _start_quick_training(self) -> None:
+        """Train from the Home page: create the project if needed, apply folders and model, then start."""
+        if self.training_controller.is_busy() or self._background_task is not None:
+            return
+        good_folder = self.home_page.good_folder()
+        if good_folder is None or not self.home_page.can_start():
+            QMessageBox.information(
+                self, "Good Images Needed", "Select a folder with at least 4 good images first."
+            )
+            return
+        project = self.current_project
+        if project is None:
+            try:
+                project = self.project_manager.create_project(self._quick_project_name(good_folder))
+            except (OSError, ValueError) as exc:
+                QMessageBox.warning(self, "Could Not Create Project", str(exc))
+                return
+            self._quick_selection_pending = True
+            self._set_current_project(project)
+        preset_key = self.home_page.selected_preset_key()
+        training = project.training
+        if preset_key != CUSTOM_PRESET_KEY:
+            training = apply_preset(project.training, get_preset(preset_key))
+        dataset_changed = self._apply_quick_dataset(project)
+        if dataset_changed or training != project.training:
+            project.training = training
+            self._validated_training_count = None
+            self._mark_retraining_required()
+        self._quick_selection_pending = False
+        self._refresh_dataset_page()
+        self._refresh_config_page()
+        self._show_page("Training")
+        self._start_training()
+
+    def _refresh_quick_train_panel(self) -> None:
+        """Mirror the open project's folders and model choice on the Home page."""
+        project = self.current_project
+        if project is None:
+            return
+        train_folder = project.dataset.folders[DatasetRole.OK_TRAIN]
+        if not train_folder.path:
+            if not self._quick_selection_pending:
+                self.home_page.set_good_folder(None)
+                self.home_page.set_defect_folder(None)
+                self.home_page.set_preset(DEFAULT_PRESET_KEY)
+            return
+        self._quick_selection_pending = False
+        defect_folder = project.dataset.folders[DatasetRole.NG_TEST]
+        self.home_page.set_good_folder(Path(train_folder.path), self._known_image_count(train_folder))
+        if defect_folder.path:
+            self.home_page.set_defect_folder(Path(defect_folder.path), self._known_image_count(defect_folder))
+        else:
+            self.home_page.set_defect_folder(None)
+        preset = matching_preset(project.training)
+        self.home_page.set_preset(preset.key if preset is not None else None)
+
+    @staticmethod
+    def _known_image_count(folder) -> int:
+        """Return the validated image count, counting once for a project that never stored one."""
+        if folder.image_count > 0:
+            return folder.image_count
+        path = folder.resolved_path()
+        if path is None or not path.is_dir():
+            return 0
+        try:
+            return count_supported_images(path)
+        except OSError:
+            return 0
+
+    def _refresh_home_result_summary(self) -> None:
+        """Show the plain-language verdict of the displayed run on the Home page."""
+        self.home_page.set_last_result(self.results_page.result_summary_source, self.results_page.result_summary_state)
+
+    def _open_advanced_settings(self) -> None:
+        """Reveal every settings page and open the first one."""
+        self.set_advanced_mode(True)
+        self._show_page("Dataset")
 
     def _choose_model_export_directory(self) -> None:
         default_directory = self.results_page.export_directory()
@@ -728,11 +1032,13 @@ class MainWindow(QMainWindow):
             self.home_page.status_label.setText(project.last_training_status)
             self.project_indicator.setText(project.name.upper())
         self._refresh_dataset_page()
+        self._refresh_quick_train_panel()
         self._refresh_inspection_region_page()
         self._refresh_config_page()
         self._refresh_preprocess_images_page()
         self._load_latest_results(project)
         self._load_default_inference_run(project)
+        self._refresh_home_result_summary()
         self._retranslate_ui()
 
     @staticmethod
@@ -746,7 +1052,7 @@ class MainWindow(QMainWindow):
         if self.current_project is None:
             self._create_project()
         else:
-            self.navigation.setCurrentRow(min(self.navigation.count() - 1, self.navigation.currentRow() + 1))
+            self._step_navigation(1)
 
     def _set_active_page(self, index: int) -> None:
         """Keep the workspace header aligned with the selected navigation page."""
@@ -754,15 +1060,9 @@ class MainWindow(QMainWindow):
         if 0 <= index < len(self.PAGE_DEFINITIONS):
             self.workspace_title.setText(self.ui_translator.text(self.PAGE_DEFINITIONS[index][0]).upper())
         if hasattr(self, "continue_button"):
-            self.back_button.setEnabled(index > 0)
-            self.continue_button.setEnabled(self.current_project is None or index < self.navigation.count() - 1)
+            self.back_button.setEnabled(self._visible_row(index, -1) is not None)
+            self.continue_button.setEnabled(self.current_project is None or self._visible_row(index, 1) is not None)
             self.ui_translator.set_button_text(self.continue_button, "Create Project" if self.current_project is None else "Continue")
-
-    def _change_ui_language(self, index: int) -> None:
-        """Apply the language selected in the UI without changing project or model data."""
-        language = self.language_combo.itemData(index)
-        if language is not None:
-            self.ui_translator.set_language(str(language))
 
     def _retranslate_ui(self) -> None:
         """Refresh static visible UI text for the active display language."""
@@ -774,14 +1074,16 @@ class MainWindow(QMainWindow):
     def _run_background(self, title, operation, on_success):
         if self._background_task is not None and self._background_task.isRunning():
             return
-        dialog = QProgressDialog(title, "Cancel", 0, 0, self)
+        label = self.ui_translator.text(title)
+        dialog = QProgressDialog(label, self.ui_translator.text("Cancel"), 0, 0, self)
+        dialog.setWindowTitle(label)
         dialog.setWindowModality(Qt.WindowModality.WindowModal)
         dialog.setMinimumDuration(0)
         dialog.setAutoClose(False)
         task = BackgroundTask(operation, self)
         self._background_task = task
         dialog.canceled.connect(task.cancel)
-        task.progress.connect(lambda current, total: (dialog.setRange(0, total), dialog.setValue(current)) if total else dialog.setLabelText(f"{title}: {current} files"))
+        task.progress.connect(lambda current, total: (dialog.setRange(0, total), dialog.setValue(current)) if total else dialog.setLabelText(f"{label}: {current}"))
         task.succeeded.connect(on_success)
         task.failed.connect(lambda message: QMessageBox.warning(self, title, message))
         self.pages.setEnabled(False)
@@ -1099,7 +1401,8 @@ class MainWindow(QMainWindow):
         )
         preview.setToolTip(image_path)
 
-    def _save_training_config(self, show_dialog: bool) -> bool:
+    def _save_training_config(self, show_dialog: bool, show_errors: bool | None = None) -> bool:
+        show_errors = show_dialog if show_errors is None else show_errors
         project = self.current_project
         if project is None:
             if show_dialog:
@@ -1147,7 +1450,7 @@ class MainWindow(QMainWindow):
             if rectified_size is not None:
                 updated_preprocessing.resolve(config.model_name, rectified_size)
         except ValueError as exc:
-            if show_dialog:
+            if show_errors:
                 QMessageBox.warning(self, "Invalid Training Settings", str(exc))
             return False
         changed = config != project.training or preprocessing_hash(updated_preprocessing) != previous_preprocessing_hash
@@ -1159,7 +1462,7 @@ class MainWindow(QMainWindow):
         try:
             self.project_manager.save_project(candidate)
         except OSError as exc:
-            if show_dialog:
+            if show_errors:
                 QMessageBox.warning(self, "Could Not Save Project", str(exc))
             return False
         project.training = candidate.training
@@ -1407,13 +1710,19 @@ class MainWindow(QMainWindow):
         if project is None:
             QMessageBox.information(self, "No Project", "Create or open a project before starting training.")
             return
-        if not self._save_training_config(show_dialog=False):
+        if not self._save_training_config(show_dialog=False, show_errors=True):
             return
         candidate = deepcopy(project)
         def prepare(cancelled, progress):
             report = DatasetValidator(cancelled, progress).validate(candidate.dataset, candidate.inspection_region)
             if not report.is_valid:
-                raise ValueError("Resolve dataset validation errors before training: " + "; ".join(issue.message for issue in report.errors[:3]))
+                raise ValueError(
+                    "Resolve dataset validation errors before training: "
+                    + "; ".join(
+                        f"{issue.message} ({Path(issue.path).name})" if issue.path else issue.message
+                        for issue in report.errors[:3]
+                    )
+                )
             snapshot = freeze_run(candidate, self.project_manager, cancelled, progress)
             import json
             payload = json.loads(snapshot.read_text(encoding="utf-8"))
@@ -1422,10 +1731,15 @@ class MainWindow(QMainWindow):
                        f"Split seed: {candidate.training.split_seed}\n"
                        + " | ".join(f"{role}: {count}" for role, count in counts.items())
                        + f"\nPreflight: dataset validated; configuration and split frozen. {len(report.warnings)} warning(s).")
-            return snapshot, summary
+            return snapshot, summary, report
         def launch(prepared):
             if self.current_project is project:
-                self._launch_training(*prepared)
+                snapshot, summary, report = prepared
+                # Keep image counts and previews truthful for the data that was just frozen.
+                self._update_dataset_metadata(report)
+                self._save_project(show_dialog=False)
+                self._refresh_dataset_page()
+                self._launch_training(snapshot, summary)
         self._run_background("Preparing training snapshot", prepare, launch)
 
     def _launch_training(self, snapshot, summary=""):
@@ -1487,6 +1801,7 @@ class MainWindow(QMainWindow):
             self._elapsed_timer.stop()
         self.training_page.start_button.setEnabled(not running)
         self.training_page.cancel_button.setEnabled(running)
+        self.home_page.set_training_running(running)
         for page in (self.home_page, self.dataset_page, self.config_page, self.inspection_region_page, self.preprocess_images_page):
             page.setEnabled(not running)
 
@@ -1508,7 +1823,7 @@ class MainWindow(QMainWindow):
         self.training_page.stage_progress.setValue(1)
         self._append_training_log("info", f"Results saved to {result_dir}")
         self._set_inference_run(run_path, show_error=False)
-        self.navigation.setCurrentRow(self.PAGE_DEFINITIONS.index(("Results", ResultsPage)))
+        self._show_page("Results")
 
     def _load_latest_results(self, project: ProjectConfig | None) -> None:
         """Restore the most recent completed run when a project is opened."""
@@ -1516,7 +1831,6 @@ class MainWindow(QMainWindow):
             self.results_page.clear_results()
             return
         expected_roi_hash = inspection_region_hash(project.inspection_region)
-        expected_preprocessing_hash = preprocessing_hash(project.preprocessing)
         summaries = sorted(
             (project.root_path / "runs").glob("*/results.json"),
             key=lambda path: path.stat().st_mtime,
@@ -1528,9 +1842,8 @@ class MainWindow(QMainWindow):
         for summary_path in summaries:
             try:
                 run = self.result_parser.read_training_run(summary_path)
-                if (
-                    run.inspection_region_hash == expected_roi_hash
-                    and run.preprocessing_hash == expected_preprocessing_hash
+                if run.inspection_region_hash == expected_roi_hash and self._run_uses_project_preprocessing(
+                    summary_path.parent, run, project
                 ):
                     self.results_page.set_training_run(run)
                     self._display_active_threshold_revision(summary_path.parent)
@@ -1538,6 +1851,24 @@ class MainWindow(QMainWindow):
             except (OSError, ValueError, TypeError):
                 continue
         self.results_page.clear_results()
+
+    @staticmethod
+    def _run_uses_project_preprocessing(run_directory: Path, run: TrainingRun, project: ProjectConfig) -> bool:
+        """Return whether ``run`` was trained with the project's current preprocessing policy.
+
+        A run summary records the hash of its resolved, model-ready plan, which is never equal to
+        the hash of the project policy it was resolved from. The run manifest stores that policy
+        hash for this comparison; summaries without one are compared the historical way.
+        """
+        expected = preprocessing_hash(project.preprocessing)
+        try:
+            contract = read_run_manifest(run_directory).get("preprocessing_contract", {})
+        except (OSError, ValueError, TypeError):
+            contract = {}
+        recorded = contract.get("project_policy_sha256") if isinstance(contract, dict) else None
+        if isinstance(recorded, str) and recorded:
+            return recorded == expected
+        return run.preprocessing_hash == expected
 
     def _training_cancelled(self) -> None:
         if self.current_project is not None:

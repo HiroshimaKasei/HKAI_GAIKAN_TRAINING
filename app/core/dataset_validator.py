@@ -53,6 +53,10 @@ class DatasetValidator:
         DatasetRole.MASKS,
     )
 
+    # Files the operating system adds to image folders on its own. They are never image data,
+    # training never reads them, and they must not block an otherwise valid folder.
+    IGNORED_SYSTEM_FILE_NAMES = frozenset({"thumbs.db", "ehthumbs.db", "desktop.ini", ".ds_store"})
+
     def __init__(self, cancelled=lambda: False, progress=lambda current, total: None):
         self.cancelled = cancelled
         self.progress = progress
@@ -124,7 +128,14 @@ class DatasetValidator:
             report.errors.append(ValidationIssue("error", role.value, "Path is not a folder", str(path)))
             return
 
-        all_files = sorted((item for item in path.rglob("*") if item.is_file()), key=lambda item: str(item).casefold())
+        all_files = sorted(
+            (
+                item
+                for item in path.rglob("*")
+                if item.is_file() and item.name.casefold() not in self.IGNORED_SYSTEM_FILE_NAMES
+            ),
+            key=lambda item: str(item).casefold(),
+        )
         if not all_files:
             if role is DatasetRole.MASKS:
                 role_files[role] = []

@@ -1,4 +1,2 @@
--r base.txt
---extra-index-url https://download.pytorch.org/whl/cu128
-torch==2.7.1+cu128
-torchvision==0.22.1+cu128
+# Kept for existing setup commands: RTX 50-series uses the same CUDA 13.0 build as cuda.txt.
+-r cuda.txt

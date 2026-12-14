@@ -25,9 +25,43 @@ def test_labeled_f1_selects_the_highest_f1_validation_threshold() -> None:
     )
 
     assert result.threshold_method == "labeled_f1"
-    assert result.threshold_value == 0.4
+    # Centered in the empty gap between the highest OK score and the lowest NG score.
+    assert result.threshold_value == pytest.approx(0.3)
+    assert result.threshold_raw == result.threshold_deployed == result.threshold_value
     assert result.f1 == 1.0
     assert result.ng_recall == 1.0
+
+
+@pytest.mark.parametrize("method", [ThresholdMethod.LABELED_F1, ThresholdMethod.LABELED_RECALL_PRIORITY])
+def test_labeled_threshold_keeps_margin_without_changing_any_calibration_decision(method: ThresholdMethod) -> None:
+    values = [(0.10, "OK"), (0.12, "OK"), (0.18, "OK"), (0.60, "NG"), (0.75, "NG"), (0.90, "NG")]
+    result = ThresholdCalibrator().calibrate(
+        _samples(*values), ThresholdCalibrationConfig(method, minimum_required_ng_recall=1.0)
+    )
+
+    # The boundary no longer sits on the weakest calibration defect (0.60): a slightly weaker
+    # unseen defect is still rejected, and a slightly stronger unseen good image still passes.
+    assert result.threshold_value == pytest.approx(0.39)
+    assert 0.18 < result.threshold_value < 0.60
+    decisions = [score >= result.threshold_value for score, _label in values]
+    assert decisions == [score >= 0.60 for score, _label in values]
+    assert (result.true_positive_count, result.false_positive_count) == (3, 0)
+    assert (result.false_negative_count, result.true_negative_count) == (0, 3)
+    assert result.f1 == 1.0
+
+
+def test_labeled_threshold_is_not_moved_when_there_is_no_gap_below_it() -> None:
+    calibrator = ThresholdCalibrator()
+
+    # Lowest observed score: nothing lies below it, so the boundary stays.
+    assert calibrator._center_in_score_gap(0.2, [0.2, 0.5]) == 0.2
+    # Above every score (reject nothing): stays.
+    above_all = nextafter(0.5, float("inf"))
+    assert calibrator._center_in_score_gap(above_all, [0.2, 0.5]) == above_all
+    # Adjacent floating-point scores: the result must still reject the upper score.
+    upper = nextafter(0.5, float("inf"))
+    centered = calibrator._center_in_score_gap(upper, [0.5, upper, 0.9])
+    assert 0.5 < centered <= upper
 
 
 def test_recall_priority_preserves_ng_recall_before_false_rejects() -> None:
@@ -37,7 +71,7 @@ def test_recall_priority_preserves_ng_recall_before_false_rejects() -> None:
     )
 
     assert result.threshold_method == "labeled_recall_priority"
-    assert result.threshold_value == 0.2
+    assert result.threshold_value == pytest.approx(0.15)
     assert result.ng_recall == 1.0
     assert result.observed_calibration_false_reject_rate == 0.5
 
@@ -48,7 +82,7 @@ def test_recall_priority_minimizes_false_rejects_after_meeting_the_ng_recall_tar
         ThresholdCalibrationConfig(ThresholdMethod.LABELED_RECALL_PRIORITY, minimum_required_ng_recall=0.5),
     )
 
-    assert result.threshold_value == 0.9
+    assert result.threshold_value == pytest.approx(0.525)
     assert result.ng_recall == 0.5
     assert result.observed_calibration_false_reject_rate == 0.0
 
@@ -60,7 +94,7 @@ def test_auto_honors_the_minimum_required_ng_recall_before_optimizing_f1() -> No
     )
 
     assert result.threshold_method == "labeled_recall_priority"
-    assert result.threshold_value == 0.9
+    assert result.threshold_value == pytest.approx(0.55)
     assert result.ng_recall == 0.5
 
 

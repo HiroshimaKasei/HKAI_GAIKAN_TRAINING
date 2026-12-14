@@ -4,6 +4,38 @@
 
 Anomalib Trainer is a Windows desktop application for creating reproducible anomaly-detection training runs from inspection images. PatchCore, PaDiM, Dinomaly-DINOv2, and Dinomaly-DINOv3 have validated training paths; AnomalyDINO and SuperSimpleNet remain explicitly experimental. SuperADD and EfficientAD have passed real-checkpoint Torch export, reload, score, map, and decision-parity validation. Promotion requires that real integration evidence for the exact configuration; unit tests alone are not production evidence.
 
+## Quick start: train a model in three steps
+
+The **Home / Projects** page opens on a three-step Quick Train panel. Nothing else has to be configured.
+
+1. **Good images** – click **Select Folder** and choose a folder of normal, defect-free images. At least 4 are required; 50 or more are recommended. The folder is counted in the background and the count is shown under the path.
+2. **Defect images (optional)** – choose a folder of real defect images when you have them. They are never used to fit the model; they let the application measure detection and choose a better decision threshold. Without them the result is reported as `NOT VERIFIED`.
+3. **Model** – keep **Standard (recommended)**, or pick another preset:
+
+| Preset | Model | Use it for | Torch export |
+| --- | --- | --- | --- |
+| Standard (recommended) | SuperADD, DINOv3 Small+ backbone, float32 | Balanced speed and accuracy | Yes |
+| High accuracy | SuperADD, DINOv3 Base backbone, float32 | Slower training and inspection | Yes |
+| Quick check | PaDiM | A first look in seconds; also runs on CPU | No |
+
+Then click **Start Training**. The application creates a project named after the image folder (a generic folder name such as `good` or `ok` uses its parent folder's name; `_2`, `_3`, … is appended when the name is taken), references the folders in place without copying or modifying them, validates the images, freezes the split, starts the worker and opens the **Training** page. When training completes, the **Results** page opens with a one-line verdict, and the same verdict appears on the Home page next to **View Results** and **Test New Images**.
+
+A dataset problem (too few images, a corrupt file) is reported with the offending file name instead of starting a run. Windows housekeeping files (`Thumbs.db`, `desktop.ini`) inside an image folder are ignored; any other non-image file is still reported.
+
+Quick Train only fills in the same project settings the detailed pages edit. **Open Advanced Settings** switches to Advanced mode on the Training Configuration page; a model chosen there appears on the Home page as **Custom settings** and is kept when training is started from Home.
+
+## Simple and Advanced mode, theme and language
+
+Three one-click switches sit in the application header:
+
+- **Simple / Advanced** – Simple (the default) shows only Home / Projects, Training, Results and Inference, and hides the Deployment Decision Revision group and the Threshold Preview and Benchmark tabs. Advanced shows all eight pages and every setting. Switching never changes project data.
+- **Dark / Light** – switches the colour theme of the whole application, including dialogs and (on Windows) title bars.
+- **EN / 日本語** – switches the display language immediately. Project data, model identifiers and file contents are not translated.
+
+The three choices are saved per Windows user in `%LOCALAPPDATA%\AnomalibTrainer\ui_preferences.json` and restored on the next start. A missing or damaged file falls back to English, Dark, Simple.
+
+The layout target is a 1920×1080 display. 1920×1280, 1600×900 and 1280×800 windows and 100/125/150% display scaling are covered by the automated layout matrix.
+
 ## Screenshots
 
 - `[placeholder]` Home / Projects
@@ -19,8 +51,22 @@ Anomalib Trainer is a Windows desktop application for creating reproducible anom
 
 ## Environment requirements
 
-- Miniconda or Anaconda with Conda available on `PATH`
+- Miniconda or Anaconda. The setup and run scripts use Conda from `PATH`, and otherwise look in the usual install locations (`%ProgramData%\miniconda3`, `%UserProfile%\miniconda3`, the Anaconda equivalents).
 - PowerShell 5.1+ or PowerShell 7+
+- Python 3.11 (created by the setup script)
+
+Pinned runtime, as installed by `requirements/`:
+
+| Package | Version |
+| --- | --- |
+| anomalib | 2.9.1 |
+| torch / torchvision | 2.14.1 / 0.29.1 (CUDA 13.0, CUDA 12.6 or CPU build) |
+| PySide6 | 6.7.2 |
+| numpy / pandas / Pillow | 2.4.6 / 3.1.2 / 13.0.0 |
+| opencv-python-headless | 5.1.0.95 |
+| matplotlib | 3.11.2 |
+
+The application refuses to train with any other Anomalib version. This combination was verified on Windows 11 with an NVIDIA GeForce RTX 5060 (see `docs/TEST_MATRIX.md`); the CPU and CUDA 12.6 builds install from the same pins but have not been run on hardware.
 
 ## Conda installation
 
@@ -34,18 +80,21 @@ For NVIDIA CUDA:
 powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Backend cuda
 ```
 
-The setup script detects RTX 50-series (Blackwell) GPUs and installs the matching
-PyTorch 2.7.1 CUDA 12.8 build. Other NVIDIA GPUs use the CUDA 12.6 build. CUDA
-setup verifies that the installed PyTorch supports the active GPU architecture
-before it completes.
+The setup script installs the PyTorch 2.14.1 CUDA 13.0 build (`requirements/cuda.txt`),
+which supports RTX 20-series and newer GPUs including the RTX 50-series. GTX 900/1000-series
+and older Quadro cards are not supported by CUDA 13.0 builds; for those the script
+selects `requirements/cuda-legacy.txt` (CUDA 12.6). CUDA setup verifies that the
+installed PyTorch supports the active GPU architecture before it completes. The
+first training run of a model downloads its pretrained backbone weights unless
+they are already cached.
 
 EfficientAD uses a fixed training batch size of one and defaults to 100 trainable epochs in the UI. Its first training run also needs Anomalib's pretrained teacher weights and ImageNette reference images. A source checkout reuses `datasets\imagenette` when present; an installed build downloads ImageNette into `%LOCALAPPDATA%\AIGAIKAN Trainer\datasets\imagenette`. Set `AIGAIKAN_EFFICIENTAD_IMAGENETTE_DIR` to use a prepared offline copy in another location.
 
 ## GitHub installation
 
 ```powershell
-git clone https://github.com/stefanoKS/aigaikan_training.git
-cd aigaikan_training
+git clone https://github.com/HiroshimaKasei/HKAI_GAIKAN_TRAINING.git
+cd HKAI_GAIKAN_TRAINING
 powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Backend cpu
 ```
 
@@ -62,6 +111,8 @@ powershell -ExecutionPolicy Bypass -File scripts\run.ps1
 ```
 
 ## Creating a project
+
+Quick Train creates a project automatically. To create or manage one yourself:
 
 1. Open **Home / Projects**.
 2. Click **New Project**.
@@ -134,6 +185,8 @@ The project and every run persist canonical `inspection_region.json` metadata. R
 
 ## Training
 
+The three-step Quick Train panel on the Home page (see above) is the shortest path. The detailed path below is available in Advanced mode and gives control over every folder role and setting.
+
 1. Select the OK folders and, when available, genuine NG folders from the Dataset page.
 2. Optionally select the NG mask folder.
 3. Validate the dataset from the Dataset page.
@@ -158,7 +211,7 @@ Use this controlled experiment on the same inputs, ROI, preprocessing profile, p
 
 Retrain and recalibrate each run before comparison.
 
-Threshold calibration always uses held-out calibration predictions, never final-test predictions. Automatic calibration uses labeled F1 when genuine held-out OK and NG samples exist; otherwise it uses normal-only conformal calibration at the selected normal false-reject target (default $0.5\%$). Normal-only calibration establishes an operating point, not universal defect detection. The legacy maximum-score method is explicitly marked as conservative; synthetic anomaly calibration is unavailable until a dedicated generator can provide honest provenance.
+Threshold calibration always uses held-out calibration predictions, never final-test predictions. Automatic calibration uses labeled F1 when genuine held-out OK and NG samples exist; otherwise it uses normal-only conformal calibration at the selected normal false-reject target (default $0.5\%$). When labeled calibration selects a threshold, the threshold is placed halfway into the empty score gap directly below it rather than exactly on the lowest calibration defect score. The calibration decisions and calibration metrics are identical; the change only gives unseen defects that score slightly lower than the weakest calibration defect a margin. Normal-only calibration establishes an operating point, not universal defect detection. The legacy maximum-score method is explicitly marked as conservative; synthetic anomaly calibration is unavailable until a dedicated generator can provide honest provenance.
 
 Every prediction records its raw model score separately from its Anomalib-postprocessed score and map. Calibration and operational image thresholds apply only to the declared postprocessed score semantic and use `score >= threshold`. Raw scores are preserved for provenance and are not clamped into the postprocessed $[0, 1]$ domain.
 Every prediction records its raw model score separately from its Anomalib-postprocessed score and map. Calibration and operational image thresholds apply only to the declared decision-score semantic and use `score >= threshold`. Raw scores are preserved for provenance and are not clamped into the postprocessed $[0, 1]$ domain. SuperADD retains its native top-$0.1\%$ score aggregation and internal patching; its operational score semantic is recorded explicitly and its native normalized values remain provenance only.
@@ -173,6 +226,7 @@ Before staging a run snapshot, deterministic model-ready image tiles are cached 
 
 The Results page shows:
 
+- a one-line verdict at the top (`PASS`, `FAIL`, `NOT VERIFIED` or needs review) with the number of defects detected and good images passed in the final test. The same text is shown on the Home page. It summarises the recorded quality status; it is not a factory qualification.
 - final-test predictions with source path, dataset role, ground truth, prediction, score, threshold, and correctness
 - factory quality metrics including NG tested/detected/missed, NG detection rate, escape rate, false-reject count/rate, and the complete OK/NG confusion matrix when genuine NG test data exists
 - threshold method, revision, calibration counts, normal false-reject target/observation, and observed score quantiles
@@ -363,7 +417,7 @@ Then copy the built `release\` artifacts to the target PC.
 ### GPU architecture is unsupported
 
 - rerun `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Backend cuda`
-- RTX 50-series GPUs require the CUDA 12.8 PyTorch build selected automatically by setup
+- RTX 20-series and newer GPUs use the CUDA 13.0 build; GTX 900/1000-series cards need `requirements\cuda-legacy.txt`, which setup selects automatically
 
 ### Missing model weights
 
@@ -376,6 +430,8 @@ Then copy the built `release\` artifacts to the target PC.
 - confirm the `anomalib-trainer` Conda environment uses Python 3.11
 - rerun `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Backend cpu` or replace `cpu` with `cuda`
 - verify VC++ runtime availability on the target machine
+- do not mix CPU and CUDA PyTorch builds in one environment; uninstall `torch` and `torchvision` before switching backends
+- PySide6 6.7.2 ships an older `msvcp140.dll` than PyTorch 2.14 needs. `app/runtime_libraries.py` loads the newest installed copy when the `app` package is imported, so always start the application through `python -m app.main` or `scripts\run.ps1`. A script that imports PySide6 before `app` can fail with `WinError 1114` on `c10.dll`.
 
 ## Developer architecture
 
@@ -384,10 +440,19 @@ Then copy the built `release\` artifacts to the target PC.
 - `app/services`: Anomalib, export, image, and visualization abstractions
 - `app/workers`: separate worker entrypoints for training and inference
 - `app/ui`: Qt Widgets pages inside a `QMainWindow` shell
+- `app/ui/styles.py`: dark and light themes (the light sheet is derived from the dark one); `app/ui/window_chrome.py`: Windows title-bar theming
+- `app/core/training_presets.py`: the Quick Train presets; `app/core/settings_manager.py`: saved UI preferences
+- `app/runtime_libraries.py`: C++ runtime preload required by PyTorch on Windows
+
+See `docs/ARCHITECTURE_MAP.md` for the full module map.
 
 ## Model support policy
 
 Lifecycle status is evidence-based. Training-validated models have automated training-path coverage; experimental models have not met that bar. `TORCH_EXPORT_VALIDATED` requires real train/export/reload numerical and decision-parity evidence, and is the only status permitted to export. SuperADD and EfficientAD currently have that status.
+
+## Production runtime compatibility after the Anomalib upgrade
+
+This trainer now runs on Anomalib 2.9.1 and PyTorch 2.14.1. The reviewed production `aigaikan` runtime is pinned to Anomalib 2.6.0 and PyTorch 2.7.x. A Torch package exported by this version still passes the trainer's own export/reload parity validation, but its target report is `BLOCKED_FOR_AIGAIKAN` until the production runtime is upgraded and re-validated against it. The gate is deliberate and has not been loosened. See `docs/AIGAIKAN_COMPATIBILITY.md`.
 
 ## Capture provenance and deployment evidence
 

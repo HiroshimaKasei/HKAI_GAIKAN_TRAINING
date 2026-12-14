@@ -30,8 +30,10 @@ def build_target_report(package_directory: Path) -> dict:
     algorithm = model.get('algorithm', '')
     checks.extend([
         {'gate': 'aigaikan_package_backend', 'passed': algorithm == 'super_add', 'reason': 'Only the reviewed SuperADD package route is supported; EfficientAD export parity does not establish target support.'},
-        {'gate': 'anomalib_2_6', 'passed': model.get('anomalib_version') == '2.6.0'},
-        {'gate': 'torch_2_7', 'passed': str(model.get('torch_version', '')).split('+')[0].startswith('2.7.')},
+        {'gate': 'anomalib_2_6', 'passed': model.get('anomalib_version') == '2.6.0',
+         'reason': f"The reviewed AIGAIKAN runtime uses Anomalib 2.6.0; this package was exported with Anomalib {model.get('anomalib_version', 'NOT_RECORDED')}. Re-validate the package on an upgraded AIGAIKAN runtime before use."},
+        {'gate': 'torch_2_7', 'passed': str(model.get('torch_version', '')).split('+')[0].startswith('2.7.'),
+         'reason': f"The reviewed AIGAIKAN runtime uses Torch 2.7; this package was exported with Torch {model.get('torch_version', 'NOT_RECORDED')}."},
     ])
     eligible = all(check['passed'] for check in checks)
     return {

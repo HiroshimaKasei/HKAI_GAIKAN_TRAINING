@@ -6,7 +6,7 @@
 
 AIGaikan Training is a Windows 11 / PySide6 desktop application for industrial anomaly-detection model development with Anomalib. The separate `stefanoKS/aigaikan` application operates four hardware-triggered cameras and runs production inference. This repository is **not** the camera/PLC runtime.
 
-Primary goals: understandable operator/engineer workflow, reproducible model development, valid independent evaluation, and trustworthy portable deployment artifacts. Target UI **1920×1280 physical desktop**, including Windows display scaling. The 120 FPS camera specification is a capture capability, **not** a verified continuous inference requirement. Never assert throughput without hardware evidence.
+Primary goals: understandable operator/engineer workflow, reproducible model development, valid independent evaluation, and trustworthy portable deployment artifacts. Target UI **1920×1080 physical desktop** (primary) and 1920×1280, including Windows display scaling. The default experience is **Simple mode**: the Home page Quick Train panel must stay sufficient to train a model from one folder of good images. The 120 FPS camera specification is a capture capability, **not** a verified continuous inference requirement. Never assert throughput without hardware evidence.
 
 ## 2. Mandatory reading order
 
@@ -28,7 +28,7 @@ Primary goals: understandable operator/engineer workflow, reproducible model dev
 - **Backwards compatibility**: existing projects, serialized configurations, runs and valid Anomalib 2.6 SuperADD packages must remain usable. Implement migrations with tests, not ad hoc JSON rewrites.
 - **Source of truth**: `deployment.json` + `model.pt` for existing verified packages. Do not substitute independent inference resize/normalize defaults.
 - **Do not change `stefanoKS/aigaikan` without explicit task scope**. Changes to a shared contract require coordinated tests, but the first implementation phases should stay inside this training repository.
-- **No unrelated Anomalib/Torch/PySide version upgrade** in layout and correctness PRs. Baseline is `anomalib==2.6.0`, `PySide6==6.7.2`; Torch varies by CUDA/CPU requirements. Treat Anomalib 2.7 migration as a separate gated project.
+- **No unrelated Anomalib/Torch/PySide version upgrade** in layout and correctness PRs. Baseline since 0.2.0 is `anomalib==2.9.1`, `torch==2.14.1`, `torchvision==0.29.1`, `PySide6==6.7.2` (see `requirements/`). The production `aigaikan` runtime is still reviewed at Anomalib 2.6.0 / Torch 2.7.x, so exports from this trainer are `BLOCKED_FOR_AIGAIKAN` until that runtime is upgraded and re-validated; never loosen `app/core/target_compatibility.py` to hide this. Treat any further Anomalib/Torch upgrade as a separate gated change.
 - **No dangerous checkpoint loads** from untrusted sources. Treat Torch `.pt`/`.ckpt` files as executable untrusted artifacts unless validated and trusted.
 
 ## 4. Agent work discipline
@@ -42,13 +42,16 @@ Primary goals: understandable operator/engineer workflow, reproducible model dev
 
 ## 5. UI-specific rules
 
-- Support 1920×1280 at **100%, 125%, and 150%** Windows display scale; also cover 1920×1080 and 1280×800 as degraded/minimum window test cases. Use the available client area, not just physical desktop size.
+- Support 1920×1080 (primary) and 1920×1280 at **100%, 125%, and 150%** Windows display scale; also cover 1600×900 and 1280×800 as degraded/minimum window test cases. Use the available client area, not just physical desktop size.
 - No visible controls may be silently clipped. Scrolling is allowed if obvious and operable; essential actions must be reachable. For a scrollable panel, test scroll-to-control rather than asserting all descendants are simultaneously visible.
 - Prefer `QVBoxLayout`, `QGridLayout`, `QFormLayout`, `QSplitter` and `QScrollArea` with explicit size policies and minimums. Avoid fixed window dimensions and hard-coded screen positions.
 - Do not use `QSizePolicy.Ignored` as a universal clipping workaround. Do not disable **all** scrollbars on a page that may become taller than its viewport.
 - Allow English/Japanese text expansion, long file paths, high DPI, keyboard navigation, focus indication, and validation messages. Use eliding text + tooltip for long paths; wrap explanatory text.
 - For heavyweight result sets, prefer model/view widgets or paginated tables over repopulating huge `QTableWidget` instances synchronously.
 - Do not block the Qt main thread on folder copying, image hashing, large validation, model loading, or prediction.
+- Every colour comes from the dark style sheet in `app/ui/styles.py`; the light theme is derived from it through `_LIGHT_BY_DARK`. Add a mapping for any new colour and keep `tests/test_quick_train.py` contrast checks passing. Do not hard-code colours in widgets.
+- Every visible string needs a Japanese entry in `app/ui/localization.py`. Simple mode hides pages and groups; it must never change project data or training behaviour.
+- UI preferences (language, theme, mode) are read and written only by `app/main.py` through `SettingsManager`; `MainWindow` defaults to English/Dark/Simple so tests stay isolated.
 
 ## 6. Training-specific rules
 
@@ -65,8 +68,8 @@ Primary goals: understandable operator/engineer workflow, reproducible model dev
 ## 8. Minimum checks
 
 - Unit regression: `python -m pytest -q` (on a properly installed compatible environment).
-- UI: `python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_inference_page.py tests/test_results_page.py` plus new layout matrix tests.
-- Training safety: `python -m pytest -q tests/test_dataset_manifest.py tests/test_training_worker.py tests/test_quality_metrics.py tests/test_training_controller.py`.
+- UI: `python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_inference_page.py tests/test_results_page.py tests/test_quick_train.py tests/test_ui_localization.py tests/test_ui_layout_matrix.py`.
+- Training safety: `python -m pytest -q tests/test_dataset_manifest.py tests/test_training_worker.py tests/test_quality_metrics.py tests/test_training_controller.py tests/test_threshold_calibrator.py`.
 - Deployment: `python -m pytest -q tests/test_deployment_package.py tests/test_export_service.py tests/test_preprocessing_reference.py`.
 - Real Anomalib / GPU / cross-repo hardware checks are separately gated; skipped smoke tests do not prove production readiness.
 

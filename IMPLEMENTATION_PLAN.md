@@ -29,3 +29,10 @@
 - Pin dependencies and add setup/build/installer scripts.
 - Add a PyInstaller spec and Inno Setup script.
 - Expand README instructions for source usage, offline setup, and packaging.
+
+## Phase 7: Simple workflow (0.2.0)
+- Upgrade to Anomalib 2.9.1 / PyTorch 2.14.1 and verify real training and export.
+- Add the Home page Quick Train panel, model presets and Simple/Advanced mode.
+- Add one-click Dark/Light theme and EN/日本語 switches with saved preferences.
+- Add a plain-language result verdict and fix result selection after training.
+- Open: re-validate the production runtime against packages from the upgraded trainer (see `docs/AIGAIKAN_COMPATIBILITY.md`).

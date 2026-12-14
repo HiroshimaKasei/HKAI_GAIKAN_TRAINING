@@ -1,4 +1,4 @@
-"""Catalog of supported Anomalib 2.6.0 model configurations."""
+"""Catalog of supported Anomalib 2.9.1 model configurations."""
 
 from __future__ import annotations
 
@@ -94,7 +94,7 @@ class ModelRegistry:
             model_variant="dinomaly_dinov3",
             encoder_family="DINOv3",
             requirement=(
-                "Stock Anomalib 2.6.0 Dinomaly with a DINOv3 timm encoder. "
+                "Stock Anomalib Dinomaly with a DINOv3 timm encoder. "
                 "Export remains unavailable until train/export/reload parity is recorded."
             ),
             supports_export=False,

@@ -228,6 +228,23 @@ class ThresholdCalibrator:
         }
 
     @staticmethod
+    def _center_in_score_gap(threshold: float, scores: list[float]) -> float:
+        """Move a boundary that sits on an observed score to the middle of the empty gap below it.
+
+        Candidate thresholds are observed scores, so the selected boundary lies exactly on the
+        weakest calibration image that must be rejected. Every threshold in ``(lower, threshold]``
+        classifies all calibration images identically under ``score >= threshold``, so the
+        calibration evidence does not change. The middle leaves equal margin on both sides, which
+        keeps a slightly weaker unseen defect from escaping when the classes separate cleanly.
+        """
+        lower_scores = [score for score in scores if score < threshold]
+        if not lower_scores or threshold > max(scores):
+            return threshold
+        lower = max(lower_scores)
+        centered = lower + (threshold - lower) / 2
+        return centered if lower < centered <= threshold else threshold
+
+    @staticmethod
     def _labeled_result(
         method: ThresholdMethod,
         normal_scores: list[float],
@@ -235,7 +252,9 @@ class ThresholdCalibrator:
         selected: dict[str, float | int],
         warning: str = "",
     ) -> ThresholdCalibrationResult:
-        threshold = float(selected["threshold"])
+        threshold = ThresholdCalibrator._center_in_score_gap(
+            float(selected["threshold"]), [*normal_scores, *abnormal_scores]
+        )
         return ThresholdCalibrationResult(
             threshold_method=method.value,
             threshold_value=threshold,

@@ -6,13 +6,15 @@ The first column is **physical monitor size** and may not equal Qt logical size 
 
 | Physical monitor / window | Scale | Languages | Main focus |
 | --- | --- | --- | --- |
-| 1920×1280 | 100% | EN, JA | Primary target; all eight pages |
+| 1920×1080 | 100%, 125% | EN, JA | Primary target since 0.2.0; all eight pages, header toggles, Quick Train panel, bottom toolbar, scrolling |
+| 1920×1280 | 100% | EN, JA | All eight pages |
 | 1920×1280 | 125% | EN, JA | Labels, controls, preview minimum height |
 | 1920×1280 | 150% | EN, JA | Small logical work area; accessibility |
-| 1920×1080 | 100%, 125% | EN, JA | Header, bottom toolbar, scrolling |
 | 1600×900 | 100%, 125% | EN, JA | Fallback responsive layout |
 | 1280×800 | 100% | EN, JA | Minimum reasonable window, controls scrollable |
 | 2560×1440 | 150% | EN | Scaling and saved splitter restoration |
+
+Run the matrix in Advanced mode (all eight pages) and check Home, Training, Results and Inference in Simple mode. Check both the Dark and the Light theme; `scripts/capture_ui_matrix.py --theme dark|light` captures either.
 
 Test long paths with Japanese characters and spaces, long error strings, no project, sparse/huge dataset, zero NG, finished run, failed run, busy training, cancelled training and missing dependent runtime.
 
@@ -41,9 +43,9 @@ Test long paths with Japanese characters and spaces, long error strings, no proj
 
 ### UI-only gate
 
-`python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_results_page.py tests/test_inference_page.py tests/test_inspection_region_page.py tests/test_ui_localization.py`
+`python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_results_page.py tests/test_inference_page.py tests/test_inspection_region_page.py tests/test_ui_localization.py tests/test_quick_train.py tests/test_workflow_sections.py tests/test_application_entrypoint.py tests/test_ui_layout_matrix.py`
 
-Plus new layout matrix tests. During an intentional visual rearrangement, adjust tests that encode the old structure to assert **user behavior**, not obsolete widget ancestry.
+`tests/test_quick_train.py` covers saved preferences, theme derivation and contrast, the one-click theme/language/mode switches, the presets, the Quick Train flow from folder selection to a frozen launch snapshot, the result verdicts and the PySide6-before-PyTorch import order. During an intentional visual rearrangement, adjust tests that encode the old structure to assert **user behavior**, not obsolete widget ancestry.
 
 ### Training and metrics gate
 
@@ -62,6 +64,21 @@ Check current test names/markers and whether relevant smoke tests skip. Never eq
 `python -m pytest -q`
 
 All commands must be executed in an environment satisfying the repository's pinned requirements. Do not auto-upgrade dependencies just to make unrelated tests run.
+
+## Recorded evidence for 0.2.0 (2026-12-14)
+
+Environment: Windows 11, Python 3.11, Anomalib 2.9.1, Torch 2.14.1+cu130, Torchvision 0.29.1+cu130, PySide6 6.7.2, NVIDIA GeForce RTX 5060 (8 GB). UI tests ran on the Qt `offscreen` platform.
+
+| Command | Result |
+| --- | --- |
+| `python -m pytest -q` | 400 passed, 7 skipped (the 7 are the opt-in smoke tests below) |
+| Same suite on the unmodified sources with only the Anomalib pin changed, before the work started | 373 passed, 7 skipped, 1 deselected (the test asserting the old pin) |
+| `RUN_ANOMALIB_SMOKE=1 TRUST_REMOTE_CODE=1 python -m pytest tests/test_anomalib_smoke.py` | 4 passed: PatchCore, PaDiM, Dinomaly-DINOv2, Dinomaly-DINOv3 train/export/reload parity. Without `TRUST_REMOTE_CODE=1` all four fail at Anomalib's pickle trust gate when reloading the file the test itself exported |
+| `RUN_ANOMALIB_SMOKE=1 SUPERADD_EXPORT_RUN=<completed run> python -m pytest tests/test_superadd_two_file_smoke.py tests/test_superadd_anomalib_smoke.py -k "not huge"` | 4 passed, 1 deselected (Huge+ constructor not run) |
+
+Real runs through the application: Quick Train driven through the real main window (offscreen) from two folders of synthetic 256×256 images (60 good, 14 defect) completed SuperADD Small+ in about 40 s and opened Results with 7/7 defects detected and 6/6 good images passed, status `WARNING` because the final test is below the 10/10 minimum. PaDiM completed through the worker in about 49 s. A SuperADD Torch export validated with score error 0.0 and decision match 1.0, and its target report was `BLOCKED_FOR_AIGAIKAN` (see `docs/AIGAIKAN_COMPATIBILITY.md`).
+
+Not verified: a physical Windows display at 125%/150% scaling, light-theme title bars on real windows (title-bar theming is inactive on the offscreen platform), the CPU and CUDA 12.6 builds, EfficientAD/AnomalyDINO/SuperSimpleNet and SuperADD Huge+ on 2.9.1, the PyInstaller build and installer, real factory images, and any production-runtime or four-camera check.
 
 ## Required evidence in each PR
 

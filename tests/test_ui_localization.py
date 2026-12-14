@@ -24,19 +24,22 @@ def test_language_selector_translates_ui_without_changing_runtime_input_paths() 
     input_path = Path("C:/inspection/line_a/part.png")
     window.inference_page.set_input_path(input_path)
 
-    window.language_combo.setCurrentIndex(window.language_combo.findData("ja"))
+    window.language_buttons["ja"].click()
     application.processEvents()
 
-    assert window.language_label.text() == "言語"
+    assert window.language_buttons["ja"].isChecked()
+    assert not window.language_buttons["en"].isChecked()
+    assert window.ui_translator.language == "ja"
     assert window.navigation.item(0).text() == "ホーム / プロジェクト"
     assert window.inference_page.load_run_button.text() == "学習済み実行を読み込む"
     assert window.inference_page.export_ng_images_button.text() == "NG 画像を出力"
     assert window.inference_page.input_label.text() == str(input_path)
 
-    window.language_combo.setCurrentIndex(window.language_combo.findData("en"))
+    window.language_buttons["en"].click()
     application.processEvents()
 
-    assert window.language_label.text() == "Language"
+    assert window.language_buttons["en"].isChecked()
+    assert window.ui_translator.language == "en"
     assert window.navigation.item(0).text() == "Home / Projects"
     assert window.inference_page.load_run_button.text() == "Load Training Run"
     assert window.inference_page.export_ng_images_button.text() == "Export NG Images"
@@ -57,13 +60,13 @@ def test_japanese_translation_covers_every_static_button_caption() -> None:
     assert button_sources
     assert all(source in window.ui_translator._JAPANESE for source in button_sources.values())
 
-    window.language_combo.setCurrentIndex(window.language_combo.findData("ja"))
+    window.set_ui_language("ja")
     application.processEvents()
 
     for button, source in button_sources.items():
         assert button.text() == window.ui_translator.text(source)
 
-    window.language_combo.setCurrentIndex(window.language_combo.findData("en"))
+    window.set_ui_language("en")
     application.processEvents()
 
     for button, source in button_sources.items():
@@ -76,7 +79,7 @@ def test_dynamic_training_action_button_remains_translated_after_update() -> Non
     settings = SettingsManager()
     window = MainWindow(settings, ProjectManager(settings.default_projects_directory()))
 
-    window.language_combo.setCurrentIndex(window.language_combo.findData("ja"))
+    window.set_ui_language("ja")
     window.ui_translator.set_button_text(window.training_page.start_button, "Run Evaluation")
     application.processEvents()
 
@@ -97,9 +100,11 @@ def test_japanese_translation_covers_all_static_visible_ui_text() -> None:
         "-", "0", "00:00:00", "0.1%", "0.5%", "1.0%", "ANOMALIB TRAINER", "PatchCore", "PaDiM",
         "AnomalyDINO", "SuperADD", "EfficientAD", "SuperSimpleNet", "Dinomaly (DINOv2)", "Dinomaly (DINOv3)",
         "CPU", "CUDA", "FP32", "auto", "legacy unversioned", "run manifest",
+        # Language names stay in their own language, and step numbers are digits.
+        "EN", "日本語", "1", "2", "3",
     }
     sources = _static_text_sources(window)
-    window.language_combo.setCurrentIndex(window.language_combo.findData("ja"))
+    window.set_ui_language("ja")
     application.processEvents()
 
     untranslated = sorted(
@@ -117,7 +122,7 @@ def test_japanese_translation_refreshes_dynamic_superadd_and_preview_source_text
     application = QApplication.instance() or QApplication([])
     settings = SettingsManager()
     window = MainWindow(settings, ProjectManager(settings.default_projects_directory()))
-    window.language_combo.setCurrentIndex(window.language_combo.findData("ja"))
+    window.set_ui_language("ja")
 
     window.config_page.model_combo.setCurrentIndex(window.config_page.model_combo.findData("super_add"))
     window.preprocess_images_page.active_source_label.setText("Active preview source: Project Good Images | frame.png")
@@ -134,12 +139,12 @@ def test_dynamic_training_stage_translation_returns_to_english() -> None:
     application = QApplication.instance() or QApplication([])
     settings = SettingsManager()
     window = MainWindow(settings, ProjectManager(settings.default_projects_directory()))
-    window.language_combo.setCurrentIndex(window.language_combo.findData("ja"))
+    window.set_ui_language("ja")
 
     window._update_training_stage("Validating dataset")
 
     assert window.training_page.current_stage_label.text() == "データセットを検証中"
-    window.language_combo.setCurrentIndex(window.language_combo.findData("en"))
+    window.set_ui_language("en")
     application.processEvents()
 
     assert window.training_page.current_stage_label.text() == "Validating dataset"
@@ -150,7 +155,7 @@ def test_japanese_translation_refreshes_results_and_inference_decision_previews(
     application = QApplication.instance() or QApplication([])
     settings = SettingsManager()
     window = MainWindow(settings, ProjectManager(settings.default_projects_directory()))
-    window.language_combo.setCurrentIndex(window.language_combo.findData("ja"))
+    window.set_ui_language("ja")
 
     window.results_page.display_decision_preview(
         SimpleNamespace(
@@ -197,7 +202,7 @@ def test_japanese_translation_applies_to_main_window_dialog_titles_and_fixed_mes
     application = QApplication.instance() or QApplication([])
     settings = SettingsManager()
     window = MainWindow(settings, ProjectManager(settings.default_projects_directory()))
-    window.language_combo.setCurrentIndex(window.language_combo.findData("ja"))
+    window.set_ui_language("ja")
     captured: list[tuple[str, str]] = []
     monkeypatch.setattr(
         QMessageBox,

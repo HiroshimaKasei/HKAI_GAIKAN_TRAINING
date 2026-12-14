@@ -1,6 +1,17 @@
 # Cross-repository deployment contract: training → AIGaikan
 
-## Current contract (review date 2026-10-29)
+## Status after the 0.2.0 trainer upgrade (2026-12-14)
+
+The trainer now pins **Anomalib 2.9.1, Torch 2.14.1, Torchvision 0.29.1**. The inference repository was not changed and is still reviewed at Anomalib 2.6.0 / Torch 2.7.x / Torchvision 0.22.x.
+
+- The package schema, the nine protected preprocessing/decision/deployment modules, pixel preparation, score semantics and comparator are unchanged.
+- `app/core/target_compatibility.py` still requires Anomalib 2.6.0 and Torch 2.7.x for the target. A real SuperADD export from the upgraded trainer therefore passes the trainer's own validation (score error 0.0, decision match 1.0 on 13 images) and is reported **`BLOCKED_FOR_AIGAIKAN`** with the `anomalib_2_6` and `torch_2_7` gates failing. The gate logic was not changed; each failing gate now states the installed and the required version.
+- **Packages exported by trainer 0.2.0 must not be deployed to the current production runtime.** `model.pt` is a pickled Torch module tied to the library versions that wrote it.
+- To restore the deployment path, either upgrade and re-validate `aigaikan` on Anomalib 2.9.1 / Torch 2.14.1 (real package, target GPU, parity test) and then update the gates with that evidence, or keep a separate Anomalib 2.6.0 trainer environment for production exports. Both are cross-repository work and outside the trainer UI scope.
+- Packages exported earlier by the 2.6.0 trainer remain valid for the current production runtime and are not affected.
+- The labeled-threshold margin (see `docs/TRAINING_CORRECTNESS.md`) changes the threshold *value* written for new runs, not its meaning or the comparator.
+
+## Contract at the original review (2026-10-29)
 
 Training repository: `stefanoKS/aigaikan_training` at `2d714dba...`; inference repository: `stefanoKS/aigaikan` at `3faf80f...`. Both pinned to Anomalib 2.6.0. Inference's checked-in SuperADD runtime requires Torch 2.7.x and Torchvision 0.22.x, and checked-in CUDA requirements use CUDA 12.8 wheels. Do **not** upgrade them as a side effect of UI fixes.
 
@@ -64,6 +75,6 @@ Do not treat file duplication as a durable dependency management strategy. For s
 
 Trainer does not program PLC, acquire IC4 camera frames, or publish production inspection results. Inference app's trigger correlation, production queues, product selection, DIO and PLC interface are explicitly outside the first trainer UI improvement scope. A change to deployment schema must be coordinated; a training UX change should not require touching inference.
 
-## Anomalib 2.7 migration gate
+## Anomalib migration gate
 
-Create a separate branch and matching target-runtime experiment. Validate new model APIs, Torch/Torchvision dependencies, checkpoint loading, transforms and safe unpickling. Do **not** replace `anomalib==2.6.0` in the production baseline, bypass strict version checks, or silently reinterpret older packages. Introduce version-aware adapters only after cross-repo parity and real GPU tests pass.
+The trainer side of the migration was done in 0.2.0 (to 2.9.1); the target-runtime side is still open. For the target runtime: create a separate branch and matching target-runtime experiment. Validate new model APIs, Torch/Torchvision dependencies, checkpoint loading, transforms and safe unpickling. Do **not** replace `anomalib==2.6.0` in the production (`aigaikan`) baseline without that evidence, bypass strict version checks, or silently reinterpret older packages. Introduce version-aware adapters only after cross-repo parity and real GPU tests pass.

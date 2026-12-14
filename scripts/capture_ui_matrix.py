@@ -1,4 +1,4 @@
-"""Capture eight pages in EN/JA at logical sizes; not physical DPI certification."""
+"""Capture eight pages in EN/JA, dark and light, at logical sizes; not physical DPI certification."""
 import argparse
 import json
 import os
@@ -10,7 +10,7 @@ from PySide6.QtCore import QPoint
 from app.core.project_manager import ProjectManager
 from app.core.settings_manager import SettingsManager
 from app.ui.main_window import MainWindow
-from app.ui.styles import APP_STYLE
+from app.ui.styles import APP_STYLE, THEMES
 MATRIX = [(1920,1280,1),(1920,1280,1.25),(1920,1280,1.5),(1920,1080,1),(1920,1080,1.25),(1600,900,1),(1600,900,1.25),(1280,800,1),(2560,1440,1.5)]
 def _inspect_visible_page(area):
     QApplication.processEvents()
@@ -47,39 +47,43 @@ def inspect_page(area):
             "unreachable_actions": sorted({action for result in results for action in result["unreachable_actions"]})}
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__); parser.add_argument('--output',type=Path,default=Path('work/ui-matrix')); args=parser.parse_args(); args.output.mkdir(parents=True,exist_ok=True)
+    parser=argparse.ArgumentParser(description=__doc__); parser.add_argument('--output',type=Path,default=Path('work/ui-matrix'))
+    parser.add_argument('--theme',choices=THEMES,action='append',help='Theme to capture; repeat for several. Default: every theme.')
+    args=parser.parse_args(); args.output.mkdir(parents=True,exist_ok=True)
     app=QApplication.instance() or QApplication([]); app.setStyleSheet(APP_STYLE); records=[]
     with TemporaryDirectory() as directory:
-        window=MainWindow(SettingsManager(),ProjectManager(Path(directory))); window.show()
+        window=MainWindow(SettingsManager(),ProjectManager(Path(directory))); window.set_advanced_mode(True,notify=False); window.show()
         long_path='C:/inspection data/' + 'production lot Japanese path /'*12 + 'images'
         for widgets in window.dataset_page.role_widgets.values(): widgets['path'].setText(long_path)
         window.inference_page.input_label.setText(long_path)
-        for language in ('en','ja'):
-            window.language_combo.setCurrentIndex(window.language_combo.findData(language))
-            for width,height,scale in MATRIX:
-                window.resize(int(width/scale),int((height-80)/scale))
-                for index,(title,_) in enumerate(window.PAGE_DEFINITIONS):
-                    window.navigation.setCurrentRow(index); app.processEvents(); area=window.page_scroll_areas[title]
-                    name=f'{language}-{width}x{height}-{scale}-{index}'
-                    for scroll in [area, *area.findChildren(QScrollArea)]:
-                        scroll.verticalScrollBar().setValue(0)
-                        scroll.horizontalScrollBar().setValue(0)
-                    app.processEvents()
-                    window.grab().save(str(args.output/f'{name}.png'))
-                    for tabs in area.widget().findChildren(QTabWidget):
-                        previous = tabs.currentIndex()
-                        for tab_index in range(tabs.count()):
-                            tabs.setCurrentIndex(tab_index)
-                            app.processEvents()
-                            window.grab().save(str(args.output/f'{name}-tab-{tab_index}.png'))
-                        tabs.setCurrentIndex(previous)
-                    advanced = area.widget().findChild(QAbstractButton, "AdvancedToggle")
-                    if advanced is not None:
-                        advanced.setChecked(True)
+        for theme in (args.theme or THEMES):
+            window.set_theme(theme,notify=False); app.processEvents()
+            for language in ('en','ja'):
+                window.set_ui_language(language)
+                for width,height,scale in MATRIX:
+                    window.resize(int(width/scale),int((height-80)/scale))
+                    for index,(title,_) in enumerate(window.PAGE_DEFINITIONS):
+                        window.navigation.setCurrentRow(index); app.processEvents(); area=window.page_scroll_areas[title]
+                        name=f'{theme}-{language}-{width}x{height}-{scale}-{index}'
+                        for scroll in [area, *area.findChildren(QScrollArea)]:
+                            scroll.verticalScrollBar().setValue(0)
+                            scroll.horizontalScrollBar().setValue(0)
                         app.processEvents()
-                        window.grab().save(str(args.output/f'{name}-advanced.png'))
-                        advanced.setChecked(False)
-                    records.append({'case':name,'page':title,'actual_width':window.width(),'requested_width':int(width/scale),**inspect_page(area)})
+                        window.grab().save(str(args.output/f'{name}.png'))
+                        for tabs in area.widget().findChildren(QTabWidget):
+                            previous = tabs.currentIndex()
+                            for tab_index in range(tabs.count()):
+                                tabs.setCurrentIndex(tab_index)
+                                app.processEvents()
+                                window.grab().save(str(args.output/f'{name}-tab-{tab_index}.png'))
+                            tabs.setCurrentIndex(previous)
+                        advanced = area.widget().findChild(QAbstractButton, "AdvancedToggle")
+                        if advanced is not None:
+                            advanced.setChecked(True)
+                            app.processEvents()
+                            window.grab().save(str(args.output/f'{name}-advanced.png'))
+                            advanced.setChecked(False)
+                        records.append({'case':name,'theme':theme,'page':title,'actual_width':window.width(),'requested_width':int(width/scale),**inspect_page(area)})
         window.close()
     (args.output/'geometry.json').write_text(json.dumps(records,indent=2),encoding='utf-8')
     print(json.dumps([r for r in records if r['horizontal_overflow'] or r['unreachable_actions']],indent=2))
