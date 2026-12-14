@@ -1,0 +1,83 @@
+# Training correctness and evidence policy
+
+This document is a coding and review gate, not a claim that the model has been physically validated. The current design has several good controls and several shortcomings that must be addressed without disrupting existing valid runs.
+
+## Pipeline invariant
+
+**Raw source captures → validate → explicit frozen partition → staged preprocessing → training-only model fitting → validation-only threshold selection → untouched final test → immutable run artifacts → verified export.**
+
+The model must never read final-test pixels during fitting or calibration. Never use final-test NG images to improve the decision threshold, and never allow visualization/export code to silently modify a trained model.
+
+## Already implemented; preserve
+
+- Deterministic split from `build_effective_split` with seed.
+- SHA-256 and file-path duplication checks across roles; source manifest and staged snapshot.
+- Separate calibration and final-test manifest.
+- User-visible threshold method including normal-only fallback without pretending defect performance is known.
+- Final test based on the application-calibrated threshold, with per-image predictions and anomaly-map artifacts.
+- Run-local environment, config, preprocessing, checkpoint and provenance records.
+- Model registry distinguishing training validated vs export validated.
+
+## Required P0 corrections
+
+1. **Measured GPU memory:** `training_worker.py::_peak_gpu_memory_mb` returns `None` on GPU because the intended `torch.cuda.max_memory_allocated()` block is unreachable after a `return` in `_memory_bank_metadata`. Move the block to the correct function; test GPU selection with mocking, CUDA available/unavailable and exception cases; preserve `None` where measurement genuinely fails.
+2. **Atomic configuration update:** `MainWindow._save_training_config` currently mutates `project.training` *before* validation. Build a candidate/deep copy, validate model-specific settings and preprocessing together, then atomically replace persisted state. A failed save must leave in-memory and disk config unchanged.
+3. **Invalid run artifacts:** `_training_completed` creates a synthetic `TrainingRun` when `results.json` cannot be parsed and can still mark the project `Completed`. Instead mark the run `Failed/Incomplete`, explain the artifact error, retain logs and never enable export.
+4. **Worker lifecycle:** `TrainingController._handle_finished` only emits `running_changed(False)`; ensure unexpected QProcess errors, signal crash, nonzero exit, startup failure, cancellation and normal success produce exactly one terminal state. `Cancel` must not be interpreted as completed or as an uninformative silent exit.
+5. **Progress validity:** eight stages are declared but notifications skip some and use ambiguous labels. Emit a stable stage key, progress counters and elapsed durations; use indeterminate progress for unknown model internals. Report no invented ETA.
+6. **Safe dataset copy:** `ProjectManager.import_dataset_folder` currently deletes the destination before replacing it. Stage + validate + atomic rename with rollback. Run the long operation in a cancellable worker outside the UI thread; update project mapping only after commit.
+
+## Required P1 improvements
+
+### Capture-group leakage prevention
+
+Existing SHA-256 detects identical image bytes. Adjacent frames on a continuously moving extrusion line may differ by one pixel yet contain essentially the same physical material. Introduce optional grouping metadata:
+
+- `product_id`, `camera_id`, `capture_session_id`, `production_lot_id`, `trigger_id`, `timestamp`, optionally `profile_id`.
+- A **group identifier** for split ownership (session/lot/physical part), with four views of the same trigger kept together where group-based evaluation requires it.
+- Deterministic group-level split; **never split a group across fit/calibration/final-test**. If metadata missing, clearly show that leakage protection is incomplete; optionally warn on perceptually near-duplicate images.
+- No assumption that `camera_1` image is interchangeable with `camera_2` for model training. Per-camera models and partition decisions must remain camera-aware.
+- Report group counts as well as image counts. Test a case where distinct but near-identical adjacent captures otherwise leak across roles.
+
+### Statistical evidence and quality status
+
+Use separate statuses:
+
+- `TRAINED`: canonical checkpoint and complete run artifacts available.
+- `EVALUATED`: independent test metrics calculated.
+- `DEVELOPMENT_PASS`: configured development thresholds met on an independent test set.
+- `EXPORT_PARITY_PASS`: exported model reload matches reference predictions.
+- `TARGET_RUNTIME_VERIFIED`: package passes tests on the actual AIGaikan environment.
+- `PRODUCTION_QUALIFIED`: explicit factory approval, lot/camera coverage and line trial evidence. Not granted automatically by software tests.
+
+Show true OK, false NG (false reject), true NG, false OK (escape), NG recall, false-reject rate, precision and image AUROC; use `NOT MEASURED` when genuine NG unavailable. For segmentation masks, add pixel-level/AUPRO only when genuine valid masks exist; do not substitute image metrics.
+
+Add confidence intervals and per-defect/per-camera breakdown. With 0 missed NG out of `n` **independent representative** NG cases, the one-sided 95% upper bound is `1 - 0.05**(1/n)` (e.g., ~25.9% at n=10, ~3.0% at n=100). Correlated adjacent captures invalidate naive independent-trial confidence. Thus default minimum 10 OK/10 NG must not be marketed as production assurance.
+
+### Preflight UX
+
+Before Start, show grouped checks: dataset paths, valid source sizes/ROI, split group isolation, sample sufficiency, selected algorithm/required weights, CUDA architecture, storage free space, preprocessing output geometry, configured threshold objective, output directory writable, prior changes requiring retraining, and deployment compatibility expectations. Distinguish **blocking** errors from **non-blocking** warnings with an explainable reason. Preflight should be factored as testable domain service, not hardcoded QLabel text.
+
+## Reproducibility and immutability
+
+- Freeze training config, model/backbone/precision, seed, selected source paths + hashes, effective split and preprocessing into a run directory **before** child process begins. Do not let edits in the UI change an in-progress run's inputs.
+- Record package/library versions, GPU identity and compute settings, calibration method and sample counts, checkpoint hash, input contract and all output-score semantics.
+- Preserve calibration and final-test independence even across repeated threshold revisions. If a final-test set has been used for iterative threshold optimization, require a new locked evaluation set for release qualification.
+- Never overwrite a previously verified export package in-place. Use temp directory, hash validation and atomic publish.
+
+## Performance truthfulness
+
+`mean_inference_latency_ms` is currently calculated from evaluation wall time divided by predictions; that is not single-image model latency. Keep aggregate prediction timing clearly labeled, and run dedicated warmup/batch-one benchmark on target hardware for latency claims. The four-camera triggered runtime is a separate whole-system benchmark and cannot be inferred from one model's FPS.
+
+## Mandatory tests
+
+1. Cross-role exact/path and grouped near-duplicate/session leakage tests.
+2. No NG calibration and no NG final-test reporting tests.
+3. Threshold score semantics, inclusive comparator (`score >= threshold -> NG`), pixel-threshold independence.
+4. Bad/missing results artifact never completes or exports.
+5. Cancel/start-failure/crash/nonzero exit exactly-one-terminal-event tests.
+6. Failed config save doesn't mutate in-memory or on-disk state.
+7. Dataset copy rollback and cancellation including Windows file-lock scenarios.
+8. Checkpoint/manifest/preprocessing hashes remain stable across UI-only edits.
+9. CUDA memory positive mock case and unavailable/CPU `NOT MEASURED` cases.
+10. Per-camera/per-defect evaluation where labels exist; confidence annotation and small-sample warnings.

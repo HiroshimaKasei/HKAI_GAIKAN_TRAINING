@@ -1,0 +1,62 @@
+# UI/UX and high-DPI layout guidelines
+
+## Experience goals
+
+1. Engineers understand the next step without reading training framework terminology.
+2. The UI never gives a false assurance about quality, export compatibility or measured speed.
+3. Four-way image inspection and preprocessing visualization remain large and usable.
+4. Everything is reachable at 1920×1280, even with Windows display scaling and translated Japanese labels.
+5. Usability improvements do not modify training or inference data semantics.
+
+## Information architecture (preserve navigation IDs during transition)
+
+Proposed wizard-like path: **Project → Dataset → ROI → Preprocessing → Model & Settings → Preflight → Train → Evaluate → Export**. The existing eight pages can remain while their contents are refactored. Add small completed/needs-attention indicators, not blocked navigation. Keep Advanced Mode for expert parameters.
+
+- **Home**: current project, dataset count, recent run, status, prominent `Continue`.
+- **Dataset**: role cards; import/reference mode; per-camera/capture-session samples; real progress; errors grouped by severity; explicit empty NG warning.
+- **Inspection Region**: large image editor, source selection, rectified live preview, clear `Save ROI`, no crowded control bar.
+- **Preprocess Images**: large four-view canvas and independent settings panel; before/after and difference at common zoom; clearly show ROI applied, source input, and final model input size.
+- **Model & Settings**: beginner section (model, device, expected input, threshold objective) and Advanced collapsible sections (batch, epochs, transforms, tuning). Show model capability (experimental, training-validated, portable-export-validated), not only its name.
+- **Train**: frozen run summary, checklist before start, explicit stage and event log, error/cancellation state; continue to use worker process.
+- **Evaluate**: image confusion matrix, test sample counts, false rejects and missed NG, uncertainty, per-camera and per-defect gallery; separate calibration from final-test outcomes.
+- **Export**: supported algorithms only, exact two-file package, validation result and target-runtime compatibility, no silent fallback. Current Results page may retain export button initially while a new visual subsection is designed.
+- **Inference/Benchmark**: separate tabs or subpages, because one page currently combines inference, threshold revisions, benchmark settings, logs and result galleries.
+
+## Layout rules
+
+- Target **1920×1280 physical**. Also test 1920×1080, 1600×900 and 1280×800 client windows, 100/125/150% Windows scale. Screen physical resolution and Qt logical coordinates are different: always base sizing on Qt's available geometry and actual widget size.
+- Reserve space for Windows taskbar, title bar, app header and Qt style; do not hardcode 1920×1280 widget positions.
+- Use responsive breakpoints based on **available content width**, e.g. three-panel layout >=1500 logical px, two-panel ~1100–1499, one-column/tabbed narrower; these values are examples, not guaranteed DPI conversions.
+- For the preprocessing page, use `QSplitter` with a preview canvas panel and independently scrollable settings panel; ensure preview has a usable minimum. At low height, permit vertical scrolling of the page or collapsible preview; never have an outer `ScrollBarAlwaysOff` with content it can conceal.
+- Avoid nested scrolling where two wheel receivers compete. If retained, distinguish scrollable settings from fixed preview, and test wheel/focus/keyboard navigation.
+- Replace single unbroken button rows (especially Results and Inference) with action menus, secondary rows, wrapping grids or compact toolbars.
+- Set `QFormLayout.RowWrapPolicy.WrapLongRows` or adapt to `WrapAllRows` at narrow width. Form field widgets need reasonable `QSizePolicy` and label wrapping. Elide long model/path strings and attach full-text tooltips.
+- Use resizable `QSplitter` panels, preserve user splitter state via `QSettings`, and test recovery when saved widths exceed current screen size.
+- Tables may scroll horizontally; main pages and buttons should not require blind horizontal scrolling. Use `QTableView` / lazy model for large prediction galleries. Do not put 11 full-width gallery columns alongside a massive metrics form in a rigid horizontal split.
+- Do not set fixed heights for dynamic descriptions. Limit `setFixedSize` to intentional icons and small thumbnails.
+- Keep image aspect ratios and source coordinates unchanged; resize *display widgets* only, never analysis pixel arrays as a UI workaround.
+- Provide obvious scroll affordance, section headings, keyboard tab order, focus rings and disabled-state reasons.
+- All generated warnings/validation feedback remain visible after scrolling; avoid only fleeting modal messages.
+
+## Known code hotspots (review first)
+
+- `app/ui/main_window.py::_create_page_scroll_area`: outer scrollbars explicitly disabled on `PreprocessImagesPage`.
+- `app/ui/pages/preprocess_images_page.py`: `QSizePolicy.Ignored`, a non-scrolling outer workspace with 2×2 previews, and separate settings scroll panel, all in one vertical root. Verify actual available minimum heights.
+- `app/ui/pages/config_page.py`: many long single-column `QFormLayout` groups and model dropdown minimum-content lengths 28/32.
+- `app/ui/pages/inspection_region_page.py`: wide `QHBoxLayout` button row plus three image views (min sizes); make actions responsive.
+- `app/ui/pages/results_page.py`: large metrics form + 11-column gallery and one long top toolbar.
+- `app/ui/pages/inference_page.py`: seven control buttons in one row, many benchmark+threshold controls, seven-column result table and three preview panels.
+- `app/ui/pages/dataset_page.py`: long paths in form labels, side-by-side validation table; use eliding/wrapping and proportional splits.
+- `app/ui/styles.py`: global font 13px, numerous minimum control heights; verify controls under 150% DPI and Japanese text.
+
+## Training/visualization UX safeguards
+
+- Any filter/ROI setting should have an immediate `Before / After / Difference` preview, readable units, and `Save / Revert` states.
+- Warn when smoothing/morphology can erase defects smaller than configured kernel radius; preview warnings do not replace quantitative final-test evidence.
+- Threshold preview must state **no retraining**, and should show changes in false reject / missed NG on the **already persisted evaluation set**. Repeated tuning on final-test results requires new independent test evidence before production qualification.
+- Show `NOT MEASURED` or `INSUFFICIENT EVIDENCE` instead of numeric zeros when applicable.
+- Use model state labels: `Experimental`, `Training validated`, `Export parity verified`, `AIGaikan runtime verified`, `Production qualified`; never infer a later state from an earlier one.
+
+## Layout acceptance policy
+
+For each test combination (see `TEST_MATRIX.md`), inspect **every page** in EN and JA with representative longest messages. A screen passes when no visible label is unintentionally cut, every primary action is reachable, dialogs remain in the work area, controls remain large enough to operate, and resizing between normal/maximized windows does not corrupt preview geometry or settings. Automated screenshots are supporting evidence; manual Windows scaling checks remain required.

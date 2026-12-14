@@ -1,0 +1,69 @@
+# Cross-repository deployment contract: training → AIGaikan
+
+## Current contract (review date 2026-10-29)
+
+Training repository: `stefanoKS/aigaikan_training` at `2d714dba...`; inference repository: `stefanoKS/aigaikan` at `3faf80f...`. Both pinned to Anomalib 2.6.0. Inference's checked-in SuperADD runtime requires Torch 2.7.x and Torchvision 0.22.x, and checked-in CUDA requirements use CUDA 12.8 wheels. Do **not** upgrade them as a side effect of UI fixes.
+
+Production camera acquisition in the checked config is 640×480 Mono8, four hardware-triggered cameras, not generic 540×480 continuous 30 FPS. Trigger capability up to 120 FPS does **not** imply 120 complete four-camera inspections per second. Product-specific ROI/preprocessing and measured trigger frequency determine the actual workload.
+
+## Two-file deployment is authoritative
+
+Directory contains **exactly**:
+
+```
+deployment/
+  model.pt
+  deployment.json
+```
+
+The JSON binds the model hash, algorithm identity, input dtype/layout/color order, ROI geometry, image operations, tiling/padding, model-owned transform, precision, score semantic, `>=` decision threshold, pixel-mask threshold, export parity status and runtime dependency versions. Never infer missing values from current UI defaults or local product YAML.
+
+Production `DeploymentPackage.predict(raw_uint8_frame)` converts declared Mono8 to RGB, executes saved ROI/image preprocessing, model transform and model inference, reconstructs anomaly map, and compares the exported native score with the exported threshold. For a SuperADD run, retaining the **native top-quantile score** is essential; replacing with anomaly-map max or mean changes its decision meaning.
+
+## Current model compatibility matrix
+
+| Model | Training support | Trainer Torch parity | Current AIGaikan package route | Status |
+| --- | --- | --- | --- | --- |
+| SuperADD | Yes | Verified in project's implementation | `superadd_package` | Existing route, needs physical runtime validation |
+| EfficientAD | Yes | Verified in trainer implementation | No explicit `efficientad_package` route | **Do not claim AIGaikan compatible** |
+| PatchCore / PaDiM / Dinomaly | Training validated | No enabled portable export | Legacy `anomalib` loader is not equivalent to validated package | Development only |
+| Other experimental models | Depends | Not verified | Not supported | Experimental |
+
+Do not add package support just by changing a combobox or enabling an export flag. A new backend requires exact input/output contract, exact score semantics, actual model reload parity and tests in both repositories.
+
+## Shared source parity
+
+At the reviewed Git commits, Git blob SHA hashes were identical for these eight files:
+
+- `app/core/image_preprocessor.py`
+- `app/core/inspection_region.py`
+- `app/core/preprocessing_pipeline.py`
+- `app/models/preprocessing_config.py`
+- `app/models/image_preprocessing.py`
+- `app/core/decision_score.py`
+- `app/core/prediction_contract.py`
+- `app/core/threshold_contract.py`
+
+Do not treat file duplication as a durable dependency management strategy. For short term, maintain a cross-repository SHA + golden-vector regression check. For longer term, consider extracting a pinned `aigaikan-contracts` package used in both repos, but only after the existing contracts are frozen and replay tests succeed.
+
+`deployment_package.py` and `superadd_deployment.py` intentionally differ in some inference-specific runtime checks and timing. Do not blindly overwrite the production copies with training copies.
+
+## Mandatory compatibility checklist for every proposed export change
+
+1. Describe exact proposed contract changes and whether schema version increments.
+2. Preserve readability of previous valid deployment packages; introduce migrations or a separate versioned loader as needed.
+3. Compare raw Mono8/RGB input adaptation and source camera dimensions.
+4. Compare source ROI points, interpolation, rectification, image operations, tile partition, padding, valid-pixel mask, and final prepared tensor pixel values.
+5. Compare model-owned normalization/resize, score semantics, threshold comparison, continuous anomaly map, and reconstructed overlays.
+6. Test on the **same raw images** using training's deployment reference loader and production's loader; require exact prepared bytes, threshold and class decision equality, with explicit numerical tolerances for score/map variation.
+7. Test model hash modification, missing JSON keys, wrong library version, mismatched sizes, wrong data type and corrupt artifact: production must reject them.
+8. Validate a genuinely exported package in `aigaikan` on actual target GPU; mocked tests are necessary but insufficient.
+9. Do not label an algorithm `AIGAIKAN Compatibility: PASS` just because export succeeded inside trainer; record production application commit, runtime versions, hardware, timestamp and parity result.
+
+## Runtime boundaries to preserve
+
+Trainer does not program PLC, acquire IC4 camera frames, or publish production inspection results. Inference app's trigger correlation, production queues, product selection, DIO and PLC interface are explicitly outside the first trainer UI improvement scope. A change to deployment schema must be coordinated; a training UX change should not require touching inference.
+
+## Anomalib 2.7 migration gate
+
+Create a separate branch and matching target-runtime experiment. Validate new model APIs, Torch/Torchvision dependencies, checkpoint loading, transforms and safe unpickling. Do **not** replace `anomalib==2.6.0` in the production baseline, bypass strict version checks, or silently reinterpret older packages. Introduce version-aware adapters only after cross-repo parity and real GPU tests pass.
