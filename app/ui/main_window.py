@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import replace
 from copy import deepcopy
+import json
 import os
 from pathlib import Path
 import shutil
+import sys
 from typing import cast
 
-from PySide6.QtCore import QSize, Qt, QUrl, QElapsedTimer, QTimer, Signal
+from PySide6.QtCore import QProcess, QSize, Qt, QUrl, QElapsedTimer, QTimer, Signal
 from PySide6.QtGui import QDesktopServices, QFont, QFontDatabase, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
@@ -38,12 +41,20 @@ from app.core.benchmark_controller import BenchmarkController
 from app.core.inference_benchmark import read_benchmark_json
 from app.core.dataset_manifest import build_effective_split
 from app.core.dataset_validator import DatasetValidationReport, DatasetValidator
+from app.core.hardware import HardwareInfo
 from app.core.inference_controller import InferenceController
 from app.core.model_registry import ModelExecutionMode, ModelRegistry
 from app.core.preprocessing_contract import preprocessing_hash
 from app.core.run_comparison import compare_training_runs
 from app.core.threshold_calibrator import ThresholdMethod
 from app.core.threshold_contract import ImageThresholdOperatingPoint, PixelThresholdOperatingPoint
+from app.core.project_library import (
+    forget_project,
+    list_projects,
+    path_key,
+    remember_project,
+    summarize_project,
+)
 from app.core.project_manager import ProjectManager
 from app.core.result_parser import ResultParser
 from app.core.inspection_region import inspection_region_hash
@@ -84,8 +95,10 @@ from app.ui.pages.preprocess_images_page import PreprocessImagesPage
 from app.ui.pages.results_page import ResultsPage
 from app.ui.pages.training_page import TrainingPage
 from app.ui.localization import UiTranslator
-from app.ui.styles import DARK_THEME, LIGHT_THEME, apply_theme, normalize_theme
+from app.ui.styles import DARK_THEME, LIGHT_THEME, apply_theme, normalize_theme, theme_colors
+from app.ui.theme_icons import MOON, SUN, theme_symbol_icon
 from app.ui.window_chrome import THEME_PROPERTY, refresh_title_bars
+from app.workers.hardware_probe import RESULT_PREFIX as HARDWARE_RESULT_PREFIX
 
 
 class QMessageBox(_QMessageBox):
@@ -126,15 +139,24 @@ class MainWindow(QMainWindow):
     SIMPLE_MODE_PAGES = frozenset({"Home / Projects", "Training", "Results", "Inference"})
 
     ui_preferences_changed = Signal(object)
+    # Emits the remembered project folders, newest first, whenever that list changes.
+    recent_projects_changed = Signal(object)
+
+    DEVICE_TITLES = {"auto": "Auto", "cuda": "GPU", "cpu": "CPU", "gpu": "GPU"}
 
     def __init__(
         self,
         settings_manager: SettingsManager,
         project_manager: ProjectManager,
         ui_preferences: UiPreferences | None = None,
+        recent_projects: Sequence[str] | None = None,
     ) -> None:
         super().__init__()
         initial_preferences = ui_preferences or UiPreferences()
+        self._recent_project_paths: list[str] = [str(path) for path in (recent_projects or ()) if path]
+        self._hardware_process: QProcess | None = None
+        # The project device last mirrored to the Home page; a newer operator choice there is kept.
+        self._home_device_source: tuple[str, str] | None = None
         self._theme = normalize_theme(initial_preferences.theme)
         self._advanced_mode = False
         # True while Quick Train folders were picked but not yet written to a project.
@@ -225,11 +247,12 @@ class MainWindow(QMainWindow):
             self.set_advanced_mode,
             "Simple shows only the steps needed to train. Advanced shows every setting.",
         )
-        theme_toggle, self.theme_buttons = self._create_header_toggle(
-            (("Dark", DARK_THEME), ("Light", LIGHT_THEME)),
-            self.set_theme,
-            "Color theme",
-        )
+        # One symbol, one click: a sun while the dark theme is shown, a moon while the light one is.
+        self.theme_button = QPushButton()
+        self.theme_button.setObjectName("HeaderIconButton")
+        self.theme_button.setIconSize(QSize(20, 20))
+        self.theme_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.theme_button.clicked.connect(self.toggle_theme)
         language_toggle, self.language_buttons = self._create_header_toggle(
             (("EN", "en"), ("日本語", "ja")),
             self.set_ui_language,
@@ -243,7 +266,7 @@ class MainWindow(QMainWindow):
         header_layout.addStretch(1)
         header_layout.addWidget(mode_toggle)
         header_layout.addSpacing(12)
-        header_layout.addWidget(theme_toggle)
+        header_layout.addWidget(self.theme_button)
         header_layout.addSpacing(12)
         header_layout.addWidget(language_toggle)
         header_layout.addSpacing(16)
@@ -271,6 +294,7 @@ class MainWindow(QMainWindow):
         self.training_page = cast(TrainingPage, self.page_instances["Training"])
         self.results_page = cast(ResultsPage, self.page_instances["Results"])
         self.inference_page = cast(InferencePage, self.page_instances["Inference"])
+        self.home_page.model_title = self._model_title
         self.home_page.ui_text_changed.connect(self._retranslate_ui)
         self.config_page.ui_text_changed.connect(self._retranslate_ui)
         self.preprocess_images_page.ui_text_changed.connect(self._retranslate_ui)
@@ -315,11 +339,16 @@ class MainWindow(QMainWindow):
         """Show the active language, theme and workflow mode on the header switches."""
         for buttons, active in (
             (self.language_buttons, self.ui_translator.language),
-            (self.theme_buttons, self._theme),
             (self.mode_buttons, self._advanced_mode),
         ):
             for value, button in buttons.items():
                 button.setChecked(value == active)
+        dark = self._theme == DARK_THEME
+        self.theme_button.setIcon(theme_symbol_icon(SUN if dark else MOON, theme_colors(self._theme)["text"]))
+        hint = "Switch to light theme" if dark else "Switch to dark theme"
+        self.theme_button.setToolTip(hint)
+        self.theme_button.setAccessibleName(self.ui_translator.text(hint))
+        self.ui_translator.apply(self.theme_button)
 
     def ui_preferences(self) -> UiPreferences:
         """Return the display choices currently in effect."""
@@ -346,6 +375,10 @@ class MainWindow(QMainWindow):
         self._sync_header_toggles()
         if changed and notify:
             self.ui_preferences_changed.emit(self.ui_preferences())
+
+    def toggle_theme(self) -> None:
+        """Switch to the other color theme."""
+        self.set_theme(LIGHT_THEME if self._theme == DARK_THEME else DARK_THEME)
 
     def set_theme(self, theme: str, notify: bool = True) -> None:
         """Switch between the dark and light color themes."""
@@ -468,6 +501,9 @@ class MainWindow(QMainWindow):
         self.home_page.open_project_button.clicked.connect(self._choose_project_to_open)
         self.home_page.save_project_button.clicked.connect(self._save_project)
         self.home_page.recent_projects_list.itemActivated.connect(self._open_recent_project)
+        self.home_page.project_open_requested.connect(lambda path: self._open_project_path(Path(path)))
+        self.home_page.project_forget_requested.connect(self._forget_project)
+        self.home_page.open_project_folder_button.clicked.connect(self._open_project_folder)
         self.home_page.select_good_button.clicked.connect(lambda: self._choose_quick_folder(DatasetRole.OK_TRAIN))
         self.home_page.select_defect_button.clicked.connect(lambda: self._choose_quick_folder(DatasetRole.NG_TEST))
         self.home_page.clear_defect_button.clicked.connect(lambda: self.home_page.set_defect_folder(None))
@@ -671,6 +707,8 @@ class MainWindow(QMainWindow):
                 self, "Good Images Needed", "Select a folder with at least 4 good images first."
             )
             return
+        # Read before a project is created: showing a new project resets the Home page to its values.
+        selected_device = DeviceMode(self.home_page.selected_device())
         project = self.current_project
         if project is None:
             try:
@@ -684,6 +722,8 @@ class MainWindow(QMainWindow):
         training = project.training
         if preset_key != CUSTOM_PRESET_KEY:
             training = apply_preset(project.training, get_preset(preset_key))
+        # The Run on choice is the only other setting Quick Train writes; it is an existing project field.
+        training = replace(training, device=selected_device)
         dataset_changed = self._apply_quick_dataset(project)
         if dataset_changed or training != project.training:
             project.training = training
@@ -700,6 +740,11 @@ class MainWindow(QMainWindow):
         project = self.current_project
         if project is None:
             return
+        device_source = (path_key(project.project_path), project.training.device.value)
+        if device_source != self._home_device_source:
+            self._home_device_source = device_source
+            if not self._quick_selection_pending:
+                self.home_page.set_device(project.training.device.value)
         train_folder = project.dataset.folders[DatasetRole.OK_TRAIN]
         if not train_folder.path:
             if not self._quick_selection_pending:
@@ -993,14 +1038,43 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Run Comparison Evidence Warning", message)
 
     def _add_recent_project(self, project: ProjectConfig) -> None:
-        for index in range(self.home_page.recent_projects_list.count()):
-            item = self.home_page.recent_projects_list.item(index)
-            if item.data(Qt.ItemDataRole.UserRole) == project.project_path:
-                item.setText(project.name)
-                return
-        item = QListWidgetItem(project.name)
-        item.setData(Qt.ItemDataRole.UserRole, project.project_path)
-        self.home_page.recent_projects_list.insertItem(0, item)
+        """Remember the project so it is listed again the next time the application starts."""
+        remembered = remember_project(self._recent_project_paths, project.project_path)
+        if remembered != self._recent_project_paths:
+            self._recent_project_paths = remembered
+            self.recent_projects_changed.emit(list(remembered))
+
+    def _forget_project(self, project_path: str) -> None:
+        """Drop a project whose folder is gone from the list. No files are touched."""
+        remembered = forget_project(self._recent_project_paths, project_path)
+        if remembered != self._recent_project_paths:
+            self._recent_project_paths = remembered
+            self.recent_projects_changed.emit(list(remembered))
+        self._refresh_project_summary()
+
+    def _open_project_folder(self) -> None:
+        if self.current_project is not None and self.current_project.root_path.is_dir():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.current_project.root_path)))
+
+    def _model_title(self, model_name: str) -> str:
+        """Return the operator-facing name of a stored model key."""
+        try:
+            return self.model_registry.get(model_name).display_name
+        except (KeyError, ValueError):
+            return model_name or "-"
+
+    def _refresh_project_summary(self) -> None:
+        """Show the open project and the project list on the Home page."""
+        project = self.current_project
+        current = summarize_project(project) if project is not None else None
+        self.home_page.set_current_project(current)
+        summaries = list_projects(self.project_manager.default_root, self._recent_project_paths)
+        if current is not None:
+            # The open project is shown from memory: its newest status may not be on disk yet.
+            current_key = path_key(current.path)
+            summaries = [current] + [item for item in summaries if path_key(item.path) != current_key]
+        self.home_page.set_projects(summaries, current.path if current is not None else None)
+        self._retranslate_ui()
 
     def _save_project(self, show_dialog: bool = True) -> None:
         if self.current_project is None:
@@ -1016,23 +1090,10 @@ class MainWindow(QMainWindow):
 
     def _refresh_project_views(self) -> None:
         project = self.current_project
-        self.home_page.save_project_button.setEnabled(project is not None)
-        if project is None:
-            self.home_page.project_name_label.setText("-")
-            self.home_page.project_path_label.setText("-")
-            self.home_page.created_date_label.setText("-")
-            self.home_page.last_opened_label.setText("-")
-            self.home_page.status_label.setText("Not trained")
-            self.project_indicator.setText("NO PROJECT OPEN")
-        else:
-            self.home_page.project_name_label.setText(project.name)
-            self.home_page.project_path_label.setText(project.project_path)
-            self.home_page.created_date_label.setText(project.created_at)
-            self.home_page.last_opened_label.setText(project.last_opened_at)
-            self.home_page.status_label.setText(project.last_training_status)
-            self.project_indicator.setText(project.name.upper())
+        self.project_indicator.setText("NO PROJECT OPEN" if project is None else project.name.upper())
         self._refresh_dataset_page()
         self._refresh_quick_train_panel()
+        self._refresh_project_summary()
         self._refresh_inspection_region_page()
         self._refresh_config_page()
         self._refresh_preprocess_images_page()
@@ -1101,7 +1162,66 @@ class MainWindow(QMainWindow):
             self.training_controller.cancel()
             event.ignore()
             return
+        self._stop_hardware_probe()
         super().closeEvent(event)
+
+    # --------------------------------------------------------- hardware check
+
+    def start_hardware_probe(self) -> None:
+        """Check for a usable GPU in a short-lived process and show the answer on the Home page.
+
+        ``app/main.py`` calls this once after the window is shown.  PyTorch is never imported into
+        the window's own process, so start-up is not delayed and no GPU memory is held.
+        """
+        if self._hardware_process is not None:
+            return
+        process = QProcess(self)
+        process.setProcessChannelMode(QProcess.ProcessChannelMode.SeparateChannels)
+        process.finished.connect(self._hardware_probe_finished)
+        process.errorOccurred.connect(self._hardware_probe_failed)
+        self._hardware_process = process
+        process.start(sys.executable, ["-m", "app.workers.hardware_probe"])
+
+    def set_hardware_info(self, info: HardwareInfo | None) -> None:
+        """Show a hardware check result on the Home page."""
+        self.home_page.set_hardware_info(info)
+
+    def _hardware_probe_finished(self, _exit_code: int = 0, _exit_status: object = None) -> None:
+        process = self._hardware_process
+        if process is None:
+            return
+        output = bytes(process.readAllStandardOutput().data()).decode("utf-8", errors="replace")
+        self._hardware_process = None
+        process.deleteLater()
+        self.set_hardware_info(self.parse_hardware_probe_output(output))
+
+    def _hardware_probe_failed(self, error: QProcess.ProcessError) -> None:
+        if error != QProcess.ProcessError.FailedToStart or self._hardware_process is None:
+            return
+        self._hardware_process.deleteLater()
+        self._hardware_process = None
+        self.set_hardware_info(None)
+
+    def _stop_hardware_probe(self) -> None:
+        process = self._hardware_process
+        if process is None:
+            return
+        self._hardware_process = None
+        process.finished.disconnect(self._hardware_probe_finished)
+        process.errorOccurred.disconnect(self._hardware_probe_failed)
+        process.kill()
+        process.waitForFinished(2000)
+
+    @staticmethod
+    def parse_hardware_probe_output(output: str) -> HardwareInfo | None:
+        """Return the result the probe process printed, or ``None`` when it printed none."""
+        for line in reversed(output.splitlines()):
+            if line.startswith(HARDWARE_RESULT_PREFIX):
+                try:
+                    return HardwareInfo.from_dict(json.loads(line[len(HARDWARE_RESULT_PREFIX) :]))
+                except ValueError:
+                    return None
+        return None
 
     @staticmethod
     def _inspect_dataset(candidate, cancelled=lambda: False, progress=lambda current, total: None):
@@ -1528,7 +1648,7 @@ class MainWindow(QMainWindow):
             )
         self._refresh_preprocessing_geometry()
         self.training_page.active_model_label.setText(definition.display_name)
-        self.training_page.active_device_label.setText(config.device.value)
+        self.training_page.active_device_label.setText(self.DEVICE_TITLES.get(config.device.value, config.device.value))
         self._update_model_action()
         self._update_estimated_training_steps()
 
@@ -1700,6 +1820,7 @@ class MainWindow(QMainWindow):
         if self.current_project is None:
             return
         self.current_project.last_training_status = "Retraining required"
+        self._refresh_project_summary()
         self.results_page.clear_results()
         self._inference_run_directory = None
         self.inference_page.set_training_run(Path("-"), "-")
@@ -1781,6 +1902,11 @@ class MainWindow(QMainWindow):
 
     def _append_training_log(self, level: str, message: str) -> None:
         self.training_page.append_log(level, message)
+        # The worker reports the processor it actually resolved ("Using gpu device").
+        if message.startswith("Using ") and message.endswith(" device"):
+            resolved = message[len("Using ") : -len(" device")].strip().lower()
+            if resolved in self.DEVICE_TITLES:
+                self.training_page.active_device_label.setText(self.DEVICE_TITLES[resolved])
 
     def _record_metric(self, name: str, value: object) -> None:
         self._run_metrics[name] = str(value)
@@ -1874,6 +2000,7 @@ class MainWindow(QMainWindow):
         if self.current_project is not None:
             self.current_project.last_training_status = "Cancelled"
             self._save_project(show_dialog=False)
+            self._refresh_project_summary()
         self.training_page.current_stage_label.setText("Cancelled")
         self.training_page.stage_progress.setRange(0, 1)
         self.training_page.stage_progress.setValue(0)

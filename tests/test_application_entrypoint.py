@@ -14,6 +14,9 @@ def test_application_entrypoint_starts_main_window_maximized(tmp_path: Path, mon
     saved_preferences = SimpleNamespace(language="ja", theme="light", advanced_mode=True)
     saved: list[object] = []
     preference_listeners: list[object] = []
+    remembered_projects = ["C:/projects/A"]
+    saved_projects: list[list[str]] = []
+    project_listeners: list[object] = []
     applied_themes: list[tuple[object, str]] = []
 
     class FakeApplication:
@@ -62,6 +65,12 @@ def test_application_entrypoint_starts_main_window_maximized(tmp_path: Path, mon
         def save_ui_preferences(self, preferences: object) -> None:
             saved.append(preferences)
 
+        def load_recent_projects(self) -> list[str]:
+            return list(remembered_projects)
+
+        def save_recent_projects(self, project_paths: list[str]) -> None:
+            saved_projects.append(list(project_paths))
+
     class FakeProjectManager:
         def __init__(self, projects_directory: Path) -> None:
             self.projects_directory = projects_directory
@@ -75,16 +84,23 @@ def test_application_entrypoint_starts_main_window_maximized(tmp_path: Path, mon
             settings_manager: FakeSettingsManager,
             project_manager: FakeProjectManager,
             ui_preferences: object,
+            recent_projects: list[str],
         ) -> None:
             self.settings_manager = settings_manager
             self.project_manager = project_manager
             self.ui_preferences = ui_preferences
+            self.recent_projects = recent_projects
             self.ui_preferences_changed = SimpleNamespace(connect=preference_listeners.append)
+            self.recent_projects_changed = SimpleNamespace(connect=project_listeners.append)
             self.maximized = False
+            self.hardware_probe_started_after_show = False
             type(self).instance = self
 
         def showMaximized(self) -> None:
             self.maximized = True
+
+        def start_hardware_probe(self) -> None:
+            self.hardware_probe_started_after_show = self.maximized
 
         def setWindowIcon(self, icon: object) -> None:
             self.icon = icon
@@ -125,3 +141,9 @@ def test_application_entrypoint_starts_main_window_maximized(tmp_path: Path, mon
     assert len(preference_listeners) == 1
     preference_listeners[0]("changed")
     assert saved == ["changed"]
+    # Remembered projects are restored the same way, and the hardware check starts once the window is up.
+    assert FakeWindow.instance.recent_projects == remembered_projects
+    assert len(project_listeners) == 1
+    project_listeners[0](["C:/projects/B"])
+    assert saved_projects == [["C:/projects/B"]]
+    assert FakeWindow.instance.hardware_probe_started_after_show

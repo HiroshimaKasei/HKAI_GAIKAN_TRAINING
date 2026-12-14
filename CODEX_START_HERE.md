@@ -1,6 +1,6 @@
 # Codex instructions — staged implementation
 
-> **Status, 2026-12-14 (0.2.0).** The prompts below are the original staged plan and are kept for reference. Since they were written the trainer was upgraded to Anomalib 2.9.1 / PyTorch 2.14.1, the primary layout target became 1920×1080, and the Home page gained the Quick Train panel with Simple/Advanced, Dark/Light and EN/日本語 header switches. Read `AGENTS.md`, `CHANGELOG.md` and `docs/ARCHITECTURE_MAP.md` for the current state before reusing a prompt; version numbers and the 1920×1280 priority inside the prompts are historical.
+> **Status, 2026-12-15 (0.2.1).** The prompts below are the original staged plan and are kept for reference. Since they were written the trainer was upgraded to Anomalib 2.9.1 / PyTorch 2.14.1, the primary layout target became 1920×1080, and the Home page gained the Quick Train panel with Simple/Advanced, theme-symbol and EN/日本語 header switches, and 0.2.1 added the persistent project list, the Run on (Automatic / GPU / CPU) choice and the corrected GPU compatibility rule. Read `AGENTS.md`, `CHANGELOG.md` and `docs/ARCHITECTURE_MAP.md` for the current state before reusing a prompt; version numbers and the 1920×1280 priority inside the prompts are historical.
 
 These prompts are designed for Codex to run **inside `stefanoKS/aigaikan_training`**. Add the accompanying `AGENTS.md` and `docs/*.md` first. Each prompt is a separate reviewable change; do not submit all phases in one patch. No commits have been made by this document bundle.
 

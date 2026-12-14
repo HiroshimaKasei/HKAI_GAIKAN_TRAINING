@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.2.1
+
+### Project management
+
+- redesigned the project side of the Home page: a **Current Project** card with a coloured status badge, model, image counts, local-time dates and an eliding folder path, and a **Projects** list with one row per project (name, model, image counts, last-opened time, folder, status) with a one-click **Open** button and a search box
+- the project list now shows every project in `Documents\AnomalibProjects` at start-up and remembers projects opened from other folders in `%LOCALAPPDATA%\AnomalibTrainer\recent_projects.json`; before, the list was empty after every restart
+- a remembered project whose folder is gone is shown as **Missing** and can be removed from the list without touching any file
+- added **Open Folder** for the current project; **Open Project** is now **Open From Folder...**
+
+### Appearance
+
+- the theme switch is now a single symbol button (sun while dark is active, moon while light is active) instead of the words Dark / Light
+
+### CPU / GPU
+
+- added a **Run on** choice (Automatic / GPU / CPU) to the Home page; it edits the existing project device setting, which was previously reachable only in Advanced mode
+- the application checks the PC's hardware at start-up in a separate short-lived process and states on the Home page whether the GPU is usable and, if not, why (no NVIDIA GPU, CPU-only PyTorch, NVIDIA driver older than the build needs, unsupported card)
+- the Training page names the processor the worker actually resolved instead of the stored setting
+- **fix (training behaviour):** RTX 40-series GPUs were rejected by the application's own GPU check, because they report architecture `sm_89`, which no PyTorch build lists by name. Automatic silently trained on the CPU and an explicit GPU selection failed. The check now follows NVIDIA's compatibility rule (same architecture generation, built for the same or an older revision); `scripts/verify_installation.py --require-cuda` had the same fault
+- `scripts/setup.ps1` defaults to `-Backend auto` (GPU build when an NVIDIA GPU is present, CPU build otherwise; the default used to be `cpu`) and warns when the NVIDIA driver is older than the selected build needs
+- **fix:** the Run on choice made before a project existed is no longer reset when Quick Train creates the project
+
 ## 0.2.0
 
 ### Simpler workflow

@@ -43,7 +43,9 @@ Test long paths with Japanese characters and spaces, long error strings, no proj
 
 ### UI-only gate
 
-`python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_results_page.py tests/test_inference_page.py tests/test_inspection_region_page.py tests/test_ui_localization.py tests/test_quick_train.py tests/test_workflow_sections.py tests/test_application_entrypoint.py tests/test_ui_layout_matrix.py`
+`python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_results_page.py tests/test_inference_page.py tests/test_inspection_region_page.py tests/test_ui_localization.py tests/test_quick_train.py tests/test_projects_and_hardware.py tests/test_workflow_sections.py tests/test_application_entrypoint.py tests/test_ui_layout_matrix.py`
+
+`tests/test_projects_and_hardware.py` covers the GPU compatibility rule for RTX 20/30/40/50-series and pre-RTX cards against the architecture list of the pinned CUDA 13.0 build, the RTX 40-series regression in `AnomalibService.resolve_device`, hardware classification and its translated sentences, the read-only project list, remembered projects, the Home project rows (open, remove, search, Japanese), and the Run on choice being written to the project.
 
 `tests/test_quick_train.py` covers saved preferences, theme derivation and contrast, the one-click theme/language/mode switches, the presets, the Quick Train flow from folder selection to a frozen launch snapshot, the result verdicts and the PySide6-before-PyTorch import order. During an intentional visual rearrangement, adjust tests that encode the old structure to assert **user behavior**, not obsolete widget ancestry.
 
@@ -79,6 +81,21 @@ Environment: Windows 11, Python 3.11, Anomalib 2.9.1, Torch 2.14.1+cu130, Torchv
 Real runs through the application: Quick Train driven through the real main window (offscreen) from two folders of synthetic 256×256 images (60 good, 14 defect) completed SuperADD Small+ in about 40 s and opened Results with 7/7 defects detected and 6/6 good images passed, status `WARNING` because the final test is below the 10/10 minimum. PaDiM completed through the worker in about 49 s. A SuperADD Torch export validated with score error 0.0 and decision match 1.0, and its target report was `BLOCKED_FOR_AIGAIKAN` (see `docs/AIGAIKAN_COMPATIBILITY.md`).
 
 Not verified: a physical Windows display at 125%/150% scaling, light-theme title bars on real windows (title-bar theming is inactive on the offscreen platform), the CPU and CUDA 12.6 builds, EfficientAD/AnomalyDINO/SuperSimpleNet and SuperADD Huge+ on 2.9.1, the PyInstaller build and installer, real factory images, and any production-runtime or four-camera check.
+
+## Recorded evidence for 0.2.1 (2026-12-15)
+
+Same environment as 0.2.0 (RTX 5060, NVIDIA driver 621.47, Torch 2.14.1+cu130). UI tests ran on the Qt `offscreen` platform.
+
+| Command | Result |
+| --- | --- |
+| `python -m pytest -q` | 424 passed, 7 skipped (the opt-in smoke tests; not rerun for 0.2.1) |
+| UI gate in `AGENTS.md` section 8 | 121 passed |
+| `python scripts/verify_installation.py --require-cuda` | `CUDA GPU OK: NVIDIA GeForce RTX 5060 (sm_120)` |
+| `python -m app.workers.hardware_probe` | GPU usable, architectures `sm_75, sm_80, sm_86, sm_90, sm_100, sm_120` |
+
+Real runs through the main window (offscreen, real worker, 60 good / 14 defect synthetic images, Quick check preset): with **Run on = CPU** the worker logged `Using cpu device` and completed in about 32 s; with **Automatic** it logged `Using gpu device` and completed in about 43 s; both gave 7/7 defects and 6/6 good. The start-up hardware check took about 4 s in its own process. The Home page was reviewed as screenshots at 1920×1009 and 1280×800, dark and light, English and Japanese.
+
+Not verified: any RTX 30- or 40-series card, any GTX card, a CPU-only PC, an NVIDIA driver older than 580 (the too-old-driver message is covered by unit tests only), `scripts/setup.ps1` end to end with the new `auto` default (its new functions were run on this PC; no environment was reinstalled), and the items listed for 0.2.0.
 
 ## Required evidence in each PR
 

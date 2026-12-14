@@ -18,6 +18,8 @@ The **Home / Projects** page opens on a three-step Quick Train panel. Nothing el
 | High accuracy | SuperADD, DINOv3 Base backbone, float32 | Slower training and inspection | Yes |
 | Quick check | PaDiM | A first look in seconds; also runs on CPU | No |
 
+Below the three steps, **Run on** chooses the processor: **Automatic (recommended)** uses the NVIDIA GPU when one is usable and the CPU otherwise, **GPU** always uses the GPU (training stops with an error if it cannot), and **CPU** always uses the CPU. The line under the choice shows what was found on this PC and, when a GPU is present but cannot be used, why (see [CPU or GPU, and supported graphics cards](#cpu-or-gpu-and-supported-graphics-cards)).
+
 Then click **Start Training**. The application creates a project named after the image folder (a generic folder name such as `good` or `ok` uses its parent folder's name; `_2`, `_3`, … is appended when the name is taken), references the folders in place without copying or modifying them, validates the images, freezes the split, starts the worker and opens the **Training** page. When training completes, the **Results** page opens with a one-line verdict, and the same verdict appears on the Home page next to **View Results** and **Test New Images**.
 
 A dataset problem (too few images, a corrupt file) is reported with the offending file name instead of starting a run. Windows housekeeping files (`Thumbs.db`, `desktop.ini`) inside an image folder are ignored; any other non-image file is still reported.
@@ -29,7 +31,7 @@ Quick Train only fills in the same project settings the detailed pages edit. **O
 Three one-click switches sit in the application header:
 
 - **Simple / Advanced** – Simple (the default) shows only Home / Projects, Training, Results and Inference, and hides the Deployment Decision Revision group and the Threshold Preview and Benchmark tabs. Advanced shows all eight pages and every setting. Switching never changes project data.
-- **Dark / Light** – switches the colour theme of the whole application, including dialogs and (on Windows) title bars.
+- **☀ / ☾ symbol** – one button that switches the colour theme of the whole application, including dialogs and (on Windows) title bars. It shows a sun while the dark theme is active and a moon while the light theme is active; the tooltip names the theme a click switches to.
 - **EN / 日本語** – switches the display language immediately. Project data, model identifiers and file contents are not translated.
 
 The three choices are saved per Windows user in `%LOCALAPPDATA%\AnomalibTrainer\ui_preferences.json` and restored on the next start. A missing or damaged file falls back to English, Dark, Simple.
@@ -71,19 +73,24 @@ The application refuses to train with any other Anomalib version. This combinati
 ## Conda installation
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Backend cpu
+powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 ```
 
-For NVIDIA CUDA:
+Without `-Backend` the script detects the hardware: a PC with an NVIDIA GPU gets the matching CUDA build, any other PC gets the CPU build. To force one:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Backend cuda
 ```
 
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Backend cpu
+```
+
 The setup script installs the PyTorch 2.14.1 CUDA 13.0 build (`requirements/cuda.txt`),
-which supports RTX 20-series and newer GPUs including the RTX 50-series. GTX 900/1000-series
+which supports RTX 20-series and newer GPUs including the RTX 30-, 40- and 50-series. GTX 900/1000-series
 and older Quadro cards are not supported by CUDA 13.0 builds; for those the script
-selects `requirements/cuda-legacy.txt` (CUDA 12.6). CUDA setup verifies that the
+selects `requirements/cuda-legacy.txt` (CUDA 12.6). The script warns when the installed NVIDIA
+driver is older than the selected build needs (580 for CUDA 13.0, 525 for CUDA 12.6), and CUDA setup verifies that the
 installed PyTorch supports the active GPU architecture before it completes. The
 first training run of a model downloads its pretrained backbone weights unless
 they are already cached.
@@ -95,7 +102,7 @@ EfficientAD uses a fixed training batch size of one and defaults to 100 trainabl
 ```powershell
 git clone https://github.com/HiroshimaKasei/HKAI_GAIKAN_TRAINING.git
 cd HKAI_GAIKAN_TRAINING
-powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Backend cpu
+powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 ```
 
 ## Running from source
@@ -110,15 +117,35 @@ or
 powershell -ExecutionPolicy Bypass -File scripts\run.ps1
 ```
 
-## Creating a project
+## Managing projects
 
-Quick Train creates a project automatically. To create or manage one yourself:
+Quick Train creates a project automatically. Everything else about projects is on the right side of **Home / Projects**:
 
-1. Open **Home / Projects**.
-2. Click **New Project**.
-3. Enter a project name.
-4. The project structure is created under `Documents\AnomalibProjects\<ProjectName>`.
-5. Use **Save Project** to explicitly save its current state.
+- **Current Project** – the open project's name with a coloured status badge (`Not trained`, `Completed`, `Retraining required`, `Cancelled`, `Failed`), its model, its good/defect image counts (`OK n | NG n`), when it was last opened and created (local time), and its folder. **Save Project** saves its current state; **Open Folder** shows the folder in File Explorer.
+- **Latest Result** – the plain-language verdict of the newest run, with **View Results** and **Test New Images**.
+- **Projects** – every project on this PC, newest first, one row each: name, model, image counts, last-opened time, folder and status badge. Click **Open** on a row (or double-click it) to switch projects; the open project is outlined and marked **Open now**. Type in **Search projects** to filter by name or folder.
+  - **New Project** creates an empty project under `Documents\AnomalibProjects\<ProjectName>`.
+  - **Open From Folder...** opens a project stored anywhere else; it is then remembered in the list.
+  - A remembered project whose folder has been moved or deleted is shown as **Missing** with a **Remove** button. Remove only takes the entry off the list; no files are deleted.
+
+The list is built from the projects folder (`Documents\AnomalibProjects`) plus the projects opened from other locations, which are remembered per Windows user in `%LOCALAPPDATA%\AnomalibTrainer\recent_projects.json`. Listing projects only reads each `project.json`; it never changes a project.
+
+## CPU or GPU, and supported graphics cards
+
+Training can run on an NVIDIA GPU or on the CPU. Choose it with **Run on** on the Home page (Simple mode) or **Device** on the Training Configuration page (Advanced mode); both edit the same project setting. The Training page shows the processor the run actually uses. Testing images on the Inference page uses the device setting stored with the trained run.
+
+| Graphics card | PyTorch build installed by `scripts\setup.ps1` | NVIDIA driver needed |
+| --- | --- | --- |
+| RTX 50-series | CUDA 13.0 (`requirements\cuda.txt`) | 580 or newer |
+| RTX 40-series | CUDA 13.0 (`requirements\cuda.txt`) | 580 or newer |
+| RTX 30-series | CUDA 13.0 (`requirements\cuda.txt`) | 580 or newer |
+| RTX 20-series, GTX 16-series | CUDA 13.0 (`requirements\cuda.txt`) | 580 or newer |
+| GTX 900/1000-series, older Quadro | CUDA 12.6 (`requirements\cuda-legacy.txt`) | 525 or newer |
+| No NVIDIA GPU | CPU (`requirements\cpu.txt`) | – |
+
+One installation therefore covers the RTX 30-, 40- and 50-series. What has actually been run on hardware is the RTX 5060; the other rows follow from the GPU architectures the installed PyTorch build reports (`sm_75`, `sm_80`, `sm_86`, `sm_90`, `sm_100`, `sm_120`) and NVIDIA's rule that a build runs on later GPUs of the same architecture generation. The most likely problem on an older PC is an **old NVIDIA driver**: the CUDA 13.0 build needs driver 580 or newer. When the driver is too old the application says so on the Home page and trains on the CPU until the driver is updated; `scripts\setup.ps1` prints the same warning before installing.
+
+CPU training works for every model but is much slower; **Quick check** (PaDiM) is the practical choice on a PC without a GPU. SuperADD FP16 precision requires a GPU.
 
 ## Dataset folder meanings
 
@@ -414,10 +441,19 @@ Then copy the built `release\` artifacts to the target PC.
 - reduce batch size for PaDiM or Dinomaly
 - switch device to CPU if necessary
 
+### The GPU is present but training runs on the CPU
+
+The **Run on** card on the Home page states the reason. The usual ones:
+
+- **The NVIDIA driver is too old.** The CUDA 13.0 build needs driver 580 or newer. Install the current driver from NVIDIA, then restart the application.
+- **The CPU build of PyTorch is installed.** Rerun `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Backend cuda`.
+- **CPU is selected** in **Run on** (or **Device** in Advanced mode). Choose **Automatic**.
+
 ### GPU architecture is unsupported
 
 - rerun `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Backend cuda`
 - RTX 20-series and newer GPUs use the CUDA 13.0 build; GTX 900/1000-series cards need `requirements\cuda-legacy.txt`, which setup selects automatically
+- versions before 0.2.1 wrongly reported RTX 40-series cards as unsupported and trained on the CPU; update to 0.2.1 or newer
 
 ### Missing model weights
 
@@ -443,6 +479,8 @@ Then copy the built `release\` artifacts to the target PC.
 - `app/ui/styles.py`: dark and light themes (the light sheet is derived from the dark one); `app/ui/window_chrome.py`: Windows title-bar theming
 - `app/core/training_presets.py`: the Quick Train presets; `app/core/settings_manager.py`: saved UI preferences
 - `app/runtime_libraries.py`: C++ runtime preload required by PyTorch on Windows
+- `app/core/project_library.py`: read-only project summaries for the Home page list; `app/core/hardware.py` and `app/workers/hardware_probe.py`: GPU compatibility rule and the start-up hardware check
+- `app/ui/theme_icons.py`: the sun and moon theme symbols; `app/ui/elided_label.py`: path labels that shorten instead of clipping
 
 See `docs/ARCHITECTURE_MAP.md` for the full module map.
 

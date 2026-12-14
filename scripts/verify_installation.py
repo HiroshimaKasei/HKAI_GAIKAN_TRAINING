@@ -14,6 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 # Importing the application package first loads a current Visual C++ runtime before Qt.
+from app.core.hardware import cuda_architecture_supported, describe_hardware, probe_hardware  # noqa: E402
 from app.services.anomalib_service import REQUIRED_ANOMALIB_VERSION  # noqa: E402
 
 
@@ -29,11 +30,12 @@ def _verify_cuda_support() -> None:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
         if not torch.cuda.is_available():
-            raise SystemExit("CUDA was requested, but PyTorch cannot access an NVIDIA GPU.")
+            reason, _state = describe_hardware(probe_hardware())
+            raise SystemExit(f"CUDA was requested, but PyTorch cannot access an NVIDIA GPU. {reason}")
         major, minor = torch.cuda.get_device_capability(0)
         architecture = f"sm_{major}{minor}"
         supported_architectures = torch.cuda.get_arch_list()
-        if architecture not in supported_architectures:
+        if not cuda_architecture_supported(int(major), int(minor), supported_architectures):
             raise SystemExit(
                 f"PyTorch {torch.__version__} does not support {architecture}. "
                 f"Supported architectures: {', '.join(supported_architectures)}"

@@ -32,3 +32,18 @@ def project_manager(tmp_path: Path) -> ProjectManager:
     """Return a project manager rooted at a temp path."""
     return ProjectManager(tmp_path / "projects")
 
+
+
+@pytest.fixture(autouse=True)
+def isolated_default_projects_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Keep every test away from the operator's real ``Documents\\AnomalibProjects`` folder.
+
+    The Home page lists the projects found in the default projects folder, so a window built with
+    ``SettingsManager().default_projects_directory()`` would otherwise show (and depend on) whatever
+    projects exist on the PC that runs the tests.
+    """
+    from app.core.settings_manager import SettingsManager
+
+    directory = tmp_path / "default-projects"
+    monkeypatch.setattr(SettingsManager, "default_projects_directory", lambda _self: directory)
+    return directory

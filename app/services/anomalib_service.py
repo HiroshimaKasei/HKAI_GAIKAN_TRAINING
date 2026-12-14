@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 import warnings
 
+from app.core.hardware import cuda_architecture_supported
 from app.core.model_registry import ModelDefinition, ModelExecutionMode, ModelRegistry
 from app.models.dataset_config import DatasetConfig, DatasetRole, SUPPORTED_IMAGE_EXTENSIONS
 from app.models.inspection_region import InspectionRegionConfig
@@ -144,7 +145,8 @@ class AnomalibService:
         """Return whether the installed PyTorch build includes the active GPU architecture."""
         try:
             major, minor = torch.cuda.get_device_capability(0)
-            return f"sm_{major}{minor}" in torch.cuda.get_arch_list()
+            # Not an exact-name match: an RTX 40-series card reports sm_89, which no build lists.
+            return cuda_architecture_supported(int(major), int(minor), torch.cuda.get_arch_list())
         except Exception:
             return False
 
@@ -159,7 +161,8 @@ class AnomalibService:
                 supported_architectures = ", ".join(torch.cuda.get_arch_list())
             return (
                 f"{device_name} requires CUDA architecture sm_{major}{minor}, but the installed PyTorch build supports "
-                f"{supported_architectures}. Install a newer PyTorch CUDA build or select CPU."
+                f"{supported_architectures}. Run scripts/setup.ps1 -Backend cuda to install the PyTorch build for this "
+                "card, or select CPU."
             )
         except Exception:
             return "CUDA was selected, but the installed PyTorch build does not support the active GPU."

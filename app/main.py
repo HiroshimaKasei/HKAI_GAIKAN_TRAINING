@@ -62,10 +62,14 @@ def main() -> int:
         settings_manager=settings_manager,
         project_manager=ProjectManager(settings_manager.default_projects_directory()),
         ui_preferences=preferences,
+        recent_projects=settings_manager.load_recent_projects(),
     )
     window.ui_preferences_changed.connect(settings_manager.save_ui_preferences)
+    window.recent_projects_changed.connect(settings_manager.save_recent_projects)
     window.setWindowIcon(application_icon)
     window.showMaximized()
+    # Looks for a usable GPU in a separate short-lived process; the window does not wait for it.
+    window.start_hardware_probe()
     return app.exec()
 
 

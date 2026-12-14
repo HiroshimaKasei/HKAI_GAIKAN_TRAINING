@@ -36,3 +36,10 @@
 - Add one-click Dark/Light theme and EN/日本語 switches with saved preferences.
 - Add a plain-language result verdict and fix result selection after training.
 - Open: re-validate the production runtime against packages from the upgraded trainer (see `docs/AIGAIKAN_COMPATIBILITY.md`).
+
+## Phase 8: Project management and hardware choice (0.2.1)
+- Redesign the Home project area: current-project card, persistent project list with status badges, search and one-click open.
+- Replace the Dark/Light words with a sun/moon symbol button.
+- Add the Run on (Automatic / GPU / CPU) choice to Home and a start-up hardware check with plain reasons.
+- Fix the GPU compatibility rule so RTX 40-series cards are used; make `scripts/setup.ps1` detect the backend and check the NVIDIA driver.
+- Open: run on RTX 30- and 40-series hardware and on a CPU-only PC; add a device choice for inference.

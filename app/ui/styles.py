@@ -69,21 +69,6 @@ QListWidget#Navigation::item:selected {
     color: #dcfffb;
     font-weight: 700;
 }
-QListWidget#RecentProjectsList {
-    background: #101518;
-    border: 1px solid #2c3d40;
-    border-radius: 4px;
-    color: #d0e0e1;
-    outline: 0;
-}
-QListWidget#RecentProjectsList::item {
-    border-bottom: 1px solid #223236;
-    padding: 8px;
-}
-QListWidget#RecentProjectsList::item:hover, QListWidget#RecentProjectsList::item:selected {
-    background: #153438;
-    color: #dcfffb;
-}
 QStackedWidget {
     background: #0d1012;
 }
@@ -462,6 +447,94 @@ QLabel#QuickStatus[state="error"], QLabel#ResultSummary[state="error"], QLabel#N
     border-left: 3px solid #ff716b;
     color: #ffb1ad;
     padding: 9px 11px;
+}
+QPushButton#HeaderIconButton {
+    background: #101518;
+    border: 1px solid #38565a;
+    border-radius: 5px;
+    min-height: 26px;
+    min-width: 22px;
+    padding: 3px 8px;
+}
+QPushButton#HeaderIconButton:hover {
+    background: #263b3f;
+    border-color: #35ddcf;
+}
+QLabel#ProjectName {
+    color: #f1f7f7;
+    font-size: 20px;
+    font-weight: 700;
+}
+QLabel#StatusBadge {
+    background: #1a292b;
+    border: 1px solid #38565a;
+    border-radius: 9px;
+    color: #a6babd;
+    font-weight: 700;
+    min-height: 18px;
+    padding: 1px 10px;
+}
+QLabel#StatusBadge[state="ok"] {
+    background: #153438;
+    border-color: #35ddcf;
+    color: #dcfffb;
+}
+QLabel#StatusBadge[state="warning"] {
+    background: #403720;
+    border-color: #ffcf70;
+    color: #ffdc9a;
+}
+QLabel#StatusBadge[state="error"] {
+    background: #28191b;
+    border-color: #ff716b;
+    color: #ffb1ad;
+}
+QLabel#StatusBadge[state="current"] {
+    background: transparent;
+    border-color: #35ddcf;
+    color: #80f2e2;
+}
+QListWidget#RecentProjectsList {
+    background: transparent;
+    border: none;
+    outline: none;
+    padding: 0;
+}
+QListWidget#RecentProjectsList::item {
+    background: transparent;
+    border: none;
+    padding: 0;
+}
+QListWidget#RecentProjectsList::item:selected, QListWidget#RecentProjectsList::item:hover {
+    background: transparent;
+    border: none;
+}
+QFrame#ProjectRow {
+    background: #151b1e;
+    border: 1px solid #2c3d40;
+    border-radius: 6px;
+}
+QFrame#ProjectRow[current="true"] {
+    background: #10272a;
+    border: 1px solid #35ddcf;
+}
+QLabel#ProjectRowName {
+    color: #f1f7f7;
+    font-size: 15px;
+    font-weight: 700;
+}
+QLabel#ProjectRowPath {
+    color: #87a0a2;
+    font-size: 12px;
+}
+QLabel#HardwareStatus {
+    color: #b7eeea;
+}
+QLabel#HardwareStatus[state="warning"] {
+    color: #ffdc9a;
+}
+QLabel#HardwareStatus[state="error"] {
+    color: #ffb1ad;
 }
 """
 

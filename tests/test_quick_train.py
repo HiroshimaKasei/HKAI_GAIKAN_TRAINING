@@ -114,7 +114,8 @@ def test_window_does_not_read_saved_preferences_unless_they_are_passed_in(applic
     assert restored.ui_preferences() == UiPreferences(language="ja", theme="light", advanced_mode=True)
     assert restored.navigation.item(0).text() == "ホーム / プロジェクト"
     assert restored.language_buttons["ja"].isChecked()
-    assert restored.theme_buttons[LIGHT_THEME].isChecked()
+    assert restored.theme == LIGHT_THEME
+    assert restored.theme_button.toolTip() == "ダークテーマに切り替え"
     assert restored.mode_buttons[True].isChecked()
     restored.close()
 
@@ -157,18 +158,48 @@ def test_theme_switch_is_one_click_and_reported(application, window: MainWindow)
     reported: list[UiPreferences] = []
     window.ui_preferences_changed.connect(reported.append)
 
-    window.theme_buttons[LIGHT_THEME].click()
+    # The switch is a symbol, not words: a sun while dark is shown, a moon while light is shown.
+    assert window.theme_button.text() == ""
+    assert not window.theme_button.icon().isNull()
+    assert window.theme_button.toolTip() == "Switch to light theme"
+    sun = window.theme_button.icon().pixmap(48, 48).toImage()
+
+    window.theme_button.click()
 
     assert window.theme == LIGHT_THEME
     assert application.styleSheet() == build_style(LIGHT_THEME)
     assert application.property("ui_theme") == LIGHT_THEME
     assert reported[-1].theme == LIGHT_THEME
+    assert window.theme_button.toolTip() == "Switch to dark theme"
+    assert window.theme_button.accessibleName() == "Switch to dark theme"
+    assert window.theme_button.icon().pixmap(48, 48).toImage() != sun
 
-    window.theme_buttons[DARK_THEME].click()
+    window.theme_button.click()
 
     assert window.theme == DARK_THEME
     assert application.styleSheet() == APP_STYLE
     assert [preferences.theme for preferences in reported] == [LIGHT_THEME, DARK_THEME]
+
+
+def test_theme_symbols_are_drawn_in_the_theme_text_colour() -> None:
+    from PySide6.QtGui import QColor
+
+    from app.ui.theme_icons import MOON, SUN, theme_symbol_pixmap
+
+    QApplication.instance() or QApplication([])
+    for theme in (DARK_THEME, LIGHT_THEME):
+        ink = theme_colors(theme)["text"]
+        for symbol in (SUN, MOON):
+            image = theme_symbol_pixmap(symbol, ink, 96).toImage()
+            opaque = [
+                image.pixelColor(x, y)
+                for x in range(0, 96, 2)
+                for y in range(0, 96, 2)
+                if image.pixelColor(x, y).alpha() == 255
+            ]
+            assert len(opaque) > 60, (theme, symbol)
+            assert all(color.rgb() == QColor(ink).rgb() for color in opaque), (theme, symbol)
+            assert image.pixelColor(0, 0).alpha() == 0
 
 
 def test_language_switch_is_one_click_and_reported(application, window: MainWindow) -> None:

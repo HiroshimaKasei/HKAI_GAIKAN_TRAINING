@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
-    [ValidateSet("cpu", "cuda")]
-    [string]$Backend = "cpu",
+    # auto: use the NVIDIA GPU when this PC has one, otherwise the CPU.
+    [ValidateSet("auto", "cpu", "cuda")]
+    [string]$Backend = "auto",
     [string]$EnvironmentName = "anomalib-trainer",
     [switch]$Recreate
 )
@@ -38,6 +39,46 @@ function Test-CondaEnvironment {
     })
 }
 
+function Get-NvidiaGpuNames {
+    try {
+        return @(Get-CimInstance Win32_VideoController -ErrorAction Stop |
+            Where-Object { $_.Name -match "NVIDIA" } |
+            Select-Object -ExpandProperty Name)
+    }
+    catch {
+        return @()
+    }
+}
+
+function Test-NvidiaDriver {
+    param([int]$MinimumBranch, [string]$CudaLabel)
+
+    # The PyTorch CUDA build only works with a new enough NVIDIA driver; say so before a long download.
+    $nvidiaSmi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
+    if (-not $nvidiaSmi) {
+        Write-Warning "nvidia-smi was not found, so the NVIDIA driver version could not be checked."
+        return
+    }
+    $driverVersion = (& $nvidiaSmi.Source --query-gpu=driver_version --format=csv,noheader 2>$null | Select-Object -First 1)
+    if (-not $driverVersion) {
+        Write-Warning "The NVIDIA driver version could not be read."
+        return
+    }
+    $driverVersion = "$driverVersion".Trim()
+    $branch = 0
+    if (-not [int]::TryParse($driverVersion.Split(".")[0], [ref]$branch)) {
+        return
+    }
+    if ($branch -lt $MinimumBranch) {
+        Write-Warning ("NVIDIA driver $driverVersion is too old for the $CudaLabel build of PyTorch. " +
+            "Install NVIDIA driver $MinimumBranch or newer (https://www.nvidia.com/drivers), then rerun this script. " +
+            "Until then the application trains on the CPU.")
+    }
+    else {
+        Write-Host "NVIDIA driver $driverVersion is new enough for the $CudaLabel build."
+    }
+}
+
 function Get-CudaRequirementsFile {
     try {
         $nvidiaNames = Get-CimInstance Win32_VideoController -ErrorAction Stop |
@@ -56,6 +97,7 @@ function Get-CudaRequirementsFile {
         return "requirements/cuda-legacy.txt"
     }
 
+    # RTX 20-, 30-, 40- and 50-series (and GTX 16-series) all use the CUDA 13.0 build.
     Write-Host "Detected NVIDIA GPU: $($nvidiaNames -join ', ')"
     Write-Host "Installing PyTorch 2.14.1 with CUDA 13.0 support."
     return "requirements/cuda.txt"
@@ -77,9 +119,26 @@ if (-not $environmentExists) {
     }
 }
 
+if ($Backend -eq "auto") {
+    $detectedGpus = Get-NvidiaGpuNames
+    if ($detectedGpus.Count -gt 0) {
+        $Backend = "cuda"
+    }
+    else {
+        Write-Host "No NVIDIA GPU was detected. Installing the CPU build of PyTorch."
+        $Backend = "cpu"
+    }
+}
+
 $requirementsFile = "requirements/$Backend.txt"
 if ($Backend -eq "cuda") {
     $requirementsFile = Get-CudaRequirementsFile
+    if ($requirementsFile -eq "requirements/cuda-legacy.txt") {
+        Test-NvidiaDriver -MinimumBranch 525 -CudaLabel "CUDA 12.6"
+    }
+    else {
+        Test-NvidiaDriver -MinimumBranch 580 -CudaLabel "CUDA 13.0"
+    }
 }
 
 & $conda.Source run --name $EnvironmentName python -m pip install --upgrade pip

@@ -51,7 +51,9 @@ Primary goals: understandable operator/engineer workflow, reproducible model dev
 - Do not block the Qt main thread on folder copying, image hashing, large validation, model loading, or prediction.
 - Every colour comes from the dark style sheet in `app/ui/styles.py`; the light theme is derived from it through `_LIGHT_BY_DARK`. Add a mapping for any new colour and keep `tests/test_quick_train.py` contrast checks passing. Do not hard-code colours in widgets.
 - Every visible string needs a Japanese entry in `app/ui/localization.py`. Simple mode hides pages and groups; it must never change project data or training behaviour.
-- UI preferences (language, theme, mode) are read and written only by `app/main.py` through `SettingsManager`; `MainWindow` defaults to English/Dark/Simple so tests stay isolated.
+- UI preferences (language, theme, mode) and the remembered project list are read and written only by `app/main.py` through `SettingsManager`; `MainWindow` defaults to English/Dark/Simple with no remembered projects so tests stay isolated. `app/main.py` also starts the hardware check (`MainWindow.start_hardware_probe`); tests pass a `HardwareInfo` to `set_hardware_info` instead.
+- Listing projects (`app/core/project_library.py`) must stay read-only: never call `ProjectManager.load_project` to build the list, because loading rewrites `project.json`.
+- Decide GPU usability with `app/core/hardware.cuda_architecture_supported`, never by looking for the exact `sm_XY` name in `torch.cuda.get_arch_list()` (RTX 40-series cards report `sm_89`, which no build lists).
 
 ## 6. Training-specific rules
 
@@ -68,7 +70,7 @@ Primary goals: understandable operator/engineer workflow, reproducible model dev
 ## 8. Minimum checks
 
 - Unit regression: `python -m pytest -q` (on a properly installed compatible environment).
-- UI: `python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_inference_page.py tests/test_results_page.py tests/test_quick_train.py tests/test_ui_localization.py tests/test_ui_layout_matrix.py`.
+- UI: `python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_inference_page.py tests/test_results_page.py tests/test_quick_train.py tests/test_projects_and_hardware.py tests/test_ui_localization.py tests/test_ui_layout_matrix.py`.
 - Training safety: `python -m pytest -q tests/test_dataset_manifest.py tests/test_training_worker.py tests/test_quality_metrics.py tests/test_training_controller.py tests/test_threshold_calibrator.py`.
 - Deployment: `python -m pytest -q tests/test_deployment_package.py tests/test_export_service.py tests/test_preprocessing_reference.py`.
 - Real Anomalib / GPU / cross-repo hardware checks are separately gated; skipped smoke tests do not prove production readiness.

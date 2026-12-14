@@ -99,7 +99,7 @@ def test_japanese_translation_covers_all_static_visible_ui_text() -> None:
     technical_values = {
         "-", "0", "00:00:00", "0.1%", "0.5%", "1.0%", "ANOMALIB TRAINER", "PatchCore", "PaDiM",
         "AnomalyDINO", "SuperADD", "EfficientAD", "SuperSimpleNet", "Dinomaly (DINOv2)", "Dinomaly (DINOv3)",
-        "CPU", "CUDA", "FP32", "auto", "legacy unversioned", "run manifest",
+        "CPU", "GPU", "CUDA", "FP32", "auto", "legacy unversioned", "run manifest",
         # Language names stay in their own language, and step numbers are digits.
         "EN", "日本語", "1", "2", "3",
     }

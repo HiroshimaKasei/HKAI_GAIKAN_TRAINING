@@ -19,7 +19,15 @@
 - Results and Home show a plain-language verdict (`PASS`, `FAIL`, `NOT VERIFIED`, needs review) with detected-defect and passed-good counts. It restates the recorded quality status and never upgrades it.
 - Header items other than the page name keep their full width; the page name, which repeats the highlighted navigation row, is the only item allowed to clip on a very narrow window.
 
-Still open: the inspection-region canvas paints with fixed dark colours in both themes, model export runs on the UI thread, and the Home page's **New Project** / bottom **Create Project** actions overlap with Quick Train.
+## Implemented in 0.2.1
+
+- **Theme symbol.** The Dark / Light words were replaced by one icon button: a sun while the dark theme is shown, a moon while the light theme is shown. The symbol is painted in the theme's text colour (`app/ui/theme_icons.py`), so it needs no image asset and no hard-coded colour; the tooltip and accessible name state the theme a click switches to.
+- **Current Project card.** Project name in large type, a coloured status badge, then model, `OK n | NG n` image counts, last-opened and created times in local `YYYY-MM-DD HH:MM`, and the folder as an eliding label with the full path as tooltip. Without a project the card shows one sentence telling the operator how to start.
+- **Projects list.** One row per project found on the PC: name, a facts line, the folder, a status badge and a single action (**Open**, or **Remove** for a missing folder). The open project is outlined and marked **Open now**. A search box filters by name or folder. Rows elide instead of scrolling sideways. The list is populated at start-up; before 0.2.1 it only held projects opened in the current session.
+- **Status badges** use one vocabulary everywhere: neutral (not trained), accent (completed), warning (retraining required, cancelled), alert (failed, missing).
+- **Run on** card under the three steps: Automatic / GPU / CPU, one sentence saying what will happen on this PC, and one data line with the detected card, memory, driver and PyTorch build. A GPU that is present but unusable is explained with the action to take (update the driver, install the GPU build).
+
+Still open: the inspection-region canvas paints with fixed dark colours in both themes, model export runs on the UI thread, and the Home page's **New Project** / bottom **Create Project** actions overlap with Quick Train. The Inference page has no device choice of its own; it uses the device stored with the run.
 
 ## Information architecture (preserve navigation IDs during transition)
 
