@@ -29,9 +29,18 @@
 
 Still open: the inspection-region canvas paints with fixed dark colours in both themes, model export runs on the UI thread, and the Home page's **New Project** / bottom **Create Project** actions overlap with Quick Train. The Inference page has no device choice of its own; it uses the device stored with the run.
 
+## Implemented in 0.3.0
+
+- **Loading page.** The first thing the operator sees: product name, four named steps with a state mark each, one detail line, and the version. It has a fixed width (780 px) that every row must fit in both languages with the application style sheet applied, and it must never be the place where a start silently dies: a failure shows the reason and how to repair the installation, and a click closes it.
+- **Graphs first.** Results opens on the Graphs tab, directly under the verdict, above export. Three questions, three figures: how well are good and defect separated (histogram with the threshold line), what happened to the final-test images (four `count / total` tiles), how good is the ranking overall (ROC + AUROC).
+- **Chart rules.** Painted with QPainter in `app/ui/charts.py`. Good = teal, NG = red, fixed, in every chart and in the explorer badges; text is never drawn in a series colour; bars are thin with a rounded data end; grid and axes are recessive; the threshold is a dashed line with its value written beside it; hovering a bar explains it; every chart has an empty-state sentence; "Not measured" is never drawn as zero. The two series colours were checked for colour-blind separation and contrast on both themes.
+- **Outcome marks.** A tick or cross always comes with the number and a caption; the mark shows whether the value is as good as it can be, so `0 / 6 false alarms` gets a tick.
+- **Image Explorer.** Model/view list with background thumbnails; OK/NG badge = ground truth, corner mark = model right or wrong; filters in one row above the list; the selected image's facts are a labelled form with eliding paths.
+- **Compare Models.** Two numbered groups (train, compare); charts above the table because the picture is the answer and the table is the evidence; each chart says which direction is better; a banner says in one sentence whether the comparison is fair; verdicts are words (Pass, Fail, Not verified, Needs review).
+
 ## Information architecture (preserve navigation IDs during transition)
 
-Proposed wizard-like path: **Project → Dataset → ROI → Preprocessing → Model & Settings → Preflight → Train → Evaluate → Export**. The existing eight pages can remain while their contents are refactored. Add small completed/needs-attention indicators, not blocked navigation. Keep Advanced Mode for expert parameters.
+Proposed wizard-like path: **Project → Dataset → ROI → Preprocessing → Model & Settings → Preflight → Train → Evaluate → Export**. The existing pages (ten since 0.3.0) can remain while their contents are refactored. Add small completed/needs-attention indicators, not blocked navigation. Keep Advanced Mode for expert parameters.
 
 - **Home**: current project, dataset count, recent run, status, prominent `Continue`.
 - **Dataset**: role cards; import/reference mode; per-camera/capture-session samples; real progress; errors grouped by severity; explicit empty NG warning.

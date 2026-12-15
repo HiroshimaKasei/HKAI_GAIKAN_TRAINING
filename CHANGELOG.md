@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.3.0
+
+### Name
+
+- the application is now called **AIGAIKAN Trainer** (window title, header, installer, shortcut, documentation). The settings folder `%LOCALAPPDATA%\AnomalibTrainer`, the `anomalib-trainer` Conda environment and the projects folder `Documents\AnomalibProjects` keep their names, so existing settings and projects are found unchanged
+
+### Installation, shortcut and automatic update
+
+- **`Install AIGAIKAN Trainer.bat`**: one double-click installs everything. `scripts/setup.ps1` now checks the PC (64-bit Windows, disk space, long paths), Git and the GitHub sign-in, creates the Python environment (Conda, or a `.venv` folder from Python 3.11 when Conda is not installed), chooses the PyTorch build for the graphics card, installs and verifies the pinned packages, downloads the pretrained weights of the Standard and Quick check models, records the installation in `.aigaikan\install_state.json` and creates the shortcuts. It ends with a summary of anything that needs attention and can be run again to repair an installation
+- **desktop and Start-menu shortcut** (`scripts/create_shortcut.ps1`, `Create AIGAIKAN Trainer Shortcut.bat`): starts `pythonw -m app.launcher` without a console window
+- **automatic update on every start** (`app/launcher.py`, `app/core/updater.py`): the shortcut fetches the newest version from GitHub and fast-forwards to it before the application loads. It never resets, overwrites or deletes: with edited program files, local commits, no network, no Git or a different repository it explains why and starts the installed version. When an update changes the pinned packages, `scripts/setup.ps1 -UpdatePackages` installs them and restarts the application. Switch it off per PC with a `.aigaikan\no_update` file or `AIGAIKAN_TRAINER_NO_UPDATE=1`
+- **loading page** (`app/ui/loading_page.py`): shown immediately on start with four steps (checking for updates, installing the update, loading the application, opening the screen), in the saved language and theme; a start-up failure is shown there instead of a silent exit
+- only one copy of the application starts at a time
+- `Start AIGAIKAN Trainer.bat` starts the application from the folder and runs the installer first when nothing is installed
+- `scripts/download_weights.py` now downloads the backbones the application actually uses into the Hugging Face cache (it used to fetch a file no model read) and reports each model; `--all` covers every Quick Train model and PatchCore
+
+### Result graphs
+
+- the Results page opens on a new **Graphs** tab placed directly under the verdict: a final-test score histogram (good and defect images, decision threshold as a dashed line), four outcome tiles (good passed, defects detected, false alarms, defects missed) and the ROC curve with AUROC and the current operating point. The graphs follow the selected threshold revision and are drawn from stored predictions only
+- without defect images the defect tiles and the ROC curve say "not measured" instead of showing zeros
+
+### Image Explorer
+
+- new **Image Explorer** page: thumbnails of every project image with the ground truth (OK / NG, from the folder), how the displayed run used the image (training, threshold calibration, final test, not used), and for tested images the model's decision, score, threshold and whether it was correct. Filters for ground truth, use, result and file name; original, heat-map, overlay and defect-mask views of the selected image
+- **Explore Images** on the Results page opens it on the final-test images
+- thumbnails and image lists are read in the background; the page never changes an image
+
+### Comparing models
+
+- new **Compare Models** page: tick models (PaDiM, PatchCore, SuperADD Small+ / Base, AnomalyDINO, EfficientAD, Dinomaly-DINOv2) and train them one after another on the same images and split, then compare defects detected, false alarms, AUROC, training time and inspection time per image as bar charts and a table
+- the page states whether the compared runs used the same images, split, inspection region and preprocessing, and warns when they did not
+- **Use This Model** makes a compared run the project's model for Results, Test New Images and export. The choice is stored in the new optional `selected_run` field of `project.json`; projects without it behave as before (newest matching run)
+- the old **Compare Runs** dialog (a file picker over `results.json` files) is replaced by this page
+
+### Compatibility
+
+- Anomalib 2.9.1 is still the newest release on PyPI (checked 2026-12-15); the pins are unchanged
+- no change to preprocessing, thresholds, scores, splits or export content. The comparison queue trains through the unchanged training path and changes only the model identity; the project's own model setting is restored afterwards
+- page indices changed: Image Explorer and Compare Models sit between Results and Inference (Inference moved from index 7 to 9)
+
 ## 0.2.1
 
 ### Project management

@@ -1,4 +1,4 @@
-"""Typed data models for Anomalib Trainer."""
+"""Typed data models for AIGAIKAN Trainer."""
 
 from .dataset_config import DatasetConfig, DatasetRole, FolderImportMode, ImportedFolder
 from .inspection_region import InspectionRegionConfig

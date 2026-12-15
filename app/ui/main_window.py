@@ -42,10 +42,16 @@ from app.core.inference_benchmark import read_benchmark_json
 from app.core.dataset_manifest import build_effective_split
 from app.core.dataset_validator import DatasetValidationReport, DatasetValidator
 from app.core.hardware import HardwareInfo
+from app.core.image_explorer import SPLIT_FINAL_TEST, attach_run, collect_project_images, read_manifest_roles
 from app.core.inference_controller import InferenceController
+from app.core.model_comparison import (
+    configure_for_model,
+    get_comparison_model,
+    list_project_runs,
+    local_time_text,
+)
 from app.core.model_registry import ModelExecutionMode, ModelRegistry
 from app.core.preprocessing_contract import preprocessing_hash
-from app.core.run_comparison import compare_training_runs
 from app.core.threshold_calibrator import ThresholdMethod
 from app.core.threshold_contract import ImageThresholdOperatingPoint, PixelThresholdOperatingPoint
 from app.core.project_library import (
@@ -86,8 +92,10 @@ from app.models.training_run import TrainingRun
 from app.models.prediction_result import PredictionResult
 from app.services.export_service import ExportService
 from app.services.threshold_revision_service import ThresholdRevisionService
+from app.ui.pages.compare_page import ComparePage
 from app.ui.pages.config_page import ConfigPage
 from app.ui.pages.dataset_page import DatasetPage
+from app.ui.pages.explorer_page import ANY_SPLIT, ExplorerPage
 from app.ui.pages.home_page import CUSTOM_PRESET_KEY, HomePage
 from app.ui.pages.inference_page import InferencePage
 from app.ui.pages.inspection_region_page import InspectionRegionPage
@@ -98,6 +106,7 @@ from app.ui.localization import UiTranslator
 from app.ui.styles import DARK_THEME, LIGHT_THEME, apply_theme, normalize_theme, theme_colors
 from app.ui.theme_icons import MOON, SUN, theme_symbol_icon
 from app.ui.window_chrome import THEME_PROPERTY, refresh_title_bars
+from app.version import APP_NAME
 from app.workers.hardware_probe import RESULT_PREFIX as HARDWARE_RESULT_PREFIX
 
 
@@ -133,10 +142,14 @@ class MainWindow(QMainWindow):
         ("Training Configuration", ConfigPage),
         ("Training", TrainingPage),
         ("Results", ResultsPage),
+        ("Image Explorer", ExplorerPage),
+        ("Compare Models", ComparePage),
         ("Inference", InferencePage),
     )
     # Pages shown in Simple mode. The remaining pages hold detailed settings.
-    SIMPLE_MODE_PAGES = frozenset({"Home / Projects", "Training", "Results", "Inference"})
+    SIMPLE_MODE_PAGES = frozenset(
+        {"Home / Projects", "Training", "Results", "Image Explorer", "Compare Models", "Inference"}
+    )
 
     ui_preferences_changed = Signal(object)
     # Emits the remembered project folders, newest first, whenever that list changes.
@@ -176,6 +189,17 @@ class MainWindow(QMainWindow):
         self.threshold_revision_service = ThresholdRevisionService()
         self.current_project: ProjectConfig | None = None
         self._background_task = None
+        # Read-only work that must not block the window (image listing, run summaries), by name.
+        self._quiet_tasks: dict[str, BackgroundTask] = {}
+        self._quiet_requests: dict[str, tuple[object, object]] = {}
+        self._explorer_source: tuple[object, ...] | None = None
+        self._compare_source: tuple[object, ...] | None = None
+        # Models still to train for a comparison, and the project's own setting to put back afterwards.
+        self._comparison_queue: list[str] = []
+        self._comparison_total = 0
+        self._comparison_failures: list[str] = []
+        self._comparison_original: TrainingConfig | None = None
+        self._comparison_active = False
         self._validated_training_count = None
         self._training_clock = QElapsedTimer()
         self._elapsed_timer = QTimer(self)
@@ -188,7 +212,7 @@ class MainWindow(QMainWindow):
         self._benchmark_input_path: Path | None = None
         self._benchmark_json_path: Path | None = None
         self._benchmark_csv_path: Path | None = None
-        self.setWindowTitle("Anomalib Trainer")
+        self.setWindowTitle(APP_NAME)
         self.resize(1400, 900)
 
         splitter = QSplitter()
@@ -233,7 +257,7 @@ class MainWindow(QMainWindow):
         brand_logo.setFixedSize(40, 40)
         brand_logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._set_brand_logo(brand_logo)
-        brand = QLabel("ANOMALIB TRAINER")
+        brand = QLabel(APP_NAME.upper())
         brand.setObjectName("BrandTitle")
         self.workspace_title = QLabel("PROJECT WORKSPACE")
         self.workspace_title.setObjectName("WorkspaceTitle")
@@ -294,6 +318,11 @@ class MainWindow(QMainWindow):
         self.training_page = cast(TrainingPage, self.page_instances["Training"])
         self.results_page = cast(ResultsPage, self.page_instances["Results"])
         self.inference_page = cast(InferencePage, self.page_instances["Inference"])
+        self.explorer_page = cast(ExplorerPage, self.page_instances["Image Explorer"])
+        self.compare_page = cast(ComparePage, self.page_instances["Compare Models"])
+        self.results_page.set_translator(self.ui_translator.text)
+        self.explorer_page.set_translator(self.ui_translator.text)
+        self.compare_page.set_translator(self.ui_translator.text)
         self.home_page.model_title = self._model_title
         self.home_page.ui_text_changed.connect(self._retranslate_ui)
         self.config_page.ui_text_changed.connect(self._retranslate_ui)
@@ -545,7 +574,13 @@ class MainWindow(QMainWindow):
         self.results_page.export_csv_button.clicked.connect(self._export_results_csv)
         self.results_page.export_json_button.clicked.connect(self._export_results_json)
         self.results_page.open_folder_button.clicked.connect(self._open_results_folder)
-        self.results_page.compare_button.clicked.connect(self._compare_results)
+        self.results_page.compare_button.clicked.connect(lambda: self._show_page("Compare Models"))
+        self.results_page.explore_images_requested.connect(self._explore_final_test_images)
+        self.explorer_page.refresh_requested.connect(lambda: self._refresh_explorer(force=True))
+        self.compare_page.refresh_requested.connect(lambda: self._refresh_compare_page(force=True))
+        self.compare_page.train_models_requested.connect(self._start_model_comparison)
+        self.compare_page.cancel_queue_requested.connect(self._stop_model_comparison_after_current)
+        self.compare_page.use_run_requested.connect(lambda path: self._use_compared_run(Path(path)))
         self.results_page.threshold_revision_requested.connect(self._apply_threshold_revision)
         self.results_page.decision_preview_requested.connect(self._preview_deployment_threshold_effect)
 
@@ -603,7 +638,7 @@ class MainWindow(QMainWindow):
     def _choose_project_to_open(self) -> None:
         selected = QFileDialog.getExistingDirectory(
             self,
-            "Open Anomalib Project",
+            "Open Project",
             str(self._default_dialog_directory()),
         )
         if selected:
@@ -1005,37 +1040,248 @@ class MainWindow(QMainWindow):
             return
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(directory)))
 
-    def _compare_results(self) -> None:
-        run = self.results_page.current_run
-        if run is None:
-            QMessageBox.information(self, "No Training Run", "Complete or load a training run before comparing results.")
+    # -------------------------------------------------- explorer and comparison
+
+    def _run_quietly(self, name: str, operation, on_success) -> None:
+        """Run read-only work on a thread without blocking the window.
+
+        One task runs per ``name``; a newer request cancels the running one and replaces its result.
+        """
+        running = self._quiet_tasks.get(name)
+        if running is not None:
+            self._quiet_requests[name] = (operation, on_success)
+            running.cancel()
             return
-        selected_paths, _ = QFileDialog.getOpenFileNames(
-            self,
-            "Select Two or More Results JSON Files to Compare",
-            str(self._default_dialog_directory()),
-            "JSON Files (*.json)",
+        task = BackgroundTask(operation, self)
+        self._quiet_tasks[name] = task
+
+        def deliver(result: object) -> None:
+            if name not in self._quiet_requests and self._quiet_tasks.get(name) is task:
+                on_success(result)
+
+        def finished() -> None:
+            if self._quiet_tasks.get(name) is task:
+                del self._quiet_tasks[name]
+            task.deleteLater()
+            pending = self._quiet_requests.pop(name, None)
+            if pending is not None:
+                self._run_quietly(name, *pending)
+
+        task.succeeded.connect(deliver)
+        task.finished.connect(finished)
+        task.start()
+
+    def wait_for_background_reads(self, timeout_ms: int = 10000) -> bool:
+        """Process events until explorer/comparison reads have been delivered (tests and screenshots)."""
+        clock = QElapsedTimer()
+        clock.start()
+        while self._quiet_tasks or self._quiet_requests:
+            if clock.elapsed() > timeout_ms:
+                return False
+            QApplication.processEvents()
+            QApplication.sendPostedEvents()
+        return True
+
+    def _stop_background_reads(self) -> None:
+        self._quiet_requests.clear()
+        for task in list(self._quiet_tasks.values()):
+            task.cancel()
+            task.wait(5000)
+        self._quiet_tasks.clear()
+        self.explorer_page.stop()
+
+    def _refresh_explorer(self, force: bool = False) -> None:
+        """List the project's images with the displayed run's split and results, off the UI thread."""
+        project = self.current_project
+        if project is None:
+            self._explorer_source = None
+            self.explorer_page.set_images([], empty_reason="Open or create a project to see its images.")
+            return
+        run = self.results_page.current_run
+        run_directory = self.results_page.current_run_directory
+        predictions = self.results_page.displayed_predictions()
+        source = (
+            path_key(project.project_path),
+            tuple((role.value, folder.path) for role, folder in project.dataset.folders.items()),
+            str(run_directory or ""),
+            tuple((item.source_path, item.predicted_label, item.threshold) for item in predictions),
         )
-        if not selected_paths:
+        if not force and source == self._explorer_source:
+            return
+        self._explorer_source = source
+        dataset = deepcopy(project.dataset)
+        run_title = (
+            f"{self._model_title(run.model_name)}  {local_time_text(run.run_date)}"
+            if run is not None and run_directory is not None
+            else ""
+        )
+
+        def operation(cancelled, _progress):
+            images = collect_project_images(dataset, cancelled)
+            if cancelled():
+                raise OperationCancelled()
+            if run_directory is None:
+                return images
+            return attach_run(images, read_manifest_roles(run_directory), predictions)
+
+        def done(images) -> None:
+            if self.current_project is project:
+                self.explorer_page.set_images(images, run_title)
+
+        self._run_quietly("explorer", operation, done)
+
+    def _explore_final_test_images(self) -> None:
+        """Open the Image Explorer on the images the displayed run was tested with."""
+        self.explorer_page.set_filters(split=SPLIT_FINAL_TEST if self.results_page.current_run else ANY_SPLIT)
+        self._show_page("Image Explorer")
+
+    def _refresh_compare_page(self, force: bool = False) -> None:
+        """Read the summaries of the project's completed runs, off the UI thread."""
+        project = self.current_project
+        self.compare_page.set_project_open(project is not None)
+        if project is None:
+            self._compare_source = None
+            self.compare_page.set_runs([])
+            return
+        root = project.root_path
+        try:
+            listing = tuple(
+                sorted((str(path), path.stat().st_mtime_ns) for path in (root / "runs").glob("*/results.json"))
+            )
+        except OSError:
+            listing = ()
+        source = (path_key(project.project_path), listing)
+        if not force and source == self._compare_source:
+            return
+        self._compare_source = source
+
+        def done(runs) -> None:
+            if self.current_project is project:
+                self.compare_page.set_runs(runs)
+
+        self._run_quietly("compare", lambda _cancelled, _progress: list_project_runs(root), done)
+
+    def _start_model_comparison(self, model_keys: list[str]) -> None:
+        """Train the chosen models one after another on the project's current images and split."""
+        project = self.current_project
+        if project is None:
+            QMessageBox.information(self, "No Project", "Create or open a project before comparing models.")
+            return
+        if self._comparison_active or self.training_controller.is_busy() or self._background_task is not None:
+            return
+        if not project.dataset.folders[DatasetRole.OK_TRAIN].path:
+            QMessageBox.information(
+                self, "Good Images Needed", "Choose the good images on the Home page before comparing models."
+            )
             return
         try:
-            comparisons = [self.result_parser.read_training_run(Path(selected)) for selected in selected_paths]
-            report = compare_training_runs([run, *comparisons])
-        except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "Could Not Compare Runs", str(exc))
+            keys = [get_comparison_model(key).key for key in model_keys]
+        except ValueError as exc:
+            QMessageBox.warning(self, "Could Not Compare Models", str(exc))
             return
-        lines = [report.reason]
-        for metric_name, values in report.metric_rows.items():
-            rendered_values = " | ".join(
-                f"{comparison_run.run_name}: {value if value is not None else 'NOT MEASURED'}"
-                for comparison_run, value in zip(report.runs, values, strict=True)
-            )
-            lines.append(f"{metric_name}: {rendered_values}")
-        message = "\n".join(lines)
-        if report.direct_quality_comparison_allowed:
-            QMessageBox.information(self, "Run Comparison", message)
+        if not keys:
+            return
+        self._comparison_original = deepcopy(project.training)
+        self._comparison_queue = keys
+        self._comparison_total = len(keys)
+        self._comparison_failures = []
+        self._comparison_active = True
+        self._train_next_comparison_model()
+
+    def _train_next_comparison_model(self) -> None:
+        project = self.current_project
+        if not self._comparison_active:
+            return
+        if project is None or self._comparison_original is None or not self._comparison_queue:
+            self._finish_model_comparison()
+            return
+        model = get_comparison_model(self._comparison_queue.pop(0))
+        position = self._comparison_total - len(self._comparison_queue)
+        project.training = configure_for_model(self._comparison_original, model)
+        self._refresh_config_page()
+        self.compare_page.set_queue_state(
+            True, f"Training model {position}/{self._comparison_total}: {model.title}"
+        )
+        self._show_page("Training")
+        self._start_training()
+
+    def _stop_model_comparison_after_current(self) -> None:
+        """Drop the models not started yet; the one being trained finishes normally."""
+        if not self._comparison_active:
+            return
+        self._comparison_queue.clear()
+        self.compare_page.set_queue_state(True, "Stopping after the model that is being trained...")
+
+    def _training_not_started(self) -> None:
+        """A training request ended before the worker started (invalid data, cancelled preparation)."""
+        if self._comparison_active:
+            self._finish_model_comparison(stopped=True)
+
+    def _finish_model_comparison(self, stopped: bool = False) -> None:
+        """End the comparison queue and put the project's own model setting back."""
+        if not self._comparison_active:
+            return
+        self._comparison_active = False
+        self._comparison_queue.clear()
+        project = self.current_project
+        original = self._comparison_original
+        self._comparison_original = None
+        if project is not None and original is not None and project.training != original:
+            project.training = original
+            self._save_project(show_dialog=False)
+            self._refresh_config_page()
+            self._refresh_quick_train_panel()
+        if stopped:
+            status = "Comparison stopped. Completed models are listed below."
+        elif self._comparison_failures:
+            status = "Comparison finished. Could not train: " + ", ".join(self._comparison_failures)
         else:
-            QMessageBox.warning(self, "Run Comparison Evidence Warning", message)
+            status = "Comparison finished."
+        self.compare_page.set_queue_state(False, status)
+        self._refresh_compare_page(force=True)
+        self._show_page("Compare Models")
+
+    def _use_compared_run(self, run_directory: Path) -> None:
+        """Make a compared run the project's model: show it, test with it and train it again by default."""
+        project = self.current_project
+        if project is None or self._comparison_active or self.training_controller.is_busy():
+            return
+        try:
+            run_directory = run_directory.expanduser().resolve()
+            if not run_directory.is_relative_to((project.root_path / "runs").resolve()):
+                raise ValueError("The run does not belong to this project.")
+            run = self.result_parser.read_training_run(run_directory / "results.json")
+            trained = TrainingConfig.from_dict(json.loads((run_directory / "config.json").read_text(encoding="utf-8")))
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            QMessageBox.warning(self, "Could Not Use This Model", str(exc))
+            return
+        if run.inspection_region_hash != inspection_region_hash(
+            project.inspection_region
+        ) or not self._run_uses_project_preprocessing(run_directory, run, project):
+            QMessageBox.warning(
+                self,
+                "Could Not Use This Model",
+                "This run was trained with a different inspection region or preprocessing than the project "
+                "has now. Train the model again to use it.",
+            )
+            return
+        # Only the model identity is copied; device, seeds, threshold and acceptance settings stay.
+        project.training = replace(
+            project.training,
+            model_name=trained.model_name,
+            batch_size=trained.batch_size,
+            max_epochs=trained.max_epochs,
+            target_training_steps=trained.target_training_steps,
+            dinomaly_encoder_id=trained.dinomaly_encoder_id,
+            superadd_backbone_id=trained.superadd_backbone_id,
+            superadd_precision=trained.superadd_precision,
+        )
+        project.selected_run = run_directory.name
+        project.last_training_status = "Completed"
+        self._inference_run_directory = None
+        self._save_project(show_dialog=False)
+        self._refresh_project_views()
+        self._show_page("Results")
 
     def _add_recent_project(self, project: ProjectConfig) -> None:
         """Remember the project so it is listed again the next time the application starts."""
@@ -1100,7 +1346,19 @@ class MainWindow(QMainWindow):
         self._load_latest_results(project)
         self._load_default_inference_run(project)
         self._refresh_home_result_summary()
+        self._refresh_visible_data_page()
         self._retranslate_ui()
+
+    def _refresh_visible_data_page(self) -> None:
+        """Reload the Image Explorer or Compare Models page when it is the one on screen."""
+        row = self.navigation.currentRow()
+        title = self.PAGE_DEFINITIONS[row][0] if 0 <= row < len(self.PAGE_DEFINITIONS) else ""
+        if title == "Image Explorer":
+            self._refresh_explorer()
+        elif title == "Compare Models":
+            self._refresh_compare_page()
+        else:
+            self.compare_page.set_project_open(self.current_project is not None)
 
     @staticmethod
     def _default_dialog_directory() -> Path:
@@ -1117,9 +1375,12 @@ class MainWindow(QMainWindow):
 
     def _set_active_page(self, index: int) -> None:
         """Keep the workspace header aligned with the selected navigation page."""
+        page_changed = self.pages.currentIndex() != index
         self.pages.setCurrentIndex(index)
         if 0 <= index < len(self.PAGE_DEFINITIONS):
             self.workspace_title.setText(self.ui_translator.text(self.PAGE_DEFINITIONS[index][0]).upper())
+        if page_changed and hasattr(self, "compare_page"):
+            self._refresh_visible_data_page()
         if hasattr(self, "continue_button"):
             self.back_button.setEnabled(self._visible_row(index, -1) is not None)
             self.continue_button.setEnabled(self.current_project is None or self._visible_row(index, 1) is not None)
@@ -1130,9 +1391,14 @@ class MainWindow(QMainWindow):
         for index, (title, _page_type) in enumerate(self.PAGE_DEFINITIONS):
             self.navigation.item(index).setText(self.ui_translator.text(title))
         self.ui_translator.apply(self)
+        if hasattr(self, "compare_page"):
+            self.explorer_page.retranslate()
+            self.compare_page.retranslate()
+            self.results_page.update()
         self._set_active_page(self.navigation.currentRow())
 
-    def _run_background(self, title, operation, on_success):
+    def _run_background(self, title, operation, on_success, on_failure=None):
+        """Run ``operation`` on a thread behind a progress dialog; ``on_failure`` runs if it does not succeed."""
         if self._background_task is not None and self._background_task.isRunning():
             return
         label = self.ui_translator.text(title)
@@ -1147,6 +1413,9 @@ class MainWindow(QMainWindow):
         task.progress.connect(lambda current, total: (dialog.setRange(0, total), dialog.setValue(current)) if total else dialog.setLabelText(f"{label}: {current}"))
         task.succeeded.connect(on_success)
         task.failed.connect(lambda message: QMessageBox.warning(self, title, message))
+        if on_failure is not None:
+            task.failed.connect(lambda _message: on_failure())
+            task.cancelled.connect(on_failure)
         self.pages.setEnabled(False)
         task.finished.connect(lambda: self.pages.setEnabled(True))
         task.finished.connect(dialog.close)
@@ -1162,6 +1431,7 @@ class MainWindow(QMainWindow):
             self.training_controller.cancel()
             event.ignore()
             return
+        self._stop_background_reads()
         self._stop_hardware_probe()
         super().closeEvent(event)
 
@@ -1832,6 +2102,7 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "No Project", "Create or open a project before starting training.")
             return
         if not self._save_training_config(show_dialog=False, show_errors=True):
+            self._training_not_started()
             return
         candidate = deepcopy(project)
         def prepare(cancelled, progress):
@@ -1861,7 +2132,9 @@ class MainWindow(QMainWindow):
                 self._save_project(show_dialog=False)
                 self._refresh_dataset_page()
                 self._launch_training(snapshot, summary)
-        self._run_background("Preparing training snapshot", prepare, launch)
+            else:
+                self._training_not_started()
+        self._run_background("Preparing training snapshot", prepare, launch, on_failure=self._training_not_started)
 
     def _launch_training(self, snapshot, summary=""):
         project = self.current_project
@@ -1880,6 +2153,7 @@ class MainWindow(QMainWindow):
             self.training_controller.start(snapshot)
         except RuntimeError as exc:
             QMessageBox.warning(self, "Could Not Start Training", str(exc))
+            self._training_not_started()
 
     def _open_project_logs(self) -> None:
         if self.current_project is None:
@@ -1928,6 +2202,7 @@ class MainWindow(QMainWindow):
         self.training_page.start_button.setEnabled(not running)
         self.training_page.cancel_button.setEnabled(running)
         self.home_page.set_training_running(running)
+        self.compare_page.set_busy(running)
         for page in (self.home_page, self.dataset_page, self.config_page, self.inspection_region_page, self.preprocess_images_page):
             page.setEnabled(not running)
 
@@ -1942,6 +2217,8 @@ class MainWindow(QMainWindow):
         self.results_page.set_training_run(completed_run)
         if self.current_project is not None:
             self.current_project.last_training_status = "Completed"
+            # A newly trained model becomes the displayed one again.
+            self.current_project.selected_run = ""
             self._save_project(show_dialog=False)
             self._refresh_project_views()
         self.ui_translator.set_label_text(self.training_page.current_stage_label, "Completed")
@@ -1949,7 +2226,11 @@ class MainWindow(QMainWindow):
         self.training_page.stage_progress.setValue(1)
         self._append_training_log("info", f"Results saved to {result_dir}")
         self._set_inference_run(run_path, show_error=False)
-        self._show_page("Results")
+        if self._comparison_active:
+            # Started from the event loop so this run's signals are fully delivered first.
+            QTimer.singleShot(0, self._train_next_comparison_model)
+        else:
+            self._show_page("Results")
 
     def _load_latest_results(self, project: ProjectConfig | None) -> None:
         """Restore the most recent completed run when a project is opened."""
@@ -1965,6 +2246,10 @@ class MainWindow(QMainWindow):
         if not summaries:
             self.results_page.clear_results()
             return
+        if project.selected_run:
+            # The run the operator chose on the Compare Models page is shown before newer ones.
+            chosen = project.root_path / "runs" / project.selected_run / "results.json"
+            summaries = [chosen] + [path for path in summaries if path != chosen] if chosen.is_file() else summaries
         for summary_path in summaries:
             try:
                 run = self.result_parser.read_training_run(summary_path)
@@ -2005,6 +2290,8 @@ class MainWindow(QMainWindow):
         self.training_page.stage_progress.setRange(0, 1)
         self.training_page.stage_progress.setValue(0)
         self._append_training_log("info", "Training cancelled; partial artifacts retained for diagnosis.")
+        if self._comparison_active:
+            self._finish_model_comparison(stopped=True)
 
     def _training_failed(self, message: str, details: str) -> None:
         if self.current_project is not None:
@@ -2015,6 +2302,12 @@ class MainWindow(QMainWindow):
         self._append_training_log("error", details or message)
         self.training_page.stage_progress.setRange(0, 1)
         self.training_page.stage_progress.setValue(0)
+        if self._comparison_active:
+            # One model that cannot be trained must not stop the others; it is named in the summary.
+            self._comparison_failures.append(self._model_title(self.current_project.training.model_name)
+                                             if self.current_project is not None else message)
+            QTimer.singleShot(0, self._train_next_comparison_model)
+            return
         QMessageBox.warning(self, "Training Failed", message)
 
     def _load_default_inference_run(self, project: ProjectConfig | None) -> None:
@@ -2029,6 +2322,10 @@ class MainWindow(QMainWindow):
                 key=lambda path: path.stat().st_mtime,
                 reverse=True,
             )
+            if project.selected_run:
+                chosen = project.root_path / "runs" / project.selected_run / "config.json"
+                if chosen.is_file():
+                    run_configs = [chosen] + [path for path in run_configs if path != chosen]
             for config_path in run_configs:
                 if self._set_inference_run(config_path.parent, show_error=False):
                     return

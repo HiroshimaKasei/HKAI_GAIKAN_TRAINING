@@ -536,6 +536,107 @@ QLabel#HardwareStatus[state="warning"] {
 QLabel#HardwareStatus[state="error"] {
     color: #ffb1ad;
 }
+QLabel#ChartSwatch {
+    border-radius: 3px;
+}
+QLabel#ChartSwatch[series="good"] {
+    background: #1fa99d;
+}
+QLabel#ChartSwatch[series="ng"] {
+    background: #e5534b;
+}
+QFrame#OutcomeTile {
+    background: #101518;
+    border: 1px solid #2c3d40;
+    border-radius: 8px;
+}
+QFrame#OutcomeTile[state="error"] {
+    background: #28191b;
+    border: 1px solid #753f42;
+}
+QLabel#OutcomeValue {
+    color: #f1f7f7;
+    font-size: 24px;
+    font-weight: 700;
+}
+QLabel#OutcomeCaption {
+    color: #a6babd;
+    font-size: 12px;
+}
+QLabel#OutcomeSymbol {
+    font-size: 16px;
+    font-weight: 700;
+}
+QLabel#OutcomeSymbol[kind="ok"] {
+    color: #35ddcf;
+}
+QLabel#OutcomeSymbol[kind="error"] {
+    color: #ff716b;
+}
+QWidget#LoadingPage {
+    background: #0d1012;
+    border: 1px solid #38565a;
+}
+QLabel#LoadingTitle {
+    color: #f1f7f7;
+    font-size: 34px;
+    font-weight: 700;
+}
+QLabel#LoadingSubtitle {
+    color: #87a0a2;
+    font-size: 15px;
+}
+QFrame#LoadingCard {
+    background: #151b1e;
+    border: 1px solid #2c3d40;
+    border-radius: 10px;
+}
+QFrame#LoadingDivider {
+    background: #223236;
+    border: none;
+    max-height: 1px;
+    min-height: 1px;
+}
+QLabel#LoadingStepName {
+    color: #e7eff0;
+    font-size: 15px;
+    font-weight: 600;
+}
+QLabel#LoadingStepName[state="pending"], QLabel#LoadingStepName[state="skipped"] {
+    color: #87a0a2;
+}
+QLabel#LoadingStepDetail {
+    color: #87a0a2;
+    font-size: 13px;
+}
+QLabel#LoadingStepDetail[state="running"] {
+    color: #80f2e2;
+}
+QLabel#LoadingStepDetail[state="warning"] {
+    color: #ffdc9a;
+}
+QLabel#LoadingStepDetail[state="failed"] {
+    color: #ffb1ad;
+}
+QLabel#LoadingHint {
+    background: #10272a;
+    border-radius: 8px;
+    color: #b7eeea;
+    font-size: 13px;
+    padding: 9px 14px;
+}
+QLabel#LoadingElapsed {
+    color: #87a0a2;
+    font-size: 13px;
+}
+QLabel#LoadingError {
+    background: #28191b;
+    border: 1px solid #753f42;
+    border-radius: 8px;
+    color: #ffb1ad;
+    font-size: 13px;
+    padding: 10px 14px;
+}
 """
 
 _LIGHT_ONLY_STYLE = """
@@ -568,6 +669,7 @@ _LIGHT_BY_DARK = {
     "#1a292b": "#eef3f4",  # buttons, table headers, tabs
     "#1e4b50": "#bfeae5",  # hover on an accent surface
     "#1e7775": "#0c8f86",  # text selection background
+    "#1fa99d": "#0c8f86",  # chart series: good images
     "#223236": "#dfe6e8",  # dividers and grid lines
     "#243e41": "#e3ecee",  # tab hover
     "#263b3f": "#e3ecee",  # button hover
@@ -592,6 +694,7 @@ _LIGHT_BY_DARK = {
     "#b7eeea": "#0b5d57",  # information text
     "#d0e0e1": "#2c3b3e",  # secondary text
     "#dcfffb": "#064f4a",  # text on an accent surface
+    "#e5534b": "#c9372c",  # chart series: defect images
     "#e7eff0": "#1b2629",  # primary text
     "#f1f7f7": "#0f1a1c",  # strong text
     "#f2fffe": "#043c38",  # hover text on an accent surface
@@ -636,6 +739,15 @@ def theme_colors(theme: str = DARK_THEME) -> dict[str, str]:
         "selection": "#1e7775",
         "selection_text": "#ffffff",
         "border": "#38565a",
+        "strong_text": "#f1f7f7",
+        "subtle_border": "#2c3d40",
+        "grid": "#223236",
+        "ok": "#35ddcf",
+        "warning": "#ffcf70",
+        "error": "#ff716b",
+        "placeholder": "#050708",
+        "series_good": "#1fa99d",
+        "series_ng": "#e5534b",
     }
     if normalize_theme(theme) == DARK_THEME:
         return dark

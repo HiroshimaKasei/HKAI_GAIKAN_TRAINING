@@ -1,25 +1,29 @@
 [CmdletBinding()]
 param(
-	[string]$EnvironmentName = "anomalib-trainer"
+    [string]$EnvironmentName = "anomalib-trainer",
+    # Run in this console and show the application's log output (for troubleshooting).
+    [switch]$Console,
+    # Start without looking for a newer version.
+    [switch]$NoUpdate
 )
 
 $ErrorActionPreference = "Stop"
-$conda = Get-Command conda -ErrorAction SilentlyContinue
-if (-not $conda) {
-	# Miniconda is often installed without being added to PATH.
-	$condaCandidates = @(
-		"$env:ProgramData\miniconda3\Scripts\conda.exe",
-		"$env:ProgramData\anaconda3\Scripts\conda.exe",
-		"$env:USERPROFILE\miniconda3\Scripts\conda.exe",
-		"$env:USERPROFILE\anaconda3\Scripts\conda.exe",
-		"$env:LOCALAPPDATA\miniconda3\Scripts\conda.exe"
-	)
-	$condaPath = $condaCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-	if ($condaPath) {
-		$conda = [pscustomobject]@{ Source = $condaPath }
-	}
+. (Join-Path $PSScriptRoot "common.ps1")
+Set-Location -LiteralPath $script:TrainerRoot
+
+$python = Resolve-TrainerPython -EnvironmentName $EnvironmentName
+if (-not $python) {
+    Write-Host "AIGAIKAN Trainer is not installed in this folder yet. Starting the installer..."
+    & (Join-Path $PSScriptRoot "setup.ps1") -EnvironmentName $EnvironmentName -StartAfter
+    exit $LASTEXITCODE
 }
-if (-not $conda) {
-	throw "Conda was not found. Run scripts/setup.ps1 after installing Miniconda or Anaconda."
+
+$arguments = @("-m", "app.launcher")
+if ($NoUpdate) {
+    $arguments += "--no-update"
 }
-& $conda.Source run --live-stream --name $EnvironmentName python -m app.main
+if ($Console) {
+    & $python @arguments
+    exit $LASTEXITCODE
+}
+Start-Process -FilePath (Get-WindowlessPython -Python $python) -ArgumentList $arguments -WorkingDirectory $script:TrainerRoot

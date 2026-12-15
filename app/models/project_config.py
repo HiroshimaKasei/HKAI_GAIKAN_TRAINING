@@ -45,6 +45,8 @@ class ProjectConfig:
     inspection_region: InspectionRegionConfig = field(default_factory=InspectionRegionConfig)
     preprocessing: PreprocessingConfig = field(default_factory=PreprocessingConfig)
     preprocessing_preview: PreprocessingPreviewState = field(default_factory=PreprocessingPreviewState)
+    # Folder name (under ``runs``) of the run the operator chose to use; empty means the newest run.
+    selected_run: str = ""
 
     @property
     def root_path(self) -> Path:
@@ -78,4 +80,5 @@ class ProjectConfig:
             inspection_region=InspectionRegionConfig.from_dict(payload.get("inspection_region", {})),
             preprocessing=PreprocessingConfig.from_dict(payload.get("preprocessing", {})),
             preprocessing_preview=PreprocessingPreviewState.from_dict(payload.get("preprocessing_preview")),
+            selected_run=str(payload.get("selected_run") or ""),
         )

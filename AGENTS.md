@@ -1,10 +1,10 @@
-# AGENTS.md — AIGaikan Training
+# AGENTS.md — AIGAIKAN Trainer
 
 > Instructions for Codex and other coding agents working in **stefanoKS/aigaikan_training**. Read this file **before** editing. Apply it together with the linked design and safety documents. This is a proposed file; it has not yet been committed to the repository.
 
 ## 1. Product and scope
 
-AIGaikan Training is a Windows 11 / PySide6 desktop application for industrial anomaly-detection model development with Anomalib. The separate `stefanoKS/aigaikan` application operates four hardware-triggered cameras and runs production inference. This repository is **not** the camera/PLC runtime.
+AIGAIKAN Trainer (repository `HiroshimaKasei/HKAI_GAIKAN_TRAINING`, originally `stefanoKS/aigaikan_training`) is a Windows 11 / PySide6 desktop application for industrial anomaly-detection model development with Anomalib. The separate `stefanoKS/aigaikan` application operates four hardware-triggered cameras and runs production inference. This repository is **not** the camera/PLC runtime.
 
 Primary goals: understandable operator/engineer workflow, reproducible model development, valid independent evaluation, and trustworthy portable deployment artifacts. Target UI **1920×1080 physical desktop** (primary) and 1920×1280, including Windows display scaling. The default experience is **Simple mode**: the Home page Quick Train panel must stay sufficient to train a model from one folder of good images. The 120 FPS camera specification is a capture capability, **not** a verified continuous inference requirement. Never assert throughput without hardware evidence.
 
@@ -53,9 +53,14 @@ Primary goals: understandable operator/engineer workflow, reproducible model dev
 - Every visible string needs a Japanese entry in `app/ui/localization.py`. Simple mode hides pages and groups; it must never change project data or training behaviour.
 - UI preferences (language, theme, mode) and the remembered project list are read and written only by `app/main.py` through `SettingsManager`; `MainWindow` defaults to English/Dark/Simple with no remembered projects so tests stay isolated. `app/main.py` also starts the hardware check (`MainWindow.start_hardware_probe`); tests pass a `HardwareInfo` to `set_hardware_info` instead.
 - Listing projects (`app/core/project_library.py`) must stay read-only: never call `ProjectManager.load_project` to build the list, because loading rewrites `project.json`.
+- Charts are painted by the widgets in `app/ui/charts.py` from numbers computed in `app/core/result_charts.py`; do not add a charting library. Good is `series_good`, NG is `series_ng` from `theme_colors`; chart text uses text colours, never a series colour; an unmeasured value is shown as "Not measured", never as zero; every chart has an empty-state sentence.
+- Pages that list or decode images or read run folders (Image Explorer, Compare Models) get their data through `MainWindow._run_quietly` or their own worker pool. Never read thumbnails, manifests or `results.json` files of many runs on the Qt main thread.
 - Decide GPU usability with `app/core/hardware.cuda_architecture_supported`, never by looking for the exact `sm_XY` name in `torch.cuda.get_arch_list()` (RTX 40-series cards report `sm_89`, which no build lists).
 
 ## 6. Training-specific rules
+
+- The **Compare Models** queue (`MainWindow._start_model_comparison`) must only change the model identity (`app/core/model_comparison.configure_for_model`) and must restore the project's own training configuration when it ends. Compared numbers come from each run's final test; keep the on-page notice that a model chosen this way must be confirmed on new images.
+- `ProjectConfig.selected_run` (set by **Use This Model**) names the run shown on Results and used for inference and export. It is cleared when a new run completes and is honoured only when the run still matches the project's inspection region and preprocessing policy.
 
 - Maintain distinct **training**, **calibration**, and **final-test** split roles with manifests, SHA-256 hashes and source provenance.
 - Extend split grouping by capture/lot/session/trigger when available; byte-identical hashes alone do not detect adjacent-frame leakage.
@@ -67,10 +72,20 @@ Primary goals: understandable operator/engineer workflow, reproducible model dev
 
 `app/core/preprocessing_pipeline.py`, `app/models/preprocessing_config.py`, `app/models/image_preprocessing.py`, `app/core/inspection_region.py`, `app/core/decision_score.py`, `app/core/prediction_contract.py`, `app/core/threshold_contract.py`, `app/core/deployment_package.py`, `app/core/superadd_deployment.py` are deployment-sensitive. Eight preprocessing/decision modules were identical at reviewed commits; treat any edit as cross-repository contract work. See `docs/AIGAIKAN_COMPATIBILITY.md`.
 
+## 7a. Installation, launcher and self-update
+
+- The shortcut runs `pythonw -m app.launcher`; `app/main.py` stays directly runnable (`python -m app.main`) without update or loading page.
+- `app/core/updater.py` may only `git fetch` and `git merge --ff-only`. Never add reset, stash, clean, checkout of files, force or rebase: an operator's PC must never lose files to an update. Every outcome that is not an update must still start the installed version.
+- The update source is fixed in `EXPECTED_REPOSITORIES`; do not make it configurable from a project or a settings file.
+- `app/launcher.py` and `app/ui/loading_page.py` must not import torch or anomalib: the loading page has to appear before the heavy imports.
+- Persistent identifiers stay as they are: settings folder `%LOCALAPPDATA%\AnomalibTrainer`, Conda environment `anomalib-trainer`, projects folder `Documents\AnomalibProjects`, `.aigaikan/` (install state, ignored by Git). Renaming any of them needs a migration with tests.
+- PowerShell scripts must run on Windows PowerShell 5.1 (no `&&`, `?:`, `??`; native stderr handled through `Invoke-NativeQuiet` in `scripts/common.ps1`). `.bat` files use CRLF.
+
 ## 8. Minimum checks
 
 - Unit regression: `python -m pytest -q` (on a properly installed compatible environment).
-- UI: `python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_inference_page.py tests/test_results_page.py tests/test_quick_train.py tests/test_projects_and_hardware.py tests/test_ui_localization.py tests/test_ui_layout_matrix.py`.
+- UI: `python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_inference_page.py tests/test_results_page.py tests/test_quick_train.py tests/test_projects_and_hardware.py tests/test_ui_localization.py tests/test_ui_layout_matrix.py tests/test_result_graphs.py tests/test_image_explorer.py tests/test_model_comparison.py`.
+- Installer / launcher / update: `python -m pytest -q tests/test_updater_and_launcher.py tests/test_application_entrypoint.py`; after editing a `.ps1` file also run the installer once for real (`scripts\setup.ps1 -EnvironmentName <scratch name> -AssumeYes -NoShortcut` in a scratch clone).
 - Training safety: `python -m pytest -q tests/test_dataset_manifest.py tests/test_training_worker.py tests/test_quality_metrics.py tests/test_training_controller.py tests/test_threshold_calibrator.py`.
 - Deployment: `python -m pytest -q tests/test_deployment_package.py tests/test_export_service.py tests/test_preprocessing_reference.py`.
 - Real Anomalib / GPU / cross-repo hardware checks are separately gated; skipped smoke tests do not prove production readiness.

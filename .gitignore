@@ -1,4 +1,5 @@
 .venv/
+.aigaikan/
 __pycache__/
 .pytest_cache/
 build/

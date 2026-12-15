@@ -43,3 +43,11 @@
 - Add the Run on (Automatic / GPU / CPU) choice to Home and a start-up hardware check with plain reasons.
 - Fix the GPU compatibility rule so RTX 40-series cards are used; make `scripts/setup.ps1` detect the backend and check the NVIDIA driver.
 - Open: run on RTX 30- and 40-series hardware and on a CPU-only PC; add a device choice for inference.
+
+## Phase 9: AIGAIKAN Trainer (0.3.0)
+- Rename the application to AIGAIKAN Trainer; keep settings, environment and project folder names.
+- One-click installer (`Install AIGAIKAN Trainer.bat`), desktop shortcut, loading page and fast-forward-only automatic update on every start.
+- Results Graphs tab: score histogram with threshold, outcome tiles, ROC curve.
+- Image Explorer page: every image with ground truth, use and model result.
+- Compare Models page: train several models in a queue on the same split, compare them with charts, choose one with Use This Model.
+- Open: run the installer on a PC without Conda, on a CPU-only PC and on RTX 30/40-series hardware; a second untouched test set for confirming a model chosen by comparison; device choice for inference.

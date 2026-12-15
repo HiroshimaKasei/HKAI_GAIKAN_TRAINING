@@ -18,6 +18,14 @@ def test_application_entrypoint_starts_main_window_maximized(tmp_path: Path, mon
     saved_projects: list[list[str]] = []
     project_listeners: list[object] = []
     applied_themes: list[tuple[object, str]] = []
+    loading_events: list[tuple[object, ...]] = []
+
+    class FakeLoadingPage:
+        def set_step(self, step: str, state: str, detail: str = "") -> None:
+            loading_events.append((step, state))
+
+        def finish(self, window: object) -> None:
+            loading_events.append(("finish", window))
 
     class FakeApplication:
         instance: "FakeApplication | None" = None
@@ -126,8 +134,9 @@ def test_application_entrypoint_starts_main_window_maximized(tmp_path: Path, mon
     monkeypatch.setitem(sys.modules, "app.ui.styles", styles_module)
     monkeypatch.setattr(application_main, "configure_logging", lambda: None)
     monkeypatch.setattr(application_main, "_install_title_bar_theming", lambda _application: None)
+    monkeypatch.setattr(application_main, "_show_loading_page", lambda _preferences: FakeLoadingPage())
     monkeypatch.setattr(application_main, "SettingsManager", FakeSettingsManager)
-    monkeypatch.setattr(application_main, "ProjectManager", FakeProjectManager)
+    monkeypatch.setattr(application_main, "_create_project_manager", FakeProjectManager)
 
     assert application_main.main() == 0
     assert FakeWindow.instance is not None
@@ -147,3 +156,11 @@ def test_application_entrypoint_starts_main_window_maximized(tmp_path: Path, mon
     project_listeners[0](["C:/projects/B"])
     assert saved_projects == [["C:/projects/B"]]
     assert FakeWindow.instance.hardware_probe_started_after_show
+    # The loading page follows the start-up and is closed once the window is on screen.
+    assert loading_events == [
+        ("load", "running"),
+        ("load", "done"),
+        ("open", "running"),
+        ("open", "done"),
+        ("finish", FakeWindow.instance),
+    ]

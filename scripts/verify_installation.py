@@ -64,11 +64,6 @@ def main(require_cuda: bool = False) -> int:
     target = Path.home() / "Documents" / "AnomalibProjects"
     target.mkdir(parents=True, exist_ok=True)
     print(f"Project directory OK: {target}")
-    weights_file = Path("weights") / "wide_resnet50_2-default.pth"
-    if weights_file.exists():
-        print(f"Weights OK: {weights_file}")
-    else:
-        print(f"Weights missing: {weights_file}")
     if require_cuda:
         _verify_cuda_support()
     return 0

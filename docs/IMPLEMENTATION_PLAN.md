@@ -4,10 +4,12 @@
 
 **Delivered outside this PR sequence in 0.2.0 (2026-12-14):** Anomalib 2.9.1 / PyTorch 2.14.1 upgrade of the trainer, Quick Train panel and presets, Simple/Advanced mode, Dark/Light theme, one-click EN/日本語, saved UI preferences, result verdict line, labeled-threshold margin, and the result-selection fix. **Delivered in 0.2.1 (2026-12-15):** redesigned project management on Home (current-project card, persistent project list), sun/moon theme button, Run on choice with start-up hardware check, GPU compatibility rule fix for RTX 40-series, `setup.ps1` backend detection and driver check. See `CHANGELOG.md`. Remaining items below still apply; additionally open are the production-runtime re-validation for the upgraded trainer, moving model export off the UI thread, and theming the inspection-region canvas.
 
+**Delivered in 0.3.0 (2026-12-15):** rename to AIGAIKAN Trainer, one-click installer with shortcut, loading page and fast-forward-only automatic update at start, Results Graphs tab, Image Explorer page, Compare Models page with a training queue and Use This Model (`ProjectConfig.selected_run`). No preprocessing, threshold, split or export change.
+
 ## PR 0 — Baseline and UI evidence (no behavior change)
 
 - Verify source commit and pinned dependencies; run existing test suite; report skips.
-- Add a screenshot/layout inspection harness covering eight pages, both languages, target screen/work area and restored window.
+- Add a screenshot/layout inspection harness covering every page (ten since 0.3.0), both languages, target screen/work area and restored window.
 - Save before screenshots and record actual clipping/accessibility defects by page and widget.
 - Establish golden-vector preprocessing and exported-package regressions as baseline.
 - **Gate:** no unintended behavior change; reproducible baseline and documented unsupported CI/hardware checks.

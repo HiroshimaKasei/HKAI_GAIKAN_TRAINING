@@ -1,0 +1,373 @@
+"""Self-update safety, the launcher's start-up decisions and the loading page."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from app import launcher
+from app.core import updater
+
+GIT = shutil.which("git")
+requires_git = pytest.mark.skipif(GIT is None, reason="Git is not installed on this PC")
+
+
+def _git(folder: Path, *arguments: str) -> str:
+    completed = subprocess.run(
+        [GIT, "-C", str(folder), *arguments], capture_output=True, text=True, encoding="utf-8", check=True
+    )
+    return completed.stdout.strip()
+
+
+def _commit(folder: Path, name: str, content: str, message: str) -> None:
+    (folder / name).write_text(content, encoding="utf-8")
+    _git(folder, "add", name)
+    _git(folder, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", message)
+
+
+@pytest.fixture()
+def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, frozenset[str]]:
+    """Return (published repository, installed checkout, allowed origins) for update tests."""
+    monkeypatch.delenv(updater.DISABLE_ENVIRONMENT_VARIABLE, raising=False)
+    upstream = tmp_path / "published"
+    upstream.mkdir()
+    _git(upstream, "init", "--initial-branch=main")
+    _commit(upstream, "program.txt", "version 1\n", "first")
+    installed = tmp_path / "installed"
+    _git(tmp_path, "clone", str(upstream), str(installed))
+    allowed = frozenset({updater.normalize_repository(_git(installed, "remote", "get-url", "origin"))})
+    return upstream, installed, allowed
+
+
+# ------------------------------------------------------------------- updater
+
+
+def test_repository_urls_are_compared_without_scheme_credentials_or_suffix() -> None:
+    expected = "github.com/hiroshimakasei/hkai_gaikan_training"
+    assert updater.normalize_repository("https://github.com/HiroshimaKasei/HKAI_GAIKAN_TRAINING.git") == expected
+    assert updater.normalize_repository("git@github.com:HiroshimaKasei/HKAI_GAIKAN_TRAINING.git") == expected
+    assert updater.normalize_repository("https://someone@github.com/HiroshimaKasei/HKAI_GAIKAN_TRAINING/") == expected
+    assert updater.normalize_repository("ssh://git@github.com/HiroshimaKasei/HKAI_GAIKAN_TRAINING") == expected
+    assert expected in updater.EXPECTED_REPOSITORIES
+    assert updater.normalize_repository("https://github.com/someone-else/HKAI_GAIKAN_TRAINING.git") != expected
+
+
+@requires_git
+def test_up_to_date_checkout_is_left_alone(checkout) -> None:
+    _upstream, installed, allowed = checkout
+
+    result = updater.check_and_update(installed, GIT, allowed)
+
+    assert result.code == updater.UP_TO_DATE
+    assert not result.updated and not result.is_problem
+
+
+@requires_git
+def test_new_commits_are_fast_forwarded(checkout) -> None:
+    upstream, installed, allowed = checkout
+    _commit(upstream, "program.txt", "version 2\n", "second")
+    before = _git(installed, "rev-parse", "--short", "HEAD")
+
+    result = updater.check_and_update(installed, GIT, allowed)
+
+    assert result.code == updater.UPDATED and result.updated
+    assert result.new_commits == 1
+    assert result.previous_revision == before
+    assert result.current_revision == _git(upstream, "rev-parse", "--short", "HEAD")
+    assert (installed / "program.txt").read_text(encoding="utf-8") == "version 2\n"
+
+
+@requires_git
+def test_local_edits_block_the_update_and_are_kept(checkout) -> None:
+    upstream, installed, allowed = checkout
+    _commit(upstream, "program.txt", "version 2\n", "second")
+    (installed / "program.txt").write_text("edited on this PC\n", encoding="utf-8")
+
+    result = updater.check_and_update(installed, GIT, allowed)
+
+    assert result.code == updater.LOCAL_CHANGES and result.is_problem
+    assert (installed / "program.txt").read_text(encoding="utf-8") == "edited on this PC\n"
+
+
+@requires_git
+def test_untracked_files_such_as_projects_do_not_block_the_update(checkout) -> None:
+    upstream, installed, allowed = checkout
+    _commit(upstream, "program.txt", "version 2\n", "second")
+    (installed / "notes.txt").write_text("operator notes\n", encoding="utf-8")
+
+    result = updater.check_and_update(installed, GIT, allowed)
+
+    assert result.code == updater.UPDATED
+    assert (installed / "notes.txt").read_text(encoding="utf-8") == "operator notes\n"
+
+
+@requires_git
+def test_local_commits_are_never_overwritten(checkout) -> None:
+    upstream, installed, allowed = checkout
+    _commit(upstream, "program.txt", "version 2\n", "second")
+    _commit(installed, "local.txt", "local work\n", "local")
+    head = _git(installed, "rev-parse", "HEAD")
+
+    result = updater.check_and_update(installed, GIT, allowed)
+
+    assert result.code == updater.DIVERGED
+    assert _git(installed, "rev-parse", "HEAD") == head
+
+
+@requires_git
+def test_a_checkout_of_another_repository_is_not_updated(checkout) -> None:
+    upstream, installed, _allowed = checkout
+    _commit(upstream, "program.txt", "version 2\n", "second")
+
+    result = updater.check_and_update(installed, GIT)  # the default allow-list: this project's repository
+
+    assert result.code == updater.WRONG_REMOTE
+    assert (installed / "program.txt").read_text(encoding="utf-8") == "version 1\n"
+
+
+@requires_git
+def test_unreachable_origin_starts_the_installed_version(checkout) -> None:
+    upstream, installed, allowed = checkout
+    shutil.rmtree(upstream, onerror=lambda function, path, _info: (os.chmod(path, 0o700), function(path)))
+
+    result = updater.check_and_update(installed, GIT, allowed)
+
+    assert result.code == updater.OFFLINE and result.is_problem
+
+
+@requires_git
+def test_update_can_be_switched_off(checkout, monkeypatch: pytest.MonkeyPatch) -> None:
+    upstream, installed, allowed = checkout
+    _commit(upstream, "program.txt", "version 2\n", "second")
+    (installed / updater.STATE_DIRECTORY_NAME).mkdir()
+    (installed / updater.STATE_DIRECTORY_NAME / updater.DISABLE_FILE_NAME).write_text("", encoding="utf-8")
+
+    assert updater.check_and_update(installed, GIT, allowed).code == updater.DISABLED
+
+    (installed / updater.STATE_DIRECTORY_NAME / updater.DISABLE_FILE_NAME).unlink()
+    monkeypatch.setenv(updater.DISABLE_ENVIRONMENT_VARIABLE, "1")
+    assert updater.check_and_update(installed, GIT, allowed).code == updater.DISABLED
+    assert (installed / "program.txt").read_text(encoding="utf-8") == "version 1\n"
+
+
+@requires_git
+def test_a_folder_inside_another_repository_is_not_treated_as_the_application(checkout) -> None:
+    _upstream, installed, allowed = checkout
+    nested = installed / "nested"
+    nested.mkdir()
+
+    assert updater.check_and_update(nested, GIT, allowed).code == updater.NOT_A_CHECKOUT
+
+
+def test_missing_git_is_reported_not_raised(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(updater.DISABLE_ENVIRONMENT_VARIABLE, raising=False)
+    monkeypatch.setattr(updater, "find_git", lambda: None)
+
+    assert updater.check_and_update(tmp_path).code == updater.NO_GIT
+    assert updater.check_and_update(tmp_path, str(tmp_path / "missing-git.exe")).code == updater.NOT_A_CHECKOUT
+
+
+def test_package_update_is_requested_only_when_pinned_requirements_changed(tmp_path: Path) -> None:
+    requirements = tmp_path / "requirements"
+    requirements.mkdir()
+    (requirements / "cuda.txt").write_bytes(b"torch==2.14.1\nanomalib==2.9.1\n")
+    fingerprint = updater.requirements_fingerprint(tmp_path)
+
+    # Installed by hand (no recorded state): never forced to reinstall.
+    assert not updater.packages_need_update(tmp_path)
+
+    state = tmp_path / updater.STATE_DIRECTORY_NAME
+    state.mkdir()
+    # Windows PowerShell writes this file; a byte-order mark must be accepted.
+    (state / updater.INSTALL_STATE_FILE_NAME).write_text(
+        json.dumps({"requirements_sha256": fingerprint}), encoding="utf-8-sig"
+    )
+    assert not updater.packages_need_update(tmp_path)
+
+    # The same pins checked out with Windows line endings are not a change.
+    (requirements / "cuda.txt").write_bytes(b"torch==2.14.1\r\nanomalib==2.9.1\r\n")
+    assert not updater.packages_need_update(tmp_path)
+
+    (requirements / "cuda.txt").write_bytes(b"torch==2.14.1\nanomalib==2.9.2\n")
+    assert updater.packages_need_update(tmp_path)
+
+
+def test_this_checkout_records_a_fingerprint_for_its_requirement_files() -> None:
+    fingerprint = updater.requirements_fingerprint()
+
+    assert len(fingerprint) == 64
+    assert fingerprint == updater.requirements_fingerprint(updater.application_root())
+    assert (updater.application_root() / "app" / "launcher.py").is_file()
+
+
+# ------------------------------------------------------------------ launcher
+
+
+def test_every_update_outcome_has_a_translated_loading_page_sentence() -> None:
+    from app.ui.loading_page import STATES
+    from app.ui.localization import UiTranslator
+
+    translator = UiTranslator()
+    translator.set_language("ja")
+    codes = {
+        value
+        for name, value in vars(updater).items()
+        if name.isupper() and isinstance(value, str) and name not in {
+            "DISABLE_ENVIRONMENT_VARIABLE", "STATE_DIRECTORY_NAME", "DISABLE_FILE_NAME", "INSTALL_STATE_FILE_NAME",
+        }
+    }
+    assert codes == set(launcher.UPDATE_MESSAGES)
+    for code, (state, english) in launcher.UPDATE_MESSAGES.items():
+        assert state in STATES, code
+        assert translator.text(english) != english, english
+
+    state, sentence = launcher.describe_update(updater.UpdateResult(updater.UPDATED, "abc1234", "def5678", 3), str)
+    assert state == "done" and sentence.endswith("(abc1234 → def5678)")
+    assert launcher.describe_update(updater.UpdateResult("something new"), str)[0] == "warning"
+
+
+def test_restart_and_package_update_commands(tmp_path: Path) -> None:
+    restart = launcher.restart_command(updater.UpdateResult(updater.UPDATED, "abc1234", "def5678", 1))
+
+    assert restart[1:4] == ["-m", "app.launcher", "--no-update"]
+    assert restart[4:] == ["--updated-from", "abc1234", "--updated-to", "def5678"]
+
+    command = launcher.package_update_command(tmp_path)
+    assert command[0] == "powershell.exe"
+    assert command[command.index("-File") + 1] == str(tmp_path / "scripts" / "setup.ps1")
+    assert "-UpdatePackages" in command and "-StartAfter" in command
+    assert command[command.index("-WaitForProcessId") + 1] == str(os.getpid())
+    # The installer prints to a console, so it is given python.exe rather than pythonw.exe.
+    assert Path(command[command.index("-PythonPath") + 1]).name.lower() != "pythonw.exe"
+
+
+def test_installer_scripts_and_shortcuts_exist_and_start_the_launcher() -> None:
+    root = updater.application_root()
+
+    for name in ("Install AIGAIKAN Trainer.bat", "Start AIGAIKAN Trainer.bat", "Create AIGAIKAN Trainer Shortcut.bat"):
+        content = (root / name).read_bytes()
+        assert b"\r\n" in content, f"{name} must keep Windows line endings"
+    assert b"scripts\\setup.ps1" in (root / "Install AIGAIKAN Trainer.bat").read_bytes()
+    assert b"scripts\\run.ps1" in (root / "Start AIGAIKAN Trainer.bat").read_bytes()
+    shortcut = (root / "scripts" / "create_shortcut.ps1").read_text(encoding="utf-8")
+    assert "-m app.launcher" in shortcut
+    assert "aigaikan_training.ico" in shortcut
+    assert (root / "app" / "ui" / "assets" / "aigaikan_training.ico").is_file()
+    setup = (root / "scripts" / "setup.ps1").read_text(encoding="utf-8")
+    # The installer never discards local work to update.
+    assert "reset --hard" not in setup and "clean -fd" not in setup
+
+
+# -------------------------------------------------------------- loading page
+
+
+@pytest.fixture()
+def application():
+    from PySide6.QtWidgets import QApplication
+
+    return QApplication.instance() or QApplication([])
+
+
+def test_loading_page_shows_each_step_and_its_outcome(application) -> None:
+    from app.ui.loading_page import DONE, PENDING, RUNNING, STEP_INSTALL, STEP_LOAD, STEP_OPEN, STEP_UPDATE, WARNING, LoadingPage
+    from app.version import APP_NAME, APP_VERSION
+
+    page = LoadingPage(steps=(STEP_UPDATE, STEP_INSTALL, STEP_LOAD, STEP_OPEN))
+    page.show_centered()
+    application.processEvents()
+
+    assert APP_NAME == "AIGAIKAN Trainer"
+    assert page.steps() == (STEP_UPDATE, STEP_INSTALL, STEP_LOAD, STEP_OPEN)
+    assert all(page.step_state(step)[0] == PENDING for step in page.steps())
+    assert any(APP_VERSION in label.text() for label in page.findChildren(type(page.hint_label)))
+
+    page.set_step(STEP_UPDATE, RUNNING, "Contacting the update server...")
+    assert page.step_state(STEP_UPDATE) == (RUNNING, "Contacting the update server...")
+    page.set_step(STEP_UPDATE, WARNING, "Offline: starting the installed version")
+    page.set_step(STEP_LOAD, DONE)
+    assert page.step_state(STEP_UPDATE)[0] == WARNING
+    assert page.step_state(STEP_LOAD)[0] == DONE
+    assert not page.failed
+
+    page.finish()
+    application.processEvents()
+    assert not page.isVisible()
+
+
+@pytest.mark.parametrize("language", ["en", "ja"])
+@pytest.mark.parametrize("theme", ["dark", "light"])
+def test_loading_page_fits_its_fixed_width_with_the_real_style(application, language: str, theme: str) -> None:
+    """The launcher applies the application style sheet first, which makes the step names much wider."""
+    from app.ui.loading_page import RUNNING, STEP_INSTALL, STEP_LOAD, STEP_OPEN, STEP_UPDATE, WARNING, LoadingPage
+    from app.ui.localization import UiTranslator
+    from app.ui.styles import build_style
+
+    translator = UiTranslator()
+    translator.set_language(language)
+    page = LoadingPage(steps=(STEP_UPDATE, STEP_INSTALL, STEP_LOAD, STEP_OPEN), translator=translator, theme=theme)
+    # Same rules as the application-wide sheet, applied to this page only so other tests are not restyled.
+    page.setStyleSheet(build_style(theme))
+    page.set_step(STEP_UPDATE, WARNING, translator.text("Files changed on this PC: not updated"))
+    page.set_step(STEP_INSTALL, RUNNING, translator.text("Updating program packages... (takes minutes)"))
+    page.show_centered()
+    application.processEvents()
+
+    # Long explanations wrap, so nothing is clipped at the fixed loading-page width.
+    assert page.minimumSizeHint().width() <= page.width()
+    assert page.layout().geometry().right() <= page.rect().right()
+    for _indicator, name, detail in page._steps.values():
+        assert name.width() >= name.minimumSizeHint().width()
+        assert detail.geometry().right() <= detail.parentWidget().rect().right()
+    page.close()
+
+
+def test_loading_page_reports_a_failed_start_in_the_saved_language(application) -> None:
+    from app.ui.loading_page import FAILED, STEP_LOAD, LoadingPage
+    from app.ui.localization import UiTranslator
+
+    translator = UiTranslator()
+    translator.set_language("ja")
+    page = LoadingPage(translator=translator, theme="light")
+    page.show_centered()
+    page.set_step(STEP_LOAD, FAILED)
+    page.show_failure("AIGAIKAN Trainer could not start", "No module named 'torch'")
+    application.processEvents()
+
+    assert page.failed
+    assert page.error_label.isVisible()
+    assert "No module named 'torch'" in page.error_label.text()
+    assert translator.text("AIGAIKAN Trainer could not start") in page.error_label.text()
+    page.close()
+
+
+def test_every_loading_page_colour_has_a_light_theme_value() -> None:
+    from app.ui.styles import DARK_THEME, LIGHT_THEME, theme_colors
+
+    dark, light = theme_colors(DARK_THEME), theme_colors(LIGHT_THEME)
+
+    assert set(dark) == set(light)
+    assert dark["series_good"] != light["series_good"]
+    assert dark["series_ng"] != light["series_ng"]
+
+
+def test_nothing_slow_is_imported_before_the_loading_page_can_appear() -> None:
+    """The launcher imports these modules before it shows the loading page; PyTorch alone costs seconds."""
+    code = (
+        "import sys; import app; import app.launcher; import app.main; import app.ui.loading_page; "
+        "import app.ui.localization; import app.ui.styles; "
+        "print(sorted(name for name in ('torch', 'torchvision', 'anomalib', 'cv2', 'numpy') if name in sys.modules))"
+    )
+    completed = subprocess.run(
+        [sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True, timeout=120
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    assert completed.stdout.strip().splitlines()[-1] == "[]"

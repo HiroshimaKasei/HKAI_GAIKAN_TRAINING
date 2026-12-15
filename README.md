@@ -1,8 +1,8 @@
-# Anomalib Trainer
+# AIGAIKAN Trainer
 
 ## Application purpose
 
-Anomalib Trainer is a Windows desktop application for creating reproducible anomaly-detection training runs from inspection images. PatchCore, PaDiM, Dinomaly-DINOv2, and Dinomaly-DINOv3 have validated training paths; AnomalyDINO and SuperSimpleNet remain explicitly experimental. SuperADD and EfficientAD have passed real-checkpoint Torch export, reload, score, map, and decision-parity validation. Promotion requires that real integration evidence for the exact configuration; unit tests alone are not production evidence.
+AIGAIKAN Trainer is a Windows desktop application for creating reproducible anomaly-detection training runs from inspection images with Anomalib. It is installed with one double-click, updates itself every time it is started from its shortcut, and lets an operator train a model, look at every image and its result, read the outcome as graphs and compare different models side by side. PatchCore, PaDiM, Dinomaly-DINOv2, and Dinomaly-DINOv3 have validated training paths; AnomalyDINO and SuperSimpleNet remain explicitly experimental. SuperADD and EfficientAD have passed real-checkpoint Torch export, reload, score, map, and decision-parity validation. Promotion requires that real integration evidence for the exact configuration; unit tests alone are not production evidence.
 
 ## Quick start: train a model in three steps
 
@@ -30,7 +30,7 @@ Quick Train only fills in the same project settings the detailed pages edit. **O
 
 Three one-click switches sit in the application header:
 
-- **Simple / Advanced** – Simple (the default) shows only Home / Projects, Training, Results and Inference, and hides the Deployment Decision Revision group and the Threshold Preview and Benchmark tabs. Advanced shows all eight pages and every setting. Switching never changes project data.
+- **Simple / Advanced** – Simple (the default) shows Home / Projects, Training, Results, Image Explorer, Compare Models and Inference, and hides the Deployment Decision Revision group and the Threshold Preview and Benchmark tabs. Advanced shows all ten pages and every setting. Switching never changes project data.
 - **☀ / ☾ symbol** – one button that switches the colour theme of the whole application, including dialogs and (on Windows) title bars. It shows a sun while the dark theme is active and a moon while the light theme is active; the tooltip names the theme a click switches to.
 - **EN / 日本語** – switches the display language immediately. Project data, model identifiers and file contents are not translated.
 
@@ -43,7 +43,9 @@ The layout target is a 1920×1080 display. 1920×1280, 1600×900 and 1280×800 w
 - `[placeholder]` Home / Projects
 - `[placeholder]` Dataset import and validation
 - `[placeholder]` Training progress and logs
-- `[placeholder]` Results gallery and metrics
+- `[placeholder]` Results graphs, gallery and metrics
+- `[placeholder]` Image Explorer
+- `[placeholder]` Compare Models
 - `[placeholder]` Inference page
 
 ## Supported Windows versions
@@ -53,15 +55,17 @@ The layout target is a 1920×1080 display. 1920×1280, 1600×900 and 1280×800 w
 
 ## Environment requirements
 
-- Miniconda or Anaconda. The setup and run scripts use Conda from `PATH`, and otherwise look in the usual install locations (`%ProgramData%\miniconda3`, `%UserProfile%\miniconda3`, the Anaconda equivalents).
-- PowerShell 5.1+ or PowerShell 7+
-- Python 3.11 (created by the setup script)
+- Windows 10 or 11, 64-bit, about 15 GB of free disk space for the GPU build
+- Git for Windows (needed for the automatic update)
+- Miniconda or Anaconda, **or** Python 3.11 from python.org. With Conda the installer creates the `anomalib-trainer` environment; without it, it creates a `.venv` folder inside the application folder. Conda is found on `PATH` and in its usual install locations.
+- PowerShell 5.1+ (part of Windows) or PowerShell 7+
+- For GPU training: an NVIDIA graphics card and a current NVIDIA driver (see [CPU or GPU, and supported graphics cards](#cpu-or-gpu-and-supported-graphics-cards))
 
 Pinned runtime, as installed by `requirements/`:
 
 | Package | Version |
 | --- | --- |
-| anomalib | 2.9.1 |
+| anomalib | 2.9.1 (the newest release on PyPI when 0.3.0 was prepared, 2026-12-15) |
 | torch / torchvision | 2.14.1 / 0.29.1 (CUDA 13.0, CUDA 12.6 or CPU build) |
 | PySide6 | 6.7.2 |
 | numpy / pandas / Pillow | 2.4.6 / 3.1.2 / 13.0.0 |
@@ -70,51 +74,95 @@ Pinned runtime, as installed by `requirements/`:
 
 The application refuses to train with any other Anomalib version. This combination was verified on Windows 11 with an NVIDIA GeForce RTX 5060 (see `docs/TEST_MATRIX.md`); the CPU and CUDA 12.6 builds install from the same pins but have not been run on hardware.
 
-## Conda installation
+## Installation
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
-```
-
-Without `-Backend` the script detects the hardware: a PC with an NVIDIA GPU gets the matching CUDA build, any other PC gets the CPU build. To force one:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Backend cuda
-```
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Backend cpu
-```
-
-The setup script installs the PyTorch 2.14.1 CUDA 13.0 build (`requirements/cuda.txt`),
-which supports RTX 20-series and newer GPUs including the RTX 30-, 40- and 50-series. GTX 900/1000-series
-and older Quadro cards are not supported by CUDA 13.0 builds; for those the script
-selects `requirements/cuda-legacy.txt` (CUDA 12.6). The script warns when the installed NVIDIA
-driver is older than the selected build needs (580 for CUDA 13.0, 525 for CUDA 12.6), and CUDA setup verifies that the
-installed PyTorch supports the active GPU architecture before it completes. The
-first training run of a model downloads its pretrained backbone weights unless
-they are already cached.
-
-EfficientAD uses a fixed training batch size of one and defaults to 100 trainable epochs in the UI. Its first training run also needs Anomalib's pretrained teacher weights and ImageNette reference images. A source checkout reuses `datasets\imagenette` when present; an installed build downloads ImageNette into `%LOCALAPPDATA%\AIGAIKAN Trainer\datasets\imagenette`. Set `AIGAIKAN_EFFICIENTAD_IMAGENETTE_DIR` to use a prepared offline copy in another location.
-
-## GitHub installation
+1. Get the application folder with Git (this is what makes the automatic update possible):
 
 ```powershell
 git clone https://github.com/HiroshimaKasei/HKAI_GAIKAN_TRAINING.git
-cd HKAI_GAIKAN_TRAINING
+```
+
+2. Open the folder and double-click **`Install AIGAIKAN Trainer.bat`**.
+
+The installer explains each step in its window and ends with `INSTALLATION COMPLETE` and a list of anything that needs attention. It:
+
+| Step | What it does |
+| --- | --- |
+| Checks this PC | 64-bit Windows, free disk space, a warning when the installation folder path is very long |
+| Checks Git | finds Git (offers to install it with `winget` when that is available), confirms the folder is a checkout of this repository and signs in to GitHub once so later updates need no password |
+| Prepares Python | creates the `anomalib-trainer` Conda environment, or a `.venv` folder from Python 3.11 when Conda is not installed |
+| Chooses the PyTorch build | GPU build when an NVIDIA GPU is present (CUDA 13.0, or CUDA 12.6 for GTX 900/1000-series cards), CPU build otherwise; warns when the NVIDIA driver is too old (580 for CUDA 13.0, 525 for CUDA 12.6) |
+| Installs the packages | the exact versions pinned in `requirements/` (several GB the first time) |
+| Verifies the installation | imports every package and checks that the GPU can really be used |
+| Downloads pretrained weights | for the Standard (recommended) and Quick check models, so the first training does not wait for a download |
+| Records the installation | `.aigaikan\install_state.json` (which Python is used, which packages were installed) |
+| Creates the shortcuts | **AIGAIKAN Trainer** on the desktop and in the Start menu |
+
+Running the installer again is safe: it repairs or completes an existing installation and never deletes projects.
+
+The same installer from a terminal, with its options:
+
+```powershell
 powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 ```
 
+| Option | Meaning |
+| --- | --- |
+| `-Backend auto` / `cuda` / `cpu` | choose the PyTorch build instead of detecting it |
+| `-EnvironmentType auto` / `conda` / `venv` | choose how Python is installed |
+| `-EnvironmentName <name>` | name of the Conda environment (default `anomalib-trainer`) |
+| `-Recreate` | delete and rebuild the Python environment |
+| `-AllWeights` | also download the weights of the High accuracy and PatchCore models |
+| `-NoWeights` | do not download weights now |
+| `-NoShortcut` | do not create shortcuts |
+| `-AssumeYes` | answer yes to every question (unattended installation) |
+
+To create the shortcuts again later, double-click **`Create AIGAIKAN Trainer Shortcut.bat`**.
+
+EfficientAD uses a fixed training batch size of one and defaults to 100 trainable epochs in the UI. Its first training run also needs Anomalib's pretrained teacher weights and ImageNette reference images. A source checkout reuses `datasets\imagenette` when present; an installed build downloads ImageNette into `%LOCALAPPDATA%\AIGAIKAN Trainer\datasets\imagenette`. Set `AIGAIKAN_EFFICIENTAD_IMAGENETTE_DIR` to use a prepared offline copy in another location.
+
+## Starting the application and automatic updates
+
+Double-click the **AIGAIKAN Trainer** shortcut on the desktop (or `Start AIGAIKAN Trainer.bat` in the application folder). A loading page appears at once and shows four steps:
+
+| Step | What happens |
+| --- | --- |
+| Checking for updates | asks GitHub whether a newer version exists |
+| Installing the update | downloads it and restarts the application on the new version; when the update changed the pinned packages, a console window installs them first and then starts the application |
+| Loading the application | loads the program (the slow part of every start) |
+| Opening the screen | shows the main window and closes the loading page |
+
+The update is deliberately cautious. It only ever moves forward to the newest version of the branch that was installed; it never resets, overwrites or deletes anything. If it cannot update, the loading page says why and the **installed version starts anyway**:
+
+| Loading page says | Meaning | What to do |
+| --- | --- | --- |
+| Up to date | the newest version is installed | nothing |
+| Updated (old → new) | a newer version was installed just now | nothing |
+| Offline: starting the installed version | GitHub could not be reached | check the network; the next start tries again |
+| Files changed on this PC: not updated | program files in the application folder were edited | call an engineer; projects and settings are not program files and never cause this |
+| Not updated (call an engineer) | this PC has program changes of its own that GitHub does not have | call an engineer |
+| Git is not installed: not updated | Git is missing | run `Install AIGAIKAN Trainer.bat` |
+| No update source | the folder is not a Git checkout of this repository | install by `git clone` as described above |
+| Automatic update is off | updates were switched off on this PC | see below |
+
+To switch the automatic update off on one PC, create an empty file `.aigaikan\no_update` in the application folder (delete it to switch updates on again), or set the environment variable `AIGAIKAN_TRAINER_NO_UPDATE=1`.
+
+Only one copy of the application runs at a time; a second double-click says so instead of starting a second update. If the application cannot start at all, the loading page shows the reason; the log of a start from the shortcut is `%LOCALAPPDATA%\AnomalibTrainer\logs\launcher.log`.
+
+`%LOCALAPPDATA%\AnomalibTrainer`, the `anomalib-trainer` environment name and `Documents\AnomalibProjects` keep their original names so that existing settings and projects are found after the rename to AIGAIKAN Trainer.
+
 ## Running from source
+
+For development or troubleshooting, with the console and its log visible:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -Console
+```
+
+Add `-NoUpdate` to skip the update check. Without the launcher (no loading page, no update):
 
 ```powershell
 conda run --live-stream -n anomalib-trainer python -m app.main
-```
-
-or
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\run.ps1
 ```
 
 ## Managing projects
@@ -251,7 +299,15 @@ Before staging a run snapshot, deterministic model-ready image tiles are cached 
 
 ## Reading the results
 
-The Results page shows:
+The Results page opens on the **Graphs** tab, directly under the one-line verdict:
+
+- **Final-Test Scores** – a histogram of the anomaly scores of the final-test images, good images in teal and defect images in red, with the decision threshold as a dashed line. Everything right of the line is judged NG. The model separates well when the two colours do not overlap; a good bar right of the line is a false alarm and a defect bar left of it is a missed defect. Hover a bar for its score range and counts.
+- **Final-Test Outcome** – four tiles: good images passed, defects detected, false alarms and missed defects, each as `count / total`. A tick means that number is as good as it can be; a cross marks a real problem.
+- **Detection Curve (ROC)** – detection rate against false-alarm rate over every possible threshold, with AUROC (1.0 = fully separated, 0.5 = chance) and a dot at the current threshold.
+
+The graphs are drawn from the predictions stored with the run (or with the selected threshold revision); nothing is re-evaluated. Without defect images in the final test the defect tiles stay empty, the ROC curve is replaced by an explanation, and the page says that defect detection is not measured.
+
+The **Overview** and **Detailed Results** tabs show:
 
 - a one-line verdict at the top (`PASS`, `FAIL`, `NOT VERIFIED` or needs review) with the number of defects detected and good images passed in the final test. The same text is shown on the Home page. It summarises the recorded quality status; it is not a factory qualification.
 - final-test predictions with source path, dataset role, ground truth, prediction, score, threshold, and correctness
@@ -260,9 +316,44 @@ The Results page shows:
 - an active, immutable image/pixel threshold revision. Creating a revision regenerates labels, masks, contours, and visual artifacts from saved postprocessed continuous maps without running a model. Original `results.json` and final-test artifacts remain unchanged. `active_threshold_revision.json` selects a checksummed revision; the revision CSV and artifact directory are stored under `threshold_revisions`.
 - anomaly maps rendered with a fixed unit-interval color transform. The continuous map is retained unchanged, valid-ROI masks are saved with it, and padded or invalid pixels remain transparent in heatmaps and unchanged in overlays.
 - `NOT VERIFIED` and the prominent warning `NO GENUINE NG TEST DATA. DEFECT-DETECTION PERFORMANCE HAS NOT BEEN VERIFIED.` when no genuine NG final-test data exists. NG detection, escape, AUROC, precision, recall, and F1 are then `NOT MEASURED`.
-- filterable result rows plus CSV/JSON export, result-folder access, and multi-run comparison. Direct quality comparisons require identical complete source split manifests and inspection ROI hashes.
+- filterable result rows plus CSV/JSON export and result-folder access. **Explore Images** opens the [Image Explorer](#image-explorer) on the final-test images, and **Compare Models** opens the [comparison page](#comparing-models).
 
 AUROC and F1 are supplementary ranking metrics. An escaped NG is always treated as the primary quality failure.
+
+## Image Explorer
+
+The **Image Explorer** page shows every image of the open project as a thumbnail.
+
+- **OK / NG badge** – the ground truth: the folder the image was put in (good folders are OK, defect folders are NG).
+- **✓ / ✕ mark** – for images in the final test of the displayed run: whether the model's decision matched the ground truth.
+- **Filters** – ground truth (good / defect), how the displayed run used the image (training, threshold calibration, final test, not used) and result (correct, false alarm, missed defect, not tested), plus a file-name search. The line above the thumbnails counts good, defect, tested, false-alarm and missed images.
+- **Selected Image** – the large preview with **Original**, **Heat map**, **Overlay** and **Defect mask** views (a view is disabled when the image has no such file), and below it the file, folder, ground truth, use, model decision with score and threshold, result and image size. **Open Image Folder** shows the file's folder in File Explorer.
+
+A defect mask is matched by name: `image.png` or `image_mask.png` in the masks folder. Use and results come from the run shown on the Results page (its frozen `dataset_manifest.json` and stored predictions); before any training only the ground truth is known. Thumbnails are loaded in the background, so large folders stay responsive. The page only reads files; it never changes or moves an image.
+
+## Comparing models
+
+The **Compare Models** page answers "which model works best on my parts?".
+
+1. **Train Models to Compare** – tick the models and click **Train Selected Models**. They are trained one after another on the project's images with the same split, threshold settings and acceptance limits; only the model changes. **Stop After Current Model** drops the models that have not started. A model that cannot be trained is skipped and named at the end. When the comparison finishes, the project's own model setting is put back.
+
+| Model | Notes |
+| --- | --- |
+| PaDiM | trains in seconds, also on CPU; a good baseline |
+| PatchCore | strong accuracy, needs more memory |
+| SuperADD (DINOv3 Small+) | the Standard Quick Train model; Torch export |
+| SuperADD (DINOv3 Base) | the High accuracy Quick Train model; slower |
+| AnomalyDINO | experimental in this application |
+| EfficientAD | trained over many epochs: much slower; downloads reference data the first time |
+| Dinomaly (DINOv2) | thousands of training steps: expect a long run |
+
+2. **Compare Results** – the ticked runs (by default the newest run of each model) are drawn as four bar charts: defects detected, false alarms on good images, training time and inspection time per image. Below the charts every completed run of the project is listed with its defects detected, false alarms, AUROC, training time, inspection time and verdict; tick or untick a row to change what is compared.
+
+A banner states whether the comparison is fair: the ticked runs must have used the same images, the same split, the same inspection region and the same project preprocessing settings (compared through the hashes stored with each run). Runs that differ are still shown, with a warning. A value that was not measured (for example defect detection without defect images) is shown as **Not measured**, never as zero.
+
+**Use This Model** makes the selected run the project's model: it is shown on the Results page, used by Test New Images and export, remembered when the project is reopened, and its model becomes the one trained next time. A run trained with a different inspection region or preprocessing than the project has now cannot be chosen. Training a model again afterwards shows the new run.
+
+The numbers come from each run's final-test images. Choosing a model because it scored best on them uses the final test for a development decision, so confirm the chosen model on new images that no model has seen before relying on it (see `docs/TRAINING_CORRECTNESS.md`).
 
 ## Model export
 
@@ -426,13 +517,13 @@ iscc installer\AnomalibTrainer.iss
 
 ## Offline installation
 
-Use the weight download step before packaging:
+Pretrained backbone weights are downloaded from the Hugging Face hub into the user's cache (`%USERPROFILE%\.cache\huggingface\hub`). The installer fetches the weights of the Standard and Quick check models; to fetch every model offered by Quick Train and PatchCore as well:
 
 ```powershell
-conda run --live-stream -n anomalib-trainer python scripts\download_weights.py
+conda run --live-stream -n anomalib-trainer python scripts\download_weights.py --all
 ```
 
-Then copy the built `release\` artifacts to the target PC.
+For a PC without internet access, run this on a connected PC with the same installation and copy the cache folder to the same location on the target PC. A PC that is offline also cannot update itself; it starts the installed version.
 
 ## Common errors
 
@@ -457,9 +548,15 @@ The **Run on** card on the Home page states the reason. The usual ones:
 
 ### Missing model weights
 
-- run `conda run --live-stream -n anomalib-trainer python scripts\download_weights.py`
-- verify that `weights\wide_resnet50_2-default.pth` exists
-- if internet access is blocked, download the weights on a connected PC and copy them into the `weights` folder
+- run `conda run --live-stream -n anomalib-trainer python scripts\download_weights.py --all`; it lists each model and whether its weights are ready
+- if internet access is blocked, download the weights on a connected PC and copy `%USERPROFILE%\.cache\huggingface\hub` to the same location on this PC
+
+### The application does not start from the shortcut
+
+- read the reason on the loading page, then `%LOCALAPPDATA%\AnomalibTrainer\logs\launcher.log`
+- run `powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -Console` to see the log while it starts
+- double-click `Install AIGAIKAN Trainer.bat` to repair the installation; projects are not touched
+- if the shortcut points to a Python that no longer exists, double-click `Create AIGAIKAN Trainer Shortcut.bat`
 
 ### PyTorch DLL issues
 
@@ -467,7 +564,7 @@ The **Run on** card on the Home page states the reason. The usual ones:
 - rerun `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Backend cpu` or replace `cpu` with `cuda`
 - verify VC++ runtime availability on the target machine
 - do not mix CPU and CUDA PyTorch builds in one environment; uninstall `torch` and `torchvision` before switching backends
-- PySide6 6.7.2 ships an older `msvcp140.dll` than PyTorch 2.14 needs. `app/runtime_libraries.py` loads the newest installed copy when the `app` package is imported, so always start the application through `python -m app.main` or `scripts\run.ps1`. A script that imports PySide6 before `app` can fail with `WinError 1114` on `c10.dll`.
+- PySide6 6.7.2 ships an older `msvcp140.dll` than PyTorch 2.14 needs. `app/runtime_libraries.py` loads the newest installed copy when the `app` package is imported, so always start the application through the shortcut, `scripts\run.ps1`, `python -m app.launcher` or `python -m app.main`. A script that imports PySide6 before `app` can fail with `WinError 1114` on `c10.dll`.
 
 ## Developer architecture
 
@@ -481,6 +578,11 @@ The **Run on** card on the Home page states the reason. The usual ones:
 - `app/runtime_libraries.py`: C++ runtime preload required by PyTorch on Windows
 - `app/core/project_library.py`: read-only project summaries for the Home page list; `app/core/hardware.py` and `app/workers/hardware_probe.py`: GPU compatibility rule and the start-up hardware check
 - `app/ui/theme_icons.py`: the sun and moon theme symbols; `app/ui/elided_label.py`: path labels that shorten instead of clipping
+- `app/launcher.py`: what the shortcut starts (loading page, update, hand-over to `app/main.py`); `app/core/updater.py`: the fast-forward-only self-update; `app/ui/loading_page.py`: the loading page
+- `scripts/setup.ps1`, `scripts/run.ps1`, `scripts/create_shortcut.ps1`, `scripts/common.ps1`: installer, starter and shortcut scripts behind the three `.bat` files
+- `app/core/result_charts.py` and `app/ui/charts.py`: the numbers behind the result graphs and the chart widgets
+- `app/core/image_explorer.py` and `app/ui/pages/explorer_page.py`: the Image Explorer
+- `app/core/model_comparison.py` and `app/ui/pages/compare_page.py`: the model list, fairness check and page for comparing models
 
 See `docs/ARCHITECTURE_MAP.md` for the full module map.
 

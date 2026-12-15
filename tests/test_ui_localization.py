@@ -97,11 +97,13 @@ def test_japanese_translation_covers_all_static_visible_ui_text() -> None:
     settings = SettingsManager()
     window = MainWindow(settings, ProjectManager(settings.default_projects_directory()))
     technical_values = {
-        "-", "0", "00:00:00", "0.1%", "0.5%", "1.0%", "ANOMALIB TRAINER", "PatchCore", "PaDiM",
+        "-", "0", "00:00:00", "0.1%", "0.5%", "1.0%", "AIGAIKAN TRAINER", "PatchCore", "PaDiM",
         "AnomalyDINO", "SuperADD", "EfficientAD", "SuperSimpleNet", "Dinomaly (DINOv2)", "Dinomaly (DINOv3)",
         "CPU", "GPU", "CUDA", "FP32", "auto", "legacy unversioned", "run manifest",
         # Language names stay in their own language, and step numbers are digits.
         "EN", "日本語", "1", "2", "3",
+        # Result marks on the outcome tiles, and the model names offered for comparison.
+        "✓", "✕", "SuperADD (DINOv3 Small+)", "SuperADD (DINOv3 Base)", "AUROC",
     }
     sources = _static_text_sources(window)
     window.set_ui_language("ja")

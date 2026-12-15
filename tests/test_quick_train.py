@@ -228,7 +228,7 @@ def test_simple_mode_shows_only_the_pages_needed_to_train(application, window: M
         for index, (title, _page) in enumerate(window.PAGE_DEFINITIONS)
         if not window.navigation.item(index).isHidden()
     ]
-    assert visible == ["Home / Projects", "Training", "Results", "Inference"]
+    assert visible == ["Home / Projects", "Training", "Results", "Image Explorer", "Compare Models", "Inference"]
     assert window.results_page.revision_group.isHidden()
     assert not window.inference_page.section_tabs.isTabVisible(1)
     assert not window.inference_page.section_tabs.isTabVisible(2)

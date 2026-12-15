@@ -1,15 +1,22 @@
-# Architecture and current workflow — reviewed 2026-10-29, updated 2026-12-15 for 0.2.1
+# Architecture and current workflow — reviewed 2026-10-29, updated 2026-12-15 for 0.3.0 (AIGAIKAN Trainer)
 
 Repository: `stefanoKS/aigaikan_training` main commit `2d714dbaec28aac21b509f49a301366f52ce780d`. This guide reflects a static GitHub source review, not a live hardware run.
 
 ## Boundaries
 
 - `app/__init__.py` + `app/runtime_libraries.py`: preload the newest installed MSVC C++ runtime before Qt or PyTorch is imported (PySide6 6.7.2 bundles an older `msvcp140.dll` than PyTorch 2.14 accepts).
-- `app/main.py`: Qt startup, saved UI preferences (language, theme, mode) and remembered projects, theme and title-bar styling, maximized main window, start of the hardware check.
+- `app/launcher.py`: what the shortcut starts (`pythonw -m app.launcher`). Shows the loading page, runs the update check on a thread, restarts itself after an update or hands over to `scripts/setup.ps1 -UpdatePackages` when the pinned packages changed, then calls `app.main.main(application, loading)`. Imports neither torch nor anomalib. One instance at a time (`QLockFile`).
+- `app/core/updater.py`: fast-forward-only self-update from the fixed repository (`check_and_update` → `UpdateResult` with a code such as `UP_TO_DATE`, `UPDATED`, `OFFLINE`, `LOCAL_CHANGES`, `DIVERGED`, `WRONG_REMOTE`, `DISABLED`), requirement fingerprint and install state (`.aigaikan/install_state.json`). Pure Python + `git`; no Qt.
+- `app/ui/loading_page.py`: frameless loading page with the four start-up steps and a failure view.
+- `scripts/setup.ps1` (installer and package updater), `scripts/run.ps1` (starter), `scripts/create_shortcut.ps1`, `scripts/common.ps1` (shared: locate Conda/Python/Git, quiet native calls); `Install / Start / Create ... Shortcut` `.bat` files in the repository root call them.
+- `app/main.py`: Qt startup (`create_application`), saved UI preferences (language, theme, mode) and remembered projects, theme and title-bar styling, maximized main window, start of the hardware check. Runs with or without the launcher.
 - `app/ui/styles.py`: dark style sheet (source of truth), derived light style sheet, palettes, `apply_theme`. `app/ui/window_chrome.py`: Windows title-bar theme for the main window and dialogs.
 - `app/ui/localization.py`: English/Japanese translation tables and the runtime translator.
 - `app/ui/main_window.py`: page navigation, project state, signals, UI orchestration (~1,823 lines at review); reduce orchestration coupling incrementally.
-- `app/ui/pages/`: Home (Quick Train panel + projects), Dataset, Inspection Region, Preprocess Images, Training Configuration, Training, Results, Inference. Simple mode shows only Home, Training, Results and Inference; page indices never change.
+- `app/ui/pages/`: Home (Quick Train panel + projects), Dataset, Inspection Region, Preprocess Images, Training Configuration, Training, Results, Image Explorer, Compare Models, Inference (indices 0-9 in that order). Simple mode shows Home, Training, Results, Image Explorer, Compare Models and Inference; switching modes never changes page indices.
+- `app/core/result_charts.py`: pure functions behind the graphs (`outcome_counts`, `score_histogram` with the threshold on a bin edge, `roc_points`, `area_under_curve`, `nice_ticks`). `app/ui/charts.py`: QPainter chart widgets (`ScoreHistogramChart`, `RocChart`, `BarComparisonChart`, `OutcomeTiles`) that take their colours from `theme_colors`.
+- `app/core/image_explorer.py`: read-only image list for the explorer (`collect_project_images`, `read_manifest_roles`, `attach_run`, `filter_images`, `count_images`). `app/ui/pages/explorer_page.py`: list model with background thumbnail decoding, filters, preview with original / heat map / overlay / mask views.
+- `app/core/model_comparison.py`: the models offered for comparison and `configure_for_model`, run summaries read from run folders (`list_project_runs`, `ComparedRun`), `same_data_basis`. `app/ui/pages/compare_page.py`: model check-list, queue controls, charts and run table.
 - `app/core/training_presets.py`: the Quick Train presets (Standard, High accuracy, Quick check) and their mapping onto `TrainingConfig`.
 - `app/core/project_library.py`: read-only `ProjectSummary` list for Home, built from the projects folder plus remembered project folders. It parses `project.json` directly and never calls `ProjectManager.load_project`, which would rewrite the file.
 - `app/core/hardware.py`: `cuda_architecture_supported` (the one GPU compatibility rule, shared by the training service, the installation check and the UI), `HardwareInfo`, `classify`, `describe_hardware`. `app/workers/hardware_probe.py`: prints one `HardwareInfo` JSON line; `MainWindow.start_hardware_probe` runs it in a `QProcess` so the window never initialises CUDA itself.
@@ -38,6 +45,16 @@ Quick Train adds no second training path: from step 2 onward it is the workflow 
 ## Project management on Home
 
 `MainWindow._refresh_project_summary` shows the open project (from memory, so an unsaved status is current) in the **Current Project** card and rebuilds the **Projects** list from `list_projects(default_root, remembered paths)`. Opening a project moves it to the front of the remembered list and emits `recent_projects_changed`, which `app/main.py` persists. A remembered folder that no longer holds a readable `project.json` is listed as missing and can be removed from the list; no project file is ever deleted or modified by the list.
+
+## Start-up
+
+`shortcut → pythonw -m app.launcher → LoadingPage → updater.check_and_update (thread) → [restart on UPDATED | setup.ps1 -UpdatePackages when requirements changed] → app.main.main(application, loading) → MainWindow → loading.finish()`. Every non-update outcome continues to the installed version. `python -m app.main` skips the launcher steps.
+
+## Looking at results
+
+- **Graphs tab (Results):** `ResultsPage._refresh_graphs` feeds the displayed predictions and threshold (run or selected threshold revision) to `result_charts` and the chart widgets. Nothing is recomputed by a model.
+- **Image Explorer:** `MainWindow._refresh_explorer` collects the project's image folders and the displayed run's `dataset_manifest.json` roles and predictions in the background, then `ExplorerPage.set_images`. Ground truth is the folder role; use and outcome come from the run.
+- **Compare Models:** `MainWindow._refresh_compare_page` lists the project's completed runs in the background. `_start_model_comparison` queues models; each is trained through `_start_training` with `configure_for_model(project.training, model)`, the next one starts from `_training_completed` / `_training_failed`, cancel ends the queue, and `_finish_model_comparison` restores the saved training configuration. `_use_compared_run` validates a run against the project and stores `ProjectConfig.selected_run`, which `_load_latest_results` and `_load_default_inference_run` prefer over the newest run.
 
 ## Actual workflow
 

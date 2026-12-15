@@ -14,10 +14,6 @@ Remove-Item build, dist, release -Recurse -Force -ErrorAction SilentlyContinue
 if ($LASTEXITCODE -ne 0) {
     throw "Tests failed. Build cancelled."
 }
-& $conda.Source run --name $EnvironmentName python scripts/download_weights.py
-if ($LASTEXITCODE -ne 0) {
-    throw "PatchCore weight download failed. Build cancelled."
-}
 & $conda.Source run --name $EnvironmentName python -m PyInstaller --noconfirm AnomalibTrainer.spec
 if ($LASTEXITCODE -ne 0) {
     throw "PyInstaller build failed."

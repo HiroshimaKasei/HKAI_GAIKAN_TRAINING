@@ -6,15 +6,15 @@ The first column is **physical monitor size** and may not equal Qt logical size 
 
 | Physical monitor / window | Scale | Languages | Main focus |
 | --- | --- | --- | --- |
-| 1920×1080 | 100%, 125% | EN, JA | Primary target since 0.2.0; all eight pages, header toggles, Quick Train panel, bottom toolbar, scrolling |
-| 1920×1280 | 100% | EN, JA | All eight pages |
+| 1920×1080 | 100%, 125% | EN, JA | Primary target since 0.2.0; all ten pages, header toggles, Quick Train panel, bottom toolbar, scrolling |
+| 1920×1280 | 100% | EN, JA | All ten pages |
 | 1920×1280 | 125% | EN, JA | Labels, controls, preview minimum height |
 | 1920×1280 | 150% | EN, JA | Small logical work area; accessibility |
 | 1600×900 | 100%, 125% | EN, JA | Fallback responsive layout |
 | 1280×800 | 100% | EN, JA | Minimum reasonable window, controls scrollable |
 | 2560×1440 | 150% | EN | Scaling and saved splitter restoration |
 
-Run the matrix in Advanced mode (all eight pages) and check Home, Training, Results and Inference in Simple mode. Check both the Dark and the Light theme; `scripts/capture_ui_matrix.py --theme dark|light` captures either.
+Run the matrix in Advanced mode (all ten pages) and check Home, Training, Results, Image Explorer, Compare Models and Inference in Simple mode. Check both the Dark and the Light theme; `scripts/capture_ui_matrix.py --theme dark|light` captures either.
 
 Test long paths with Japanese characters and spaces, long error strings, no project, sparse/huge dataset, zero NG, finished run, failed run, busy training, cancelled training and missing dependent runtime.
 
@@ -43,7 +43,9 @@ Test long paths with Japanese characters and spaces, long error strings, no proj
 
 ### UI-only gate
 
-`python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_results_page.py tests/test_inference_page.py tests/test_inspection_region_page.py tests/test_ui_localization.py tests/test_quick_train.py tests/test_projects_and_hardware.py tests/test_workflow_sections.py tests/test_application_entrypoint.py tests/test_ui_layout_matrix.py`
+`python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_results_page.py tests/test_inference_page.py tests/test_inspection_region_page.py tests/test_ui_localization.py tests/test_quick_train.py tests/test_projects_and_hardware.py tests/test_workflow_sections.py tests/test_application_entrypoint.py tests/test_ui_layout_matrix.py tests/test_result_graphs.py tests/test_image_explorer.py tests/test_model_comparison.py tests/test_updater_and_launcher.py`
+
+`tests/test_result_graphs.py` covers the numbers behind the graphs (outcome counts, histogram bins with the threshold on a bin edge, a hand-computed ROC curve and AUROC, no curve without both classes), the chart widgets in both themes, their empty states, and the Results page (graphs built from stored predictions only, no invented defect evidence, tab area as tall as the shown tab). `tests/test_image_explorer.py` covers ground truth from folders, manifest roles, outcomes, filters and the page with background thumbnails. `tests/test_model_comparison.py` covers the model list, `configure_for_model`, run summaries, the fairness check, the page, the training queue (order, a failed model is skipped, cancel, the project setting is restored) and **Use This Model** including `selected_run` persistence. `tests/test_updater_and_launcher.py` covers the updater against real local Git repositories (up to date, fast-forward, local changes, diverged history, offline, wrong remote, switched off), the launcher's restart and package-update commands, the loading page in both languages and themes with the real style sheet, and that nothing slow is imported before the loading page.
 
 `tests/test_projects_and_hardware.py` covers the GPU compatibility rule for RTX 20/30/40/50-series and pre-RTX cards against the architecture list of the pinned CUDA 13.0 build, the RTX 40-series regression in `AnomalibService.resolve_device`, hardware classification and its translated sentences, the read-only project list, remembered projects, the Home project rows (open, remove, search, Japanese), and the Run on choice being written to the project.
 
@@ -96,6 +98,26 @@ Same environment as 0.2.0 (RTX 5060, NVIDIA driver 621.47, Torch 2.14.1+cu130). 
 Real runs through the main window (offscreen, real worker, 60 good / 14 defect synthetic images, Quick check preset): with **Run on = CPU** the worker logged `Using cpu device` and completed in about 32 s; with **Automatic** it logged `Using gpu device` and completed in about 43 s; both gave 7/7 defects and 6/6 good. The start-up hardware check took about 4 s in its own process. The Home page was reviewed as screenshots at 1920×1009 and 1280×800, dark and light, English and Japanese.
 
 Not verified: any RTX 30- or 40-series card, any GTX card, a CPU-only PC, an NVIDIA driver older than 580 (the too-old-driver message is covered by unit tests only), `scripts/setup.ps1` end to end with the new `auto` default (its new functions were run on this PC; no environment was reinstalled), and the items listed for 0.2.0.
+
+## Recorded evidence for 0.3.0 (2026-12-15)
+
+Same environment as 0.2.1 (Windows 11, RTX 5060, Anomalib 2.9.1, Torch 2.14.1+cu130, PySide6 6.7.2). UI tests ran on the Qt `offscreen` platform. Other training jobs of the user were running on the same PC during the timed runs, so the timings are upper bounds.
+
+| Command | Result |
+| --- | --- |
+| `python -m pytest -q` | 488 passed, 7 skipped (the opt-in smoke tests; not rerun for 0.3.0) |
+| UI gate in `AGENTS.md` section 8 | 161 passed |
+| Training-safety and deployment gates plus `tests/test_updater_and_launcher.py tests/test_application_entrypoint.py` | 97 passed |
+| `pip index versions anomalib` | 2.9.1 is the newest release and the installed one |
+| `scripts\setup.ps1 -EnvironmentName aigaikan-installtest -AssumeYes -NoShortcut` in a scratch clone | exit 0: Conda environment created, RTX 5060 detected, `requirements/cuda.txt` installed, verification OK including CUDA, weights downloaded, `.aigaikan\install_state.json` written; the only warning was the expected one (the scratch clone's `origin` is not the real repository). The scratch environment was removed afterwards |
+| `scripts\create_shortcut.ps1` | desktop and Start-menu `AIGAIKAN Trainer.lnk`: target `pythonw.exe`, arguments `-m app.launcher`, start-in the repository, application icon |
+| `python -m app.launcher` on the real Windows desktop (auto-closed by a script) | loading page visible 0.5 s after start (it was 5.9 s before `app.main` stopped importing PyTorch at module level); update step reported `Files changed on this PC: not updated` because the working tree had uncommitted changes; main window `AIGAIKAN Trainer` shown after about 10 s. With `--no-update`: `Not checked`, same result |
+
+Real runs through the main window (offscreen, real workers on the GPU, 60 good / 14 defect synthetic 256×256 images): Quick Train (PaDiM) completed in 33 s. The comparison queue then trained PaDiM, PatchCore and SuperADD (DINOv3 Small+) one after another in 75 s without a dialog, restored the project's model setting and returned to Compare Models. The four runs were listed with 7/7 defects, 0/6 false alarms, AUROC 1.0, 4-15 s training and 40-100 ms per image, each `Needs review` (final test below the 10/10 minimum), and the banner reported a fair comparison (same manifests, region and preprocessing). Results graphs: 17 histogram bins, threshold line at 0.138, 14 ROC points, tiles 6/6, 0/6, 7/7, 0/7. Image Explorer: 74 images (60 good, 14 defect), 13 tested, the final-test filter showed 13, original / heat map / overlay views. **Use This Model** on the PaDiM run stored `selected_run` in `project.json` and switched Results and the inference run. Results, Compare Models and Image Explorer were reviewed as screenshots at 1920×1009 and 1280×760, dark/English and light/Japanese; no horizontal overflow.
+
+Found and fixed by these checks: the loading page was narrower than its widest row once the application style sheet was applied (now 780 px, tested with the real sheet); `app.main` imported PyTorch before the loading page could appear; the Overview tab stretched the Graphs tab in Japanese (the tab area now follows the shown tab); run times were shown in UTC.
+
+Not verified: a real update pulled from GitHub through the shortcut (the update logic is covered by the Git-based unit tests; on this PC the working tree was not clean), the `-UpdatePackages` path after an update that changes the pins, the `.venv` / python.org installation path, a PC without Conda or without Git, `winget` offers, a CPU-only PC, RTX 30/40-series and GTX cards, a private-repository sign-in on a fresh PC, EfficientAD / AnomalyDINO / Dinomaly / SuperADD Base in the comparison queue (only PaDiM, PatchCore and SuperADD Small+ were trained), defect-mask view with real masks, folders with thousands of images in the Image Explorer, real Windows display scaling at 125/150 %, and the items listed for 0.2.0 and 0.2.1.
 
 ## Required evidence in each PR
 

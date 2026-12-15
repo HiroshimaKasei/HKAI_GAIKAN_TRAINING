@@ -25,7 +25,7 @@ def test_workflow_buttons_follow_project_state(tmp_path):
     assert window.navigation.currentRow()==1
     window.back_button.click()
     assert window.navigation.currentRow()==0
-    window.navigation.setCurrentRow(7)
+    window.navigation.setCurrentRow(window.navigation.count()-1)
     assert not window.continue_button.isEnabled()
     window.close()
 
@@ -43,10 +43,10 @@ def test_advanced_toggle_and_tabs_preserve_values_and_translate(tmp_path):
     window.inference_page.section_tabs.setCurrentIndex(2)
     window.set_ui_language('ja')
     assert window.inference_page.section_tabs.tabText(2)=='ベンチマーク'
-    assert window.results_page.result_tabs.tabText(0)=='概要'
+    assert window.results_page.result_tabs.tabText(1)=='概要'
     window.set_ui_language('en')
     assert window.inference_page.section_tabs.tabText(2)=='Benchmark'
-    assert window.results_page.result_tabs.tabText(0)=='Overview'
+    assert window.results_page.result_tabs.tabText(1)=='Overview'
     assert window.inference_page.section_tabs.currentIndex()==2
     window.close()
 

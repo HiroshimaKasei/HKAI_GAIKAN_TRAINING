@@ -1,4 +1,4 @@
-"""Capture eight pages in EN/JA, dark and light, at logical sizes; not physical DPI certification."""
+"""Capture every page in EN/JA, dark and light, at logical sizes; not physical DPI certification."""
 import argparse
 import json
 import os

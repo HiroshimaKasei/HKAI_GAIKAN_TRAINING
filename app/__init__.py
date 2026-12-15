@@ -1,4 +1,4 @@
-"""Anomalib Trainer application package."""
+"""AIGAIKAN Trainer application package."""
 
 from .runtime_libraries import preload_cpp_runtime
 from .version import APP_NAME, APP_VERSION

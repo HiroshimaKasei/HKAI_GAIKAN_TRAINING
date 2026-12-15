@@ -18,16 +18,76 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QSizePolicy,
     QSplitter,
-    QTableWidget,
+    QStyle,
     QTabWidget,
+    QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
 
+from app.core.result_charts import area_under_curve, outcome_counts, roc_points, score_histogram
 from app.ui.action_layout import ActionLayout
+from app.ui.charts import ChartWidget, OutcomeTiles, RocChart, ScoreHistogramChart
+
+
+class CurrentTabSizedTabWidget(QTabWidget):
+    """A tab widget that is as tall as the tab being shown, not as its tallest tab.
+
+    A plain tab widget takes the height of its tallest page, so the long Overview list (longer
+    still in Japanese) pushed the bottom of the graphs out of view. Hidden pages are told to
+    ignore their own height; the shown page keeps the size policy it was built with.
+    """
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._page_policies: dict[QWidget, QSizePolicy] = {}
+        self.currentChanged.connect(self._fit_to_current_page)
+
+    def tabInserted(self, index: int) -> None:  # noqa: N802 - Qt naming
+        super().tabInserted(index)
+        page = self.widget(index)
+        if page is not None and page not in self._page_policies:
+            self._page_policies[page] = page.sizePolicy()
+        self._fit_to_current_page(self.currentIndex())
+
+    def _fit_to_current_page(self, current: int) -> None:
+        for index in range(self.count()):
+            page = self.widget(index)
+            policy = self._page_policies.get(page)
+            if policy is None:
+                continue
+            vertical = policy.verticalPolicy() if index == current else QSizePolicy.Policy.Ignored
+            page.setSizePolicy(policy.horizontalPolicy(), vertical)
+        self.updateGeometry()
+
+    def _frame_height(self, page: QWidget) -> int:
+        """Height of the tab bar and frame around the shown page."""
+        return max(self.minimumSizeHint().height() - page.minimumSizeHint().height(), 0)
+
+    # Qt's own versions of the next three take the tallest of *all* pages, shown or not.
+
+    def sizeHint(self) -> QSize:  # noqa: N802 - Qt naming
+        hint = super().sizeHint()
+        page = self.currentWidget()
+        if page is None:
+            return hint
+        height = max(self.minimumSizeHint().height(), page.sizeHint().height() + self._frame_height(page))
+        return QSize(hint.width(), height)
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802 - Qt naming
+        page = self.currentWidget()
+        return page is not None and page.hasHeightForWidth()
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802 - Qt naming
+        page = self.currentWidget()
+        if page is None or not page.hasHeightForWidth():
+            return -1
+        frame_width = 2 * self.style().pixelMetric(QStyle.PixelMetric.PM_DefaultFrameWidth, None, self)
+        return page.heightForWidth(max(width - frame_width, 1)) + self._frame_height(page)
 
 
 class ResultsPage(QWidget):
@@ -36,6 +96,7 @@ class ResultsPage(QWidget):
     load_completed_run_requested = Signal()
     threshold_revision_requested = Signal(str, float, bool, float)
     decision_preview_requested = Signal(float)
+    explore_images_requested = Signal()
     ui_text_changed = Signal()
 
     def __init__(self) -> None:
@@ -68,15 +129,18 @@ class ResultsPage(QWidget):
         self.export_csv_button = QPushButton("Export Results CSV")
         self.export_json_button = QPushButton("Export Metrics JSON")
         self.open_folder_button = QPushButton("Open Result Folder")
-        self.compare_button = QPushButton("Compare Runs")
+        self.compare_button = QPushButton("Compare Models")
+        self.explore_images_button = QPushButton("Explore Images")
         header.addWidget(QLabel("Filter"))
         header.addWidget(self.filter_combo)
         header.addStretch(1)
         header.addWidget(self.export_csv_button)
         header.addWidget(self.export_json_button)
         header.addWidget(self.open_folder_button)
+        header.addWidget(self.explore_images_button)
         header.addWidget(self.compare_button)
         root.addLayout(header)
+        self.explore_images_button.clicked.connect(self.explore_images_requested)
 
         export_group = QGroupBox("Model Export")
         export_form = QFormLayout(export_group)
@@ -155,8 +219,9 @@ class ResultsPage(QWidget):
         revision_form.addRow("", self.apply_threshold_revision_button)
         root.addWidget(revision_group)
 
-        self.result_tabs = QTabWidget()
+        self.result_tabs = CurrentTabSizedTabWidget()
         self.result_tabs.setObjectName("ResultsSections")
+        self.result_tabs.addTab(self._build_graphs_tab(), "Graphs")
         metrics_group = QGroupBox("Metrics")
         metrics_form = QFormLayout(metrics_group)
         metrics_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
@@ -236,7 +301,8 @@ class ResultsPage(QWidget):
         right_layout.addWidget(self.metrics_table, stretch=1)
         right_layout.addWidget(self.gallery_table, stretch=2)
         self.result_tabs.addTab(right_column, "Detailed Results")
-        root.addWidget(self.result_tabs, stretch=1)
+        # Graphs and tables sit directly under the verdict; export and revision tools follow them.
+        root.insertWidget(2, self.result_tabs, stretch=1)
         self.current_run_directory: Path | None = None
         self.current_run: TrainingRun | None = None
         self.active_threshold_revision_id = ""
@@ -249,6 +315,107 @@ class ResultsPage(QWidget):
         self.load_completed_run_button.clicked.connect(self.load_completed_run_requested)
         self.apply_threshold_revision_button.clicked.connect(self._request_threshold_revision)
         self._set_threshold_revision_enabled(False)
+
+    # ----------------------------------------------------------------- graphs
+
+    def _build_graphs_tab(self) -> QWidget:
+        """Build the tab that shows the final-test result as pictures instead of a table."""
+        page = QWidget()
+        layout = QHBoxLayout(page)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(14)
+
+        scores_group = QGroupBox("Final-Test Scores")
+        scores_layout = QVBoxLayout(scores_group)
+        self.score_chart_help_label = QLabel(
+            "Each bar counts final-test images by anomaly score. Images right of the dashed threshold "
+            "are judged NG. The model separates well when good and defect bars do not overlap."
+        )
+        self.score_chart_help_label.setObjectName("ModelSupport")
+        self.score_chart_help_label.setWordWrap(True)
+        legend = QHBoxLayout()
+        legend.setSpacing(6)
+        for series, caption in (("good", "Good images"), ("ng", "Defect images")):
+            swatch = QLabel()
+            swatch.setObjectName("ChartSwatch")
+            swatch.setProperty("series", series)
+            swatch.setFixedSize(12, 12)
+            legend.addWidget(swatch)
+            legend.addWidget(QLabel(caption))
+            legend.addSpacing(14)
+        legend.addStretch(1)
+        self.score_chart = ScoreHistogramChart()
+        scores_layout.addWidget(self.score_chart_help_label)
+        scores_layout.addLayout(legend)
+        scores_layout.addWidget(self.score_chart, stretch=1)
+        layout.addWidget(scores_group, stretch=3)
+
+        side = QVBoxLayout()
+        side.setSpacing(14)
+        outcome_group = QGroupBox("Final-Test Outcome")
+        outcome_layout = QVBoxLayout(outcome_group)
+        self.outcome_tiles = OutcomeTiles()
+        self.outcome_note_label = QLabel("")
+        self.outcome_note_label.setObjectName("ModelSupport")
+        self.outcome_note_label.setWordWrap(True)
+        self.outcome_note_label.setVisible(False)
+        outcome_layout.addWidget(self.outcome_tiles)
+        outcome_layout.addWidget(self.outcome_note_label)
+        side.addWidget(outcome_group)
+
+        roc_group = QGroupBox("Detection Curve (ROC)")
+        roc_layout = QVBoxLayout(roc_group)
+        self.roc_summary_label = QLabel("")
+        self.roc_summary_label.setObjectName("ModelSupport")
+        self.roc_summary_label.setWordWrap(True)
+        self.roc_chart = RocChart()
+        roc_layout.addWidget(self.roc_summary_label)
+        roc_layout.addWidget(self.roc_chart, stretch=1)
+        side.addWidget(roc_group, stretch=1)
+        layout.addLayout(side, stretch=2)
+        # Tall enough to read the charts, short enough to fit under the verdict on a 1920x1080 display.
+        page.setMinimumHeight(600)
+        return page
+
+    def set_translator(self, translate) -> None:
+        """Use ``translate`` for the words the graphs draw themselves."""
+        for chart in self.findChildren(ChartWidget):
+            chart.set_translator(translate)
+
+    def _refresh_graphs(self) -> None:
+        """Redraw the graphs from the predictions currently displayed (canonical run or revision)."""
+        predictions = self._predictions
+        if not predictions:
+            self.score_chart.set_histogram(None)
+            self.roc_chart.set_curve(None)
+            self.outcome_tiles.set_counts(None)
+            self.roc_summary_label.setText("")
+            self.outcome_note_label.setVisible(False)
+            return
+        thresholds = {prediction.threshold for prediction in predictions}
+        threshold = thresholds.pop() if len(thresholds) == 1 else None
+        self.score_chart.set_histogram(score_histogram(predictions, threshold))
+        counts = outcome_counts(predictions)
+        defects_measured = counts.defect_total > 0
+        self.outcome_tiles.set_counts(counts, defects_measured)
+        self.outcome_note_label.setText(
+            "" if defects_measured else "No defect images were tested, so defect detection is not measured."
+        )
+        self.outcome_note_label.setVisible(not defects_measured)
+        curve = roc_points(predictions)
+        if curve is None:
+            self.roc_chart.set_curve(None)
+            self.roc_summary_label.setText("")
+            return
+        operating_point = (
+            counts.false_alarms / counts.good_total,
+            counts.defects_detected / counts.defect_total,
+        )
+        self.roc_chart.set_curve(curve, operating_point)
+        self.roc_summary_label.setText(
+            f"AUROC {area_under_curve(curve):.3f}. 1.0 means good and defect scores are fully separated; "
+            "0.5 is no better than chance. The dot is the current threshold."
+        )
 
     def set_metrics(self, metrics: dict[str, str]) -> None:
         """Populate the metrics table."""
@@ -268,6 +435,7 @@ class ResultsPage(QWidget):
         self._set_threshold_revision_enabled(False)
         self.metrics_table.setRowCount(0)
         self.gallery_table.setRowCount(0)
+        self._refresh_graphs()
         self.no_ng_warning_label.setVisible(False)
         for label in self.metric_labels.values():
             label.setText("Not available")
@@ -403,6 +571,7 @@ class ResultsPage(QWidget):
             label.setText(summary.get(key, "Not available"))
         self._summarize_run(run)
         self._apply_prediction_filter()
+        self._refresh_graphs()
         self.ui_text_changed.emit()
 
     def _populate_threshold_revisions(self, run: TrainingRun) -> None:
@@ -488,6 +657,7 @@ class ResultsPage(QWidget):
         )
         self.active_deployment_threshold_label.setText(self._format_value(image_threshold))
         self._apply_prediction_filter()
+        self._refresh_graphs()
         self.ui_text_changed.emit()
 
     def operator_note(self) -> str:

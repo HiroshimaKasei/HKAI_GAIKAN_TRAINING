@@ -3,8 +3,8 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "anomalib-trainer"
-version = "0.2.1"
+name = "aigaikan-trainer"
+version = "0.3.0"
 description = "Windows desktop UI for training anomaly-detection models with Anomalib"
 requires-python = ">=3.11,<3.12"
 
