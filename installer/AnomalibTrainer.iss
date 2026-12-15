@@ -1,5 +1,5 @@
 #define MyAppName "AIGAIKAN Trainer"
-#define MyAppVersion "0.3.0"
+#define MyAppVersion "0.3.1"
 #define MyAppPublisher "AIGAIKAN Trainer"
 #define MyAppExeName "AnomalibTrainer.exe"
 

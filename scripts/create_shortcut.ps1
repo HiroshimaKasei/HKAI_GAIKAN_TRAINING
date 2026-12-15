@@ -5,7 +5,10 @@ param(
     [string]$EnvironmentName = "anomalib-trainer",
     [string]$ShortcutName = "AIGAIKAN Trainer",
     # Where to put the shortcuts; the desktop and the Start menu when omitted. Used by tests.
-    [string[]]$Destination = @()
+    [string[]]$Destination = @(),
+    # Leave a shortcut that already works alone: only add one where none exists, or where the
+    # existing one starts a program that is gone. Used at every start by scripts\run.ps1.
+    [switch]$IfMissing
 )
 
 $ErrorActionPreference = "Stop"
@@ -40,6 +43,9 @@ foreach ($folder in $Destination) {
     $shortcutPath = Join-Path $folder "$ShortcutName.lnk"
     $existed = Test-Path -LiteralPath $shortcutPath
     $shortcut = $shell.CreateShortcut($shortcutPath)
+    if ($IfMissing -and $existed -and $shortcut.TargetPath -and (Test-Path -LiteralPath $shortcut.TargetPath -PathType Leaf)) {
+        continue
+    }
     if ($existed -and $shortcut.TargetPath) {
         Write-Host "Replacing the shortcut that started: $($shortcut.TargetPath) $($shortcut.Arguments)"
     }

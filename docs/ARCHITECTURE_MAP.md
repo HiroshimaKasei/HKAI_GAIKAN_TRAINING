@@ -1,4 +1,4 @@
-# Architecture and current workflow — reviewed 2026-10-29, updated 2026-12-15 for 0.3.0 (AIGAIKAN Trainer)
+# Architecture and current workflow — reviewed 2026-10-29, updated 2026-12-15 for 0.3.1 (AIGAIKAN Trainer)
 
 Repository: `stefanoKS/aigaikan_training` main commit `2d714dbaec28aac21b509f49a301366f52ce780d`. This guide reflects a static GitHub source review, not a live hardware run.
 
@@ -8,7 +8,7 @@ Repository: `stefanoKS/aigaikan_training` main commit `2d714dbaec28aac21b509f49a
 - `app/launcher.py`: what the shortcut starts (`pythonw -m app.launcher`). Shows the loading page, runs the update check on a thread, restarts itself after an update or hands over to `scripts/setup.ps1 -UpdatePackages` when the pinned packages changed, then calls `app.main.main(application, loading)`. Imports neither torch nor anomalib. One instance at a time (`QLockFile`).
 - `app/core/updater.py`: fast-forward-only self-update from the fixed repository (`check_and_update` → `UpdateResult` with a code such as `UP_TO_DATE`, `UPDATED`, `OFFLINE`, `LOCAL_CHANGES`, `DIVERGED`, `WRONG_REMOTE`, `DISABLED`), requirement fingerprint and install state (`.aigaikan/install_state.json`). Pure Python + `git`; no Qt.
 - `app/ui/loading_page.py`: frameless loading page with the four start-up steps and a failure view.
-- `scripts/setup.ps1` (installer and package updater), `scripts/run.ps1` (starter), `scripts/create_shortcut.ps1`, `scripts/common.ps1` (shared: locate Conda/Python/Git, quiet native calls); `Install / Start / Create ... Shortcut` `.bat` files in the repository root call them.
+- `scripts/setup.ps1` (installer and package updater), `scripts/run.ps1` (starter; also creates a missing desktop shortcut), `scripts/create_shortcut.ps1` (`-IfMissing` leaves a working shortcut alone), `scripts/common.ps1` (shared: locate Conda/Python/Git, quiet native calls); `Install / Start / Create ... Shortcut` `.bat` files in the repository root call them.
 - `app/main.py`: Qt startup (`create_application`), saved UI preferences (language, theme, mode) and remembered projects, theme and title-bar styling, maximized main window, start of the hardware check. Runs with or without the launcher.
 - `app/ui/styles.py`: dark style sheet (source of truth), derived light style sheet, palettes, `apply_theme`. `app/ui/window_chrome.py`: Windows title-bar theme for the main window and dialogs.
 - `app/ui/localization.py`: English/Japanese translation tables and the runtime translator.

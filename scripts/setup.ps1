@@ -435,9 +435,21 @@ if (-not $NoWeights) {
 
 Save-TrainerState -Python $python -Type $resolvedType -SelectedBackend $Backend -RequirementsFile $requirementsFile
 
+$shortcutCreated = $false
 if (-not $NoShortcut) {
     Write-Step "Creating the desktop and Start menu shortcuts"
-    & (Join-Path $PSScriptRoot "create_shortcut.ps1") -PythonPath $python
+    try {
+        & (Join-Path $PSScriptRoot "create_shortcut.ps1") -PythonPath $python
+        $desktopShortcut = Join-Path ([Environment]::GetFolderPath("Desktop")) "AIGAIKAN Trainer.lnk"
+        if (-not (Test-Path -LiteralPath $desktopShortcut -PathType Leaf)) {
+            throw "No shortcut was found at $desktopShortcut afterwards."
+        }
+        $shortcutCreated = $true
+    }
+    catch {
+        # Everything else is installed; a missing shortcut must not look like a failed installation.
+        Add-SetupWarning "The desktop shortcut could not be created ($($_.Exception.Message)). Start with 'Start AIGAIKAN Trainer.bat', which tries again."
+    }
 }
 
 Write-Host ""
@@ -450,7 +462,7 @@ if ($script:Warnings.Count -gt 0) {
     }
 }
 Write-Host ""
-if ($NoShortcut) {
+if ($NoShortcut -or -not $shortcutCreated) {
     Write-Host "Start the application with 'Start AIGAIKAN Trainer.bat'."
 }
 else {

@@ -119,6 +119,17 @@ Found and fixed by these checks: the loading page was narrower than its widest r
 
 Not verified: a real update pulled from GitHub through the shortcut (the update logic is covered by the Git-based unit tests; on this PC the working tree was not clean), the `-UpdatePackages` path after an update that changes the pins, the `.venv` / python.org installation path, a PC without Conda or without Git, `winget` offers, a CPU-only PC, RTX 30/40-series and GTX cards, a private-repository sign-in on a fresh PC, EfficientAD / AnomalyDINO / Dinomaly / SuperADD Base in the comparison queue (only PaDiM, PatchCore and SuperADD Small+ were trained), defect-mask view with real masks, folders with thousands of images in the Image Explorer, real Windows display scaling at 125/150 %, and the items listed for 0.2.0 and 0.2.1.
 
+## Recorded evidence for 0.3.1 (2026-12-15, desktop shortcut)
+
+| Command | Result |
+| --- | --- |
+| `python -m pytest -q` | 490 passed, 7 skipped (the opt-in smoke tests) |
+| `python -m pytest -q tests/test_updater_and_launcher.py` | 26 passed; the new test runs the real `create_shortcut.ps1` against a temporary folder: created when missing, a working shortcut left byte-identical, a broken one repaired, always rewritten without `-IfMissing` |
+| `scripts\create_shortcut.ps1 -IfMissing` on this PC's real desktop | existing shortcut untouched (same modification time, no output); after moving the shortcut away it was created again with target `pythonw.exe -m app.launcher` |
+| `scripts\setup.ps1 -EnvironmentName aigaikan-installtest2 -AssumeYes -NoWeights` in a scratch clone | exit 0 through all seven steps including "Creating the desktop and Start menu shortcuts" and the new check that the desktop shortcut exists; the shortcuts were then pointed back at the real installation and the scratch environment removed |
+
+Not verified: `Start AIGAIKAN Trainer.bat` itself was not double-clicked (it would leave the application open); its shortcut step is the `create_shortcut.ps1 -IfMissing` call checked above. A desktop redirected to OneDrive or a desktop the user may not write to (the installer then warns instead of failing) was not available to test.
+
 ## Required evidence in each PR
 
 - Scope; source commit; changed modules; category (`UI`, `training`, `contract`, `dependency`).

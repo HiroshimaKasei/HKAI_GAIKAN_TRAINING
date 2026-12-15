@@ -266,6 +266,88 @@ def test_installer_scripts_and_shortcuts_exist_and_start_the_launcher() -> None:
     assert "reset --hard" not in setup and "clean -fd" not in setup
 
 
+def _powershell(*arguments: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", *arguments],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
+def _quoted(path: Path) -> str:
+    """A PowerShell single-quoted literal (paths here contain spaces)."""
+    return "'" + str(path).replace("'", "''") + "'"
+
+
+def _shortcut_target(path: Path) -> list[str]:
+    """Return target, arguments and start-in folder of a .lnk file."""
+    script = (
+        f"$s = (New-Object -ComObject WScript.Shell).CreateShortcut({_quoted(path)}); "
+        "$s.TargetPath; $s.Arguments; $s.WorkingDirectory"
+    )
+    completed = _powershell("-Command", script)
+    assert completed.returncode == 0, completed.stderr
+    return completed.stdout.splitlines()
+
+
+@pytest.mark.skipif(sys.platform != "win32" or shutil.which("powershell.exe") is None, reason="needs Windows PowerShell")
+def test_shortcut_is_created_where_missing_and_a_working_one_is_left_alone(tmp_path: Path) -> None:
+    root = updater.application_root()
+    script = str(root / "scripts" / "create_shortcut.ps1")
+    desktop = tmp_path / "Desktop"
+    desktop.mkdir()
+    shortcut = desktop / "AIGAIKAN Trainer.lnk"
+    arguments = ("-File", script, "-PythonPath", sys.executable, "-Destination", str(desktop))
+
+    # What "Start AIGAIKAN Trainer.bat" does at every start: nothing there yet, so it is created.
+    created = _powershell(*arguments, "-IfMissing")
+    assert created.returncode == 0, created.stderr
+    assert shortcut.is_file()
+    target, launch_arguments, start_in = _shortcut_target(shortcut)
+    assert Path(target).name.lower() in {"pythonw.exe", "python.exe"} and Path(target).is_file()
+    assert launch_arguments == "-m app.launcher"
+    assert Path(start_in) == root
+
+    # A shortcut that works is not rewritten, so an operator's own changes to it survive.
+    before = shortcut.read_bytes()
+    os.utime(shortcut, (1_000_000_000, 1_000_000_000))
+    untouched = _powershell(*arguments, "-IfMissing")
+    assert untouched.returncode == 0, untouched.stderr
+    assert shortcut.read_bytes() == before and shortcut.stat().st_mtime == 1_000_000_000
+    assert "Shortcut ready" not in untouched.stdout
+
+    # One that starts a program that no longer exists is repaired.
+    _powershell(
+        "-Command",
+        f"$s = (New-Object -ComObject WScript.Shell).CreateShortcut({_quoted(shortcut)}); "
+        f"$s.TargetPath = {_quoted(tmp_path / 'gone' / 'pythonw.exe')}; $s.Save()",
+    )
+    assert not Path(_shortcut_target(shortcut)[0]).is_file()
+    repaired = _powershell(*arguments, "-IfMissing")
+    assert repaired.returncode == 0, repaired.stderr
+    assert Path(_shortcut_target(shortcut)[0]).is_file()
+
+    # Without -IfMissing (the installer and "Create ... Shortcut.bat") it is always written again.
+    os.utime(shortcut, (1_000_000_000, 1_000_000_000))
+    assert _powershell(*arguments).returncode == 0
+    assert shortcut.stat().st_mtime != 1_000_000_000
+
+
+def test_starting_from_the_folder_also_creates_the_shortcut() -> None:
+    root = updater.application_root()
+    run = (root / "scripts" / "run.ps1").read_text(encoding="utf-8")
+    setup = (root / "scripts" / "setup.ps1").read_text(encoding="utf-8")
+
+    # The starter adds a missing shortcut before it starts the launcher, and never fails because of it.
+    assert run.index("create_shortcut.ps1") < run.index('"-m", "app.launcher"')
+    assert "-IfMissing" in run and "NoShortcut" in run
+    creation = run[run.index("if (-not $NoShortcut)") : run.index('"-m", "app.launcher"')]
+    assert "try" in creation and "catch" in creation
+    # The installer checks that the desktop shortcut really exists and only warns when it does not.
+    assert 'GetFolderPath("Desktop")' in setup and "The desktop shortcut could not be created" in setup
+
+
 # -------------------------------------------------------------- loading page
 
 

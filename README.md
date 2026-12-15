@@ -96,7 +96,7 @@ The installer explains each step in its window and ends with `INSTALLATION COMPL
 | Verifies the installation | imports every package and checks that the GPU can really be used |
 | Downloads pretrained weights | for the Standard (recommended) and Quick check models, so the first training does not wait for a download |
 | Records the installation | `.aigaikan\install_state.json` (which Python is used, which packages were installed) |
-| Creates the shortcuts | **AIGAIKAN Trainer** on the desktop and in the Start menu |
+| Creates the shortcuts | **AIGAIKAN Trainer** on the desktop and in the Start menu, and checks that the desktop shortcut is really there |
 
 Running the installer again is safe: it repairs or completes an existing installation and never deletes projects.
 
@@ -117,7 +117,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 | `-NoShortcut` | do not create shortcuts |
 | `-AssumeYes` | answer yes to every question (unattended installation) |
 
-To create the shortcuts again later, double-click **`Create AIGAIKAN Trainer Shortcut.bat`**.
+The desktop shortcut is also created without the installer: **`Start AIGAIKAN Trainer.bat`** puts it on the desktop (and in the Start menu) whenever it is missing, for example on a PC that was installed before 0.3.0 or after the shortcut was deleted. A shortcut that works is never rewritten; one that points to a Python that no longer exists is repaired. To write the shortcuts again in any case, double-click **`Create AIGAIKAN Trainer Shortcut.bat`**.
 
 EfficientAD uses a fixed training batch size of one and defaults to 100 trainable epochs in the UI. Its first training run also needs Anomalib's pretrained teacher weights and ImageNette reference images. A source checkout reuses `datasets\imagenette` when present; an installed build downloads ImageNette into `%LOCALAPPDATA%\AIGAIKAN Trainer\datasets\imagenette`. Set `AIGAIKAN_EFFICIENTAD_IMAGENETTE_DIR` to use a prepared offline copy in another location.
 
@@ -159,7 +159,7 @@ For development or troubleshooting, with the console and its log visible:
 powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -Console
 ```
 
-Add `-NoUpdate` to skip the update check. Without the launcher (no loading page, no update):
+Add `-NoUpdate` to skip the update check and `-NoShortcut` to start without creating a missing shortcut. Without the launcher (no loading page, no update):
 
 ```powershell
 conda run --live-stream -n anomalib-trainer python -m app.main
@@ -556,7 +556,7 @@ The **Run on** card on the Home page states the reason. The usual ones:
 - read the reason on the loading page, then `%LOCALAPPDATA%\AnomalibTrainer\logs\launcher.log`
 - run `powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -Console` to see the log while it starts
 - double-click `Install AIGAIKAN Trainer.bat` to repair the installation; projects are not touched
-- if the shortcut points to a Python that no longer exists, double-click `Create AIGAIKAN Trainer Shortcut.bat`
+- if the desktop shortcut is missing or points to a Python that no longer exists, double-click `Start AIGAIKAN Trainer.bat` (it recreates the shortcut and starts the application) or `Create AIGAIKAN Trainer Shortcut.bat`
 
 ### PyTorch DLL issues
 

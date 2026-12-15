@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1
+
+### Desktop shortcut
+
+- `Start AIGAIKAN Trainer.bat` (`scripts/run.ps1`) now also creates the **AIGAIKAN Trainer** desktop and Start-menu shortcut when it is missing. Before, only the installer created it, so a PC installed before 0.3.0 that was updated with Git, or a PC whose shortcut had been deleted, had none. A shortcut that works is left untouched; one whose program is gone is repaired. `scripts\run.ps1 -NoShortcut` switches this off
+- the installer checks that the desktop shortcut exists after creating it. A shortcut that cannot be created is reported as a warning in the installer summary (with `Start AIGAIKAN Trainer.bat` as the way to start) instead of stopping an otherwise complete installation
+- `scripts/create_shortcut.ps1 -IfMissing` is the switch behind this
+
 ## 0.3.0
 
 ### Name

@@ -79,6 +79,7 @@ Primary goals: understandable operator/engineer workflow, reproducible model dev
 - The update source is fixed in `EXPECTED_REPOSITORIES`; do not make it configurable from a project or a settings file.
 - `app/launcher.py` and `app/ui/loading_page.py` must not import torch or anomalib: the loading page has to appear before the heavy imports.
 - Persistent identifiers stay as they are: settings folder `%LOCALAPPDATA%\AnomalibTrainer`, Conda environment `anomalib-trainer`, projects folder `Documents\AnomalibProjects`, `.aigaikan/` (install state, ignored by Git). Renaming any of them needs a migration with tests.
+- Three paths create the desktop shortcut and all go through `scripts/create_shortcut.ps1`: the installer (always writes it and verifies it), `Create AIGAIKAN Trainer Shortcut.bat` (always writes it) and `scripts/run.ps1` at every start (`-IfMissing`: only when missing or broken). A shortcut problem may warn but must never stop an installation or a start.
 - PowerShell scripts must run on Windows PowerShell 5.1 (no `&&`, `?:`, `??`; native stderr handled through `Invoke-NativeQuiet` in `scripts/common.ps1`). `.bat` files use CRLF.
 
 ## 8. Minimum checks
