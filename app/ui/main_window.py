@@ -42,7 +42,13 @@ from app.core.inference_benchmark import read_benchmark_json
 from app.core.dataset_manifest import build_effective_split
 from app.core.dataset_validator import DatasetValidationReport, DatasetValidator
 from app.core.hardware import HardwareInfo
-from app.core.image_explorer import SPLIT_FINAL_TEST, attach_run, collect_project_images, read_manifest_roles
+from app.core.image_explorer import (
+    SPLIT_FINAL_TEST,
+    attach_run,
+    collect_folder_images,
+    collect_project_images,
+    read_manifest_roles,
+)
 from app.core.inference_controller import InferenceController
 from app.core.model_comparison import (
     configure_for_model,
@@ -193,6 +199,8 @@ class MainWindow(QMainWindow):
         self._quiet_tasks: dict[str, BackgroundTask] = {}
         self._quiet_requests: dict[str, tuple[object, object]] = {}
         self._explorer_source: tuple[object, ...] | None = None
+        self._dataset_images_source: tuple[object, ...] | None = None
+        self._dataset_check_project: str | None = None
         self._compare_source: tuple[object, ...] | None = None
         # Models still to train for a comparison, and the project's own setting to put back afterwards.
         self._comparison_queue: list[str] = []
@@ -322,6 +330,7 @@ class MainWindow(QMainWindow):
         self.compare_page = cast(ComparePage, self.page_instances["Compare Models"])
         self.results_page.set_translator(self.ui_translator.text)
         self.explorer_page.set_translator(self.ui_translator.text)
+        self.dataset_page.set_translator(self.ui_translator.text)
         self.compare_page.set_translator(self.ui_translator.text)
         self.home_page.model_title = self._model_title
         self.home_page.ui_text_changed.connect(self._retranslate_ui)
@@ -480,7 +489,7 @@ class MainWindow(QMainWindow):
             font_path = Path("C:/Windows/Fonts") / fallback
             if font_path.is_file():
                 QFontDatabase.addApplicationFont(str(font_path))
-        for font_name in ("bahnschrift.ttf", "segoeui.ttf", "arial.ttf"):
+        for font_name in ("segoeui.ttf", "arial.ttf"):
             font_path = Path("C:/Windows/Fonts") / font_name
             if not font_path.is_file():
                 continue
@@ -549,6 +558,7 @@ class MainWindow(QMainWindow):
             browse_button.clicked.connect(lambda _checked=False, selected_role=role: self._open_dataset_folder(selected_role))
         self.dataset_page.validate_button.clicked.connect(self._validate_dataset_async)
         self.dataset_page.clear_button.clicked.connect(self._clear_dataset)
+        self.dataset_page.refresh_requested.connect(lambda: self._refresh_dataset_images(force=True))
         self.inspection_region_page.save_button.clicked.connect(self._save_inspection_region)
         self.preprocess_images_page.profile_save_requested.connect(self._save_image_preprocessing_profile)
         self.preprocess_images_page.preview_state_changed.connect(self._save_preprocessing_preview_state)
@@ -1089,6 +1099,7 @@ class MainWindow(QMainWindow):
             task.wait(5000)
         self._quiet_tasks.clear()
         self.explorer_page.stop()
+        self.dataset_page.stop()
 
     def _refresh_explorer(self, force: bool = False) -> None:
         """List the project's images with the displayed run's split and results, off the UI thread."""
@@ -1355,6 +1366,8 @@ class MainWindow(QMainWindow):
         title = self.PAGE_DEFINITIONS[row][0] if 0 <= row < len(self.PAGE_DEFINITIONS) else ""
         if title == "Image Explorer":
             self._refresh_explorer()
+        elif title == "Dataset":
+            self._refresh_dataset_images()
         elif title == "Compare Models":
             self._refresh_compare_page()
         else:
@@ -1392,6 +1405,7 @@ class MainWindow(QMainWindow):
             self.navigation.item(index).setText(self.ui_translator.text(title))
         self.ui_translator.apply(self)
         if hasattr(self, "compare_page"):
+            self.dataset_page.retranslate()
             self.explorer_page.retranslate()
             self.compare_page.retranslate()
             self.results_page.update()
@@ -1516,6 +1530,7 @@ class MainWindow(QMainWindow):
         def done(report):
             if self.current_project is project:
                 self._apply_validation_report(report)
+                self.dataset_page.show_check_tab()
         self._run_background("Validating dataset", operation, done)
 
     def _apply_validation_report(self, report):
@@ -1523,16 +1538,14 @@ class MainWindow(QMainWindow):
         counts = split.get("counts")
         if counts:
             self._validated_training_count = counts["training"]["ok"]
-            self.dataset_page.effective_split_summary.setPlainText(
-                "\n".join(f"{role}: OK {values['ok']}, NG {values['ng']}" for role, values in counts.items())
-                + f"\nSplit Seed: {split['seed']}\nEvaluation Method: {split['method']}")
+            self.dataset_page.set_effective_split(counts, split["seed"], split["method"])
         else:
             self._validated_training_count = None
-            self.dataset_page.effective_split_summary.setPlainText(f"Split unavailable: {split.get('error', 'Not validated')}")
+            self.dataset_page.set_effective_split(None, error=str(split.get("error", "Not validated")))
         self._update_dataset_metadata(report)
         self.dataset_page.set_validation_rows([(issue.level, issue.role, issue.message, issue.path)
                                               for issue in [*report.errors, *report.warnings]])
-        self.dataset_page.validation_summary.setPlainText(f"{len(report.errors)} error(s), {len(report.warnings)} warning(s).")
+        self.dataset_page.set_validation_summary(len(report.errors), len(report.warnings))
         self._save_project(show_dialog=False)
         self._refresh_dataset_page()
         self._refresh_inspection_region_page()
@@ -1584,8 +1597,7 @@ class MainWindow(QMainWindow):
         self.dataset_manager.clear(self.current_project.dataset)
         self._mark_retraining_required()
         self._save_project(show_dialog=False)
-        self.dataset_page.set_validation_rows([])
-        self.dataset_page.validation_summary.clear()
+        self.dataset_page.clear_validation()
         self._refresh_dataset_page()
         self._refresh_inspection_region_page()
 
@@ -1602,24 +1614,12 @@ class MainWindow(QMainWindow):
             for issue in [*report.errors, *report.warnings]
         ]
         self.dataset_page.set_validation_rows(rows)
-        self.dataset_page.validation_summary.setPlainText(
-            f"{len(report.errors)} error(s), {len(report.warnings)} warning(s)."
-        )
+        self.dataset_page.set_validation_summary(len(report.errors), len(report.warnings))
         try:
             split = build_effective_split(project.dataset, project.training.split_seed)
-            counts = split.counts()
-            self.dataset_page.effective_split_summary.setPlainText(
-                "Training\n"
-                f"OK: {counts['training']['ok']}\n\n"
-                "Validation\n"
-                f"OK: {counts['validation']['ok']}  NG: {counts['validation']['ng']}\n\n"
-                "Final Test\n"
-                f"OK: {counts['final_test']['ok']}  NG: {counts['final_test']['ng']}\n\n"
-                f"Split Seed: {split.seed}\n"
-                f"Evaluation Method: {split.evaluation_method}"
-            )
+            self.dataset_page.set_effective_split(split.counts(), split.seed, split.evaluation_method)
         except ValueError as exc:
-            self.dataset_page.effective_split_summary.setPlainText(f"Split unavailable: {exc}")
+            self.dataset_page.set_effective_split(None, error=str(exc))
         self._save_project(show_dialog=False)
         self._refresh_dataset_page()
         self._refresh_inspection_region_page()
@@ -1649,6 +1649,12 @@ class MainWindow(QMainWindow):
 
     def _refresh_dataset_page(self) -> None:
         project = self.current_project
+        # A check result belongs to the project it was made for.
+        check_project = path_key(project.project_path) if project is not None else None
+        if check_project != self._dataset_check_project:
+            self._dataset_check_project = check_project
+            self.dataset_page.clear_validation()
+            self.dataset_page.set_project_open(False)  # drop the other project's image list
         for role_name, widgets in self.dataset_page.role_widgets.items():
             folder = project.dataset.folders[DatasetRole(role_name)] if project else None
             cast(QLabel, widgets["path"]).setText(folder.path if folder and folder.path else "-")
@@ -1656,7 +1662,41 @@ class MainWindow(QMainWindow):
             cast(QLabel, widgets["invalid"]).setText(str(folder.invalid_image_count) if folder else "0")
             cast(QLabel, widgets["resolution"]).setText(folder.typical_resolution if folder and folder.typical_resolution else "-")
             cast(QLabel, widgets["color"]).setText(folder.color_mode if folder and folder.color_mode else "-")
-            self._set_dataset_preview(cast(QLabel, widgets["preview"]), folder.thumbnail_paths if folder else [])
+        self.dataset_page.set_project_open(project is not None)
+        self.dataset_page.update_folder_summaries()
+        # The folders may hold other files now: list them again, at once when the page is on screen.
+        self._dataset_images_source = None
+        if self.pages.currentWidget() is self.page_scroll_areas.get("Dataset"):
+            self._refresh_dataset_images()
+
+    def _refresh_dataset_images(self, force: bool = False) -> None:
+        """List the images of every dataset folder for the Dataset page tabs, off the UI thread."""
+        project = self.current_project
+        if project is None:
+            self._dataset_images_source = None
+            self.dataset_page.set_project_open(False)
+            return
+        source = (
+            path_key(project.project_path),
+            tuple((role.value, folder.path) for role, folder in project.dataset.folders.items()),
+        )
+        if not force and source == self._dataset_images_source:
+            return
+        self._dataset_images_source = source
+        dataset = deepcopy(project.dataset)
+        self.dataset_page.set_images_loading()
+
+        def operation(cancelled, _progress):
+            folders = collect_folder_images(dataset, cancelled)
+            if cancelled():
+                raise OperationCancelled()
+            return folders
+
+        def done(folders) -> None:
+            if self.current_project is project:
+                self.dataset_page.set_folder_images(folders)
+
+        self._run_quietly("dataset_images", operation, done)
 
     def _refresh_inspection_region_page(self) -> None:
         """Load configured original images into the ROI editor without changing project data."""
@@ -1768,28 +1808,6 @@ class MainWindow(QMainWindow):
         self._save_project(show_dialog=False)
         self._refresh_project_views()
         QMessageBox.information(self, "Inspection ROI Saved", "The fixed inspection region was saved to the project.")
-
-    @staticmethod
-    def _set_dataset_preview(preview: QLabel, thumbnail_paths: list[str]) -> None:
-        """Display the first validated image for a selected dataset role."""
-        preview.setPixmap(QPixmap())
-        preview.setToolTip("")
-        if not thumbnail_paths:
-            preview.setText("No preview\navailable")
-            return
-        image_path = thumbnail_paths[0]
-        pixmap = QPixmap(image_path)
-        if pixmap.isNull():
-            preview.setText("Preview\nunavailable")
-            return
-        preview.setPixmap(
-            pixmap.scaled(
-                preview.size(),
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
-            )
-        )
-        preview.setToolTip(image_path)
 
     def _save_training_config(self, show_dialog: bool, show_errors: bool | None = None) -> bool:
         show_errors = show_dialog if show_errors is None else show_errors

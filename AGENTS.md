@@ -50,11 +50,13 @@ Primary goals: understandable operator/engineer workflow, reproducible model dev
 - For heavyweight result sets, prefer model/view widgets or paginated tables over repopulating huge `QTableWidget` instances synchronously.
 - Do not block the Qt main thread on folder copying, image hashing, large validation, model loading, or prediction.
 - Every colour comes from the dark style sheet in `app/ui/styles.py`; the light theme is derived from it through `_LIGHT_BY_DARK`. Add a mapping for any new colour and keep `tests/test_quick_train.py` contrast checks passing. Do not hard-code colours in widgets.
+- The look follows the HKAI AIKENSA trainer (neutral greys, blue-grey accent, Segoe UI / Yu Gothic UI, rounded cards) but the application stays Qt Widgets: do not add a web view or a second UI technology without an explicit task. Reuse the `Card`, `CardTitle`, `CardText`, `TagLabel`, `StatTile` and `CheckBanner` styles for new panels.
+- The Dataset page (`app/ui/pages/dataset_page.py`) only displays: `MainWindow` keeps writing the folder facts through `role_widgets`, then calls `update_folder_summaries`, `set_folder_images`, `set_validation_summary` and `set_effective_split`. A check result is cleared when another project is opened.
 - Every visible string needs a Japanese entry in `app/ui/localization.py`. Simple mode hides pages and groups; it must never change project data or training behaviour.
 - UI preferences (language, theme, mode) and the remembered project list are read and written only by `app/main.py` through `SettingsManager`; `MainWindow` defaults to English/Dark/Simple with no remembered projects so tests stay isolated. `app/main.py` also starts the hardware check (`MainWindow.start_hardware_probe`); tests pass a `HardwareInfo` to `set_hardware_info` instead.
 - Listing projects (`app/core/project_library.py`) must stay read-only: never call `ProjectManager.load_project` to build the list, because loading rewrites `project.json`.
 - Charts are painted by the widgets in `app/ui/charts.py` from numbers computed in `app/core/result_charts.py`; do not add a charting library. Good is `series_good`, NG is `series_ng` from `theme_colors`; chart text uses text colours, never a series colour; an unmeasured value is shown as "Not measured", never as zero; every chart has an empty-state sentence.
-- Pages that list or decode images or read run folders (Image Explorer, Compare Models) get their data through `MainWindow._run_quietly` or their own worker pool. Never read thumbnails, manifests or `results.json` files of many runs on the Qt main thread.
+- Pages that list or decode images or read run folders (Dataset, Image Explorer, Compare Models) get their data through `MainWindow._run_quietly` or their own worker pool. Never read thumbnails, manifests or `results.json` files of many runs on the Qt main thread.
 - Decide GPU usability with `app/core/hardware.cuda_architecture_supported`, never by looking for the exact `sm_XY` name in `torch.cuda.get_arch_list()` (RTX 40-series cards report `sm_89`, which no build lists).
 
 ## 6. Training-specific rules
@@ -85,7 +87,7 @@ Primary goals: understandable operator/engineer workflow, reproducible model dev
 ## 8. Minimum checks
 
 - Unit regression: `python -m pytest -q` (on a properly installed compatible environment).
-- UI: `python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_inference_page.py tests/test_results_page.py tests/test_quick_train.py tests/test_projects_and_hardware.py tests/test_ui_localization.py tests/test_ui_layout_matrix.py tests/test_result_graphs.py tests/test_image_explorer.py tests/test_model_comparison.py`.
+- UI: `python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_inference_page.py tests/test_results_page.py tests/test_quick_train.py tests/test_projects_and_hardware.py tests/test_ui_localization.py tests/test_ui_layout_matrix.py tests/test_result_graphs.py tests/test_image_explorer.py tests/test_model_comparison.py tests/test_dataset_page.py`.
 - Installer / launcher / update: `python -m pytest -q tests/test_updater_and_launcher.py tests/test_application_entrypoint.py`; after editing a `.ps1` file also run the installer once for real (`scripts\setup.ps1 -EnvironmentName <scratch name> -AssumeYes -NoShortcut` in a scratch clone).
 - Training safety: `python -m pytest -q tests/test_dataset_manifest.py tests/test_training_worker.py tests/test_quality_metrics.py tests/test_training_controller.py tests/test_threshold_calibrator.py`.
 - Deployment: `python -m pytest -q tests/test_deployment_package.py tests/test_export_service.py tests/test_preprocessing_reference.py`.

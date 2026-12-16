@@ -195,6 +195,27 @@ One installation therefore covers the RTX 30-, 40- and 50-series. What has actua
 
 CPU training works for every model but is much slower; **Quick check** (PaDiM) is the practical choice on a PC without a GPU. SuperADD FP16 precision requires a GPU.
 
+## Dataset page
+
+The Dataset page (Advanced mode) has one tab per group of images and a **Check** tab:
+
+| Tab | Folder | Needed |
+| --- | --- | --- |
+| Good · Training | `ok_train` | Required |
+| Good · Threshold | `ok_validation` | Optional |
+| Defect · Threshold | `ng_validation` | Optional |
+| Good · Final test | `ok_test` | Optional |
+| Defect · Final test | `ng_test` | Recommended |
+| Defect masks | `masks` | Optional |
+
+Every tab shows an OK or NG mark and what its folder holds (`60 images`, or `Optional · Not selected`). Click a tab, then:
+
+1. Read the sentence that says what the folder is used for.
+2. Click **Select Folder**. **Import Mode** above the card decides whether the images are copied into the project or used where they are.
+3. Look at the images in the explorer under the card: thumbnails on the left, the selected image large on the right with its file name and size. On the defect tabs the detail also says whether a mask was found for the image. Type in the search box to find a file; **Refresh** reads the folder again.
+
+**Validate Dataset** checks all folders and opens the **Check** tab: one sentence with the number of errors and warnings, how many images go to training, to threshold calibration and to the final test, and the list of problems. The Check tab itself shows `No problems`, `3 warning(s)` or `2 error(s)`. **Clear Dataset Selection** removes every folder choice from the project (the image files are not deleted).
+
 ## Dataset folder meanings
 
 - `ok_train`: required normal images used to train the model.
@@ -262,9 +283,9 @@ The project and every run persist canonical `inspection_region.json` metadata. R
 
 The three-step Quick Train panel on the Home page (see above) is the shortest path. The detailed path below is available in Advanced mode and gives control over every folder role and setting.
 
-1. Select the OK folders and, when available, genuine NG folders from the Dataset page.
-2. Optionally select the NG mask folder.
-3. Validate the dataset from the Dataset page.
+1. Select the good-image folder and, when available, genuine defect folders on the tabs of the Dataset page.
+2. Optionally select the mask folder on the **Defect masks** tab.
+3. Click **Validate Dataset** and read the **Check** tab.
 4. Choose a model with a lifecycle status appropriate for the work. Training-validated models are preferred; experimental models require local acceptance evidence.
 5. Start training from the Training page.
 
@@ -573,7 +594,8 @@ The **Run on** card on the Home page states the reason. The usual ones:
 - `app/services`: Anomalib, export, image, and visualization abstractions
 - `app/workers`: separate worker entrypoints for training and inference
 - `app/ui`: Qt Widgets pages inside a `QMainWindow` shell
-- `app/ui/styles.py`: dark and light themes (the light sheet is derived from the dark one); `app/ui/window_chrome.py`: Windows title-bar theming
+- `app/ui/styles.py`: dark and light themes in the visual language of the HKAI AIKENSA trainer (the light sheet is derived from the dark one); `app/ui/window_chrome.py`: Windows title-bar theming
+- `app/ui/pages/dataset_page.py`: the Dataset page (folder tabs, folder card, image explorer, Check tab); it shows what `MainWindow` gives it and never reads a folder itself
 - `app/core/training_presets.py`: the Quick Train presets; `app/core/settings_manager.py`: saved UI preferences
 - `app/runtime_libraries.py`: C++ runtime preload required by PyTorch on Windows
 - `app/core/project_library.py`: read-only project summaries for the Home page list; `app/core/hardware.py` and `app/workers/hardware_probe.py`: GPU compatibility rule and the start-up hardware check

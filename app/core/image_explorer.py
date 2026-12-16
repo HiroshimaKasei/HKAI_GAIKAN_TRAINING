@@ -254,3 +254,32 @@ def count_images(images: Iterable[ExplorerImage]) -> ExplorerCounts:
         elif outcome == OUTCOME_MISSED:
             missed += 1
     return ExplorerCounts(good, defect, with_mask, tested, false_alarms, missed)
+
+
+def collect_folder_images(
+    dataset: DatasetConfig,
+    cancelled: Callable[[], bool] = lambda: False,
+) -> dict[str, list[ExplorerImage]]:
+    """List the images of every configured dataset folder separately, keyed by folder role.
+
+    Used by the Dataset page, which shows one folder at a time.  Unlike
+    :func:`collect_project_images` an image is listed in every folder that contains it and the
+    mask folder is listed too (its pictures have no ground truth).
+    """
+    configured = collect_configured_images(dataset)
+    masks = _mask_index(configured.get(DatasetRole.MASKS, ()))
+    folders: dict[str, list[ExplorerImage]] = {}
+    for role, paths in configured.items():
+        if cancelled():
+            break
+        ground_truth = _GROUND_TRUTH_BY_ROLE.get(role, "")
+        folders[role.value] = [
+            ExplorerImage(
+                path=path,
+                ground_truth=ground_truth,
+                folder_role=role.value,
+                mask_path=_find_mask(path, masks) if ground_truth == NG else None,
+            )
+            for path in paths
+        ]
+    return folders

@@ -227,11 +227,13 @@ class ThumbnailDelegate(QStyledItemDelegate):
         font.setBold(True)
         painter.setFont(font)
         # Ground truth: the folder the operator put the image in.
-        badge = QRectF(picture.left() + 5, picture.top() + 5, 30, 18)
-        painter.setBrush(QColor(colors["series_ng" if image.is_defect else "series_good"]))
-        painter.drawRoundedRect(badge, 4, 4)
-        painter.setPen(QColor("#ffffff"))
-        painter.drawText(badge, int(Qt.AlignmentFlag.AlignCenter), image.ground_truth)
+        # A picture without ground truth (a defect mask) gets no badge.
+        if image.ground_truth:
+            badge = QRectF(picture.left() + 5, picture.top() + 5, 30, 18)
+            painter.setBrush(QColor(colors["series_ng" if image.is_defect else "series_good"]))
+            painter.drawRoundedRect(badge, 4, 4)
+            painter.setPen(QColor(colors["selection_text"]))
+            painter.drawText(badge, int(Qt.AlignmentFlag.AlignCenter), image.ground_truth)
         # Result of the displayed run, when this image was part of its final test.
         outcome = image.outcome
         if outcome != OUTCOME_NOT_TESTED:

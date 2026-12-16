@@ -131,7 +131,7 @@ def test_light_theme_restyles_every_rule_of_the_dark_theme() -> None:
     # Same selectors in the same order: only colours differ, plus the light-only button rules.
     strip = lambda sheet: re.sub(r"#[0-9a-fA-F]{6}", "#", sheet)  # noqa: E731
     assert strip(light).startswith(strip(dark))
-    dark_only = {"#0d1012", "#151b1e", "#101518", "#e7eff0", "#1a292b"}
+    dark_only = {"#202020", "#292929", "#1b1b1b", "#d9dcde", "#333333"}
     assert not dark_only & set(re.findall(r"#[0-9a-fA-F]{6}", light))
     assert theme_colors(LIGHT_THEME)["window"] != theme_colors(DARK_THEME)["window"]
     assert build_style("unknown") == dark

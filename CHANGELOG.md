@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0
+
+### Look
+
+- the application takes the visual language of the HKAI AIKENSA trainer: neutral dark greys with a blue-grey accent (white surfaces with a slate-blue accent in the light theme), Segoe UI / Yu Gothic UI instead of Bahnschrift, and rounder cards, buttons and tabs. It is still a Qt (PySide6) desktop application; only `app/ui/styles.py` changed, so every page follows
+- good images stay teal and defect images red in charts, badges and tabs
+- the inspection-region editor takes its background and placeholder text from the theme (it used fixed dark colours in the light theme)
+
+### Dataset page
+
+- rebuilt as **tabs**: one tab per group of images (Good · Training, Good · Threshold, Defect · Threshold, Good · Final test, Defect · Final test, Defect masks) and a **Check** tab. Each tab shows an OK/NG mark, what the folder holds (`60 images`, `Optional · Not selected`, `Required: choose a folder`) and wraps onto a second row on a small window
+- each folder tab has one card that says in plain words what the folder is for, whether it is required, the folder path with **Select Folder** / **Open Folder**, and four figures (images, invalid images, resolution, colour mode)
+- an **image explorer** under the card lists every image of the shown folder as thumbnails with a large preview, file name, image size and, for defect images, whether a mask was found; a search box filters by file name and **Refresh** reads the folder again. Folders are listed on a worker thread and thumbnails are decoded in the background
+- the **Check** tab shows the result of **Validate Dataset** as one coloured sentence, how many images go to training, threshold calibration and the final test, and the list of problems with the message column given the room. The tab itself shows `No problems`, `3 warning(s)` or `2 error(s)`
+- a check result is cleared when another project is opened (it used to stay on screen)
+- no dataset, split, validation or training behaviour changed
+
 ## 0.3.1
 
 ### Desktop shortcut

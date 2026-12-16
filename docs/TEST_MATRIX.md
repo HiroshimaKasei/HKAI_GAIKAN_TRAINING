@@ -43,7 +43,9 @@ Test long paths with Japanese characters and spaces, long error strings, no proj
 
 ### UI-only gate
 
-`python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_results_page.py tests/test_inference_page.py tests/test_inspection_region_page.py tests/test_ui_localization.py tests/test_quick_train.py tests/test_projects_and_hardware.py tests/test_workflow_sections.py tests/test_application_entrypoint.py tests/test_ui_layout_matrix.py tests/test_result_graphs.py tests/test_image_explorer.py tests/test_model_comparison.py tests/test_updater_and_launcher.py`
+`python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_results_page.py tests/test_inference_page.py tests/test_inspection_region_page.py tests/test_ui_localization.py tests/test_quick_train.py tests/test_projects_and_hardware.py tests/test_workflow_sections.py tests/test_application_entrypoint.py tests/test_ui_layout_matrix.py tests/test_result_graphs.py tests/test_image_explorer.py tests/test_model_comparison.py tests/test_updater_and_launcher.py tests/test_dataset_page.py`
+
+`tests/test_dataset_page.py` covers the per-folder listing (folders kept apart, masks matched by name, read-only, cancellable), the tabs (one per folder plus Check, keyboard, what each tab says, equal widths), the explorer of the shown folder with every empty state, the Check tab (errors, warnings, no problems, split figures, split error, clearing), Japanese and back, tab painting in both themes, the window listing folders on a worker thread without writing `project.json`, the check being forgotten for another project, and every tab at 1920×1000, 1280×720 and 853×480 in both languages with long paths (no horizontal scrolling, every action reachable).
 
 `tests/test_result_graphs.py` covers the numbers behind the graphs (outcome counts, histogram bins with the threshold on a bin edge, a hand-computed ROC curve and AUROC, no curve without both classes), the chart widgets in both themes, their empty states, and the Results page (graphs built from stored predictions only, no invented defect evidence, tab area as tall as the shown tab). `tests/test_image_explorer.py` covers ground truth from folders, manifest roles, outcomes, filters and the page with background thumbnails. `tests/test_model_comparison.py` covers the model list, `configure_for_model`, run summaries, the fairness check, the page, the training queue (order, a failed model is skipped, cancel, the project setting is restored) and **Use This Model** including `selected_run` persistence. `tests/test_updater_and_launcher.py` covers the updater against real local Git repositories (up to date, fast-forward, local changes, diverged history, offline, wrong remote, switched off), the launcher's restart and package-update commands, the loading page in both languages and themes with the real style sheet, and that nothing slow is imported before the loading page.
 
@@ -129,6 +131,22 @@ Not verified: a real update pulled from GitHub through the shortcut (the update 
 | `scripts\setup.ps1 -EnvironmentName aigaikan-installtest2 -AssumeYes -NoWeights` in a scratch clone | exit 0 through all seven steps including "Creating the desktop and Start menu shortcuts" and the new check that the desktop shortcut exists; the shortcuts were then pointed back at the real installation and the scratch environment removed |
 
 Not verified: `Start AIGAIKAN Trainer.bat` itself was not double-clicked (it would leave the application open); its shortcut step is the `create_shortcut.ps1 -IfMissing` call checked above. A desktop redirected to OneDrive or a desktop the user may not write to (the installer then warns instead of failing) was not available to test.
+
+## Recorded evidence for 0.4.0 (2026-12-16, AIKENSA-style look and tabbed Dataset page)
+
+Category: `UI`. Preprocessing contract changed: NO. Deployment artifact changed: NO. No dataset, split, validation or training code changed; `app/core/image_explorer.py` gained a read-only folder listing.
+
+| Command | Result |
+| --- | --- |
+| `python -m pytest -q` | 507 passed, 7 skipped (the opt-in smoke tests) |
+| UI gate of `AGENTS.md` section 8 (twelve files, now with `tests/test_dataset_page.py`) | 178 passed |
+| `python -m pytest -q tests/test_dataset_page.py` | 17 passed, 0 skipped (the keyboard test ran) |
+| Screenshots with the real Windows fonts (`windows` platform, window not shown on screen) at 1920×1009 and 1280×760, dark English and light Japanese | Dataset page: every folder tab, an empty tab, the Check tab after a real validation of a 60 good / 14 defect project (0 errors, 3 warnings; split 48 / 6+7 / 6+7); no horizontal scrolling. Home, Results and the other pages reviewed in the new palette |
+| Loading page with the real fonts, English and Japanese | minimum width 553 px and 551 px inside the fixed 780 px |
+
+Found and fixed by these checks: a word-wrapped description got the height of a narrow column when the folder cards were stacked (the cards are now shown and hidden instead); tabs did not follow the arrow keys (they listen to `toggled`, not `clicked`); the light theme drew warning text in the low-contrast warning accent (now the warning text colour).
+
+Not verified: the page on a real 125 % / 150 % Windows display scale (the layout tests emulate the smaller client sizes only); folders with thousands of images or very large images; a mask folder with real masks on the Dataset page (the unit test uses synthetic masks); choosing a folder through the Windows folder dialog (the import code is unchanged and was not re-run by hand); a screen reader reading the custom-painted tabs (they set an accessible name).
 
 ## Required evidence in each PR
 

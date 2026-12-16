@@ -27,7 +27,16 @@
 - **Status badges** use one vocabulary everywhere: neutral (not trained), accent (completed), warning (retraining required, cancelled), alert (failed, missing).
 - **Run on** card under the three steps: Automatic / GPU / CPU, one sentence saying what will happen on this PC, and one data line with the detected card, memory, driver and PyTorch build. A GPU that is present but unusable is explained with the action to take (update the driver, install the GPU build).
 
-Still open: the inspection-region canvas paints with fixed dark colours in both themes, model export runs on the UI thread, and the Home page's **New Project** / bottom **Create Project** actions overlap with Quick Train. The Inference page has no device choice of its own; it uses the device stored with the run.
+Still open: model export runs on the UI thread, and the Home page's **New Project** / bottom **Create Project** actions overlap with Quick Train. The Inference page has no device choice of its own; it uses the device stored with the run.
+
+## Implemented in 0.4.0
+
+- **One visual language with the HKAI AIKENSA trainer**, still in Qt Widgets. Neutral greys (`#202020` window, `#292929` cards, `#404040` borders) with a blue-grey accent (`#8eb4c9`); white surfaces with a slate-blue accent in the light theme. Segoe UI Variable / Segoe UI for Latin text and Yu Gothic UI for Japanese. Cards have 10 px corners, controls 6 px. Good stays teal and NG stays red: those two colours mean ground truth everywhere and are never used for decoration.
+- **Card vocabulary** for new panels: `QFrame#Card` (panel), `QLabel#CardTitle` (16 px heading), `QLabel#CardText` (muted explanation), `QLabel#TagLabel` (Required / Optional pill), `QFrame#StatTile` with `StatValue` / `StatCaption` (a figure with its caption), `QLabel#CheckBanner` (one-sentence result: neutral, warning, error).
+- **Dataset page as tabs with an explorer.** Six stacked forms became one row of tabs, one per group of images, plus a Check tab. A tab is a custom-painted button: OK/NG mark (letters and colour), a title and a line with what the folder holds; the selected tab takes the accent surface and border, and the row wraps on a narrow window. Arrow keys move between tabs. Under the tabs: one card for the shown folder (purpose sentence, requirement tag, eliding path, Select / Open, four figures), then the image explorer (thumbnail list, preview, file facts, search, refresh). The still-empty folder's **Select Folder** is the primary button.
+- **Empty states say what to do**: no project, no folder chosen for this tab, folders being read, folder without images, search without match.
+- **Check tab.** The result is one sentence in a banner whose colour follows the worst finding; the split is three figures (training, threshold calibration, final test) instead of free text; the problem table gives the message the stretch and shows the full text as a tooltip.
+- Only the shown card and the shown view are visible (the others are hidden, not stacked), so word-wrapped text gets its real height and the page is exactly as tall as what is on screen.
 
 ## Implemented in 0.3.0
 

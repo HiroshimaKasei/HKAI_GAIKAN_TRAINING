@@ -24,6 +24,8 @@ from app.models.inspection_region import InspectionRegionConfig, order_quad_poin
 
 
 from app.ui.action_layout import ActionLayout
+from app.ui.charts import active_theme
+from app.ui.styles import DARK_THEME, theme_colors
 
 
 class InspectionRegionCanvas(QWidget):
@@ -63,9 +65,12 @@ class InspectionRegionCanvas(QWidget):
 
     def paintEvent(self, event: object) -> None:
         painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor("#050708"))
+        colors = theme_colors(active_theme())
+        # Marks drawn on top of the picture keep the dark-theme inks in both themes.
+        marks = theme_colors(DARK_THEME)
+        painter.fillRect(self.rect(), QColor(colors["placeholder"]))
         if self._pixmap.isNull():
-            painter.setPen(QColor("#829396"))
+            painter.setPen(QColor(colors["muted_text"]))
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "No source image")
             return
         target = self._image_rect()
@@ -74,17 +79,17 @@ class InspectionRegionCanvas(QWidget):
             return
         display_points = [self._source_to_display(point) for point in self._points]
         if len(display_points) >= 2:
-            painter.setPen(QPen(QColor("#35ddcf"), 2))
+            painter.setPen(QPen(QColor(marks["accent"]), 2))
             for first, second in zip(display_points, display_points[1:] + display_points[:1]):
                 painter.drawLine(first, second)
-        painter.setPen(QPen(QColor("#061011"), 2))
-        painter.setBrush(QColor("#35ddcf"))
+        painter.setPen(QPen(QColor(marks["window"]), 2))
+        painter.setBrush(QColor(marks["accent"]))
         for index, point in enumerate(display_points):
             painter.drawEllipse(point, 7, 7)
-            painter.setPen(QColor("#dcfffb"))
+            painter.setPen(QColor(marks["strong_text"]))
             name = self.POINT_NAMES[index] if len(self._points) == 4 else str(index + 1)
             painter.drawText(point + QPoint(10, -8), name)
-            painter.setPen(QPen(QColor("#061011"), 2))
+            painter.setPen(QPen(QColor(marks["window"]), 2))
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if not self.isEnabled() or event.button() != Qt.MouseButton.LeftButton:
