@@ -453,3 +453,119 @@ def test_nothing_slow_is_imported_before_the_loading_page_can_appear() -> None:
 
     assert completed.returncode == 0, completed.stderr
     assert completed.stdout.strip().splitlines()[-1] == "[]"
+
+
+# ------------------------------------------------- loading the application
+
+
+def _write_module(folder: Path, name: str, body: str) -> None:
+    (folder / f"{name}.py").write_text(body, encoding="utf-8")
+
+
+def test_slow_modules_are_imported_off_the_ui_thread_while_events_run(
+    application, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The loading page animates from a timer; it must keep firing while the application loads."""
+    from PySide6.QtCore import QTimer
+
+    import app.main as application_main
+
+    _write_module(
+        tmp_path,
+        "slow_startup_part",
+        "import threading, time\n"
+        "time.sleep(0.6)\n"
+        "IMPORTED_ON_MAIN_THREAD = threading.current_thread() is threading.main_thread()\n",
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.delitem(sys.modules, "slow_startup_part", raising=False)
+    ticks: list[int] = []
+    timer = QTimer()
+    timer.setInterval(20)
+    timer.timeout.connect(lambda: ticks.append(1))
+    timer.start()
+
+    application_main._import_in_background("slow_startup_part")
+    timer.stop()
+
+    assert sys.modules["slow_startup_part"].IMPORTED_ON_MAIN_THREAD is False
+    # A blocked UI thread would have let the timer fire not once during the 0.6 s import.
+    assert len(ticks) >= 5
+
+    # Already imported: nothing to wait for.
+    application_main._import_in_background("slow_startup_part")
+    monkeypatch.delitem(sys.modules, "slow_startup_part", raising=False)
+
+
+def test_a_failed_background_import_is_left_to_the_normal_import(
+    application, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    import app.main as application_main
+
+    _write_module(tmp_path, "broken_startup_part", "raise RuntimeError('installation is damaged')\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.delitem(sys.modules, "broken_startup_part", raising=False)
+
+    # The background attempt never raises: the start-up code imports the module again on the UI
+    # thread, and that import is the one whose error reaches the loading page.
+    application_main._import_in_background("broken_startup_part")
+
+    assert "broken_startup_part" not in sys.modules
+    assert "installation is damaged" in caplog.text
+    with pytest.raises(RuntimeError, match="installation is damaged"):
+        __import__("broken_startup_part")
+
+
+def test_loading_the_real_application_does_not_freeze_the_loading_page() -> None:
+    """Import the real main window (PyTorch, Anomalib) the way start-up does and watch a UI timer.
+
+    Before 0.4.1 this import ran on the UI thread: the timer did not fire for the whole import
+    (8 s on the development PC) and Windows showed the loading page as "not responding".
+    """
+    code = (
+        "import os, sys, threading, time\n"
+        "os.environ['QT_QPA_PLATFORM'] = 'offscreen'\n"
+        "import app, app.main as application_main\n"
+        "from PySide6.QtCore import QTimer\n"
+        "from PySide6.QtWidgets import QApplication\n"
+        "qapp = QApplication([])\n"
+        "ticks = [time.perf_counter()]\n"
+        "timer = QTimer(); timer.setInterval(45); timer.timeout.connect(lambda: ticks.append(time.perf_counter())); timer.start()\n"
+        "application_main._import_in_background('app.ui.main_window')\n"
+        "ticks.append(time.perf_counter())\n"
+        "from app.ui.main_window import MainWindow\n"
+        "gaps = [b - a for a, b in zip(ticks, ticks[1:])]\n"
+        "print('RESULT', 'torch' in sys.modules, len(ticks), round(max(gaps), 2), round(ticks[-1] - ticks[0], 2))\n"
+        "sys.stdout.flush(); os._exit(0)\n"
+    )
+    completed = subprocess.run(
+        [sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True, timeout=300
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    result = next(line for line in completed.stdout.splitlines() if line.startswith("RESULT"))
+    _label, torch_loaded, tick_count, longest_gap, duration = result.split()
+    assert torch_loaded == "True"
+    # The UI thread kept running: many timer ticks and no pause close to the length of the import.
+    assert int(tick_count) >= 10, result
+    assert float(longest_gap) < max(2.0, float(duration) / 3), result
+
+
+def test_loading_step_tells_what_it_is_doing_in_the_page_language(application) -> None:
+    import app.main as application_main
+    from app.ui.loading_page import RUNNING, STEP_LOAD, LoadingPage
+    from app.ui.localization import UiTranslator
+
+    translator = UiTranslator()
+    translator.set_language("ja")
+    page = LoadingPage(translator=translator)
+    try:
+        for english in ("Loading the AI libraries...", "Preparing the screen..."):
+            application_main._loading_step(page, STEP_LOAD, RUNNING, english)
+            state, detail = page.step_state(STEP_LOAD)
+            assert state == RUNNING
+            assert detail == translator.text(english) != english
+        # A page without a translator of its own (or no page at all) still works.
+        application_main._loading_step(None, STEP_LOAD, RUNNING, "Preparing the screen...")
+    finally:
+        page.finish()

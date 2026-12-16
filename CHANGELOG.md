@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.1
+
+### Loading page no longer looks frozen
+
+- while **Loading the application** was running, the loading page stood still for several seconds and Windows greyed it out as "not responding". The application's own code (PyTorch, Anomalib: about 8 s on the development PC) was being imported on the screen thread. It is now imported on a worker thread (`app.main._import_in_background`) while the screen thread keeps running, so the spinner, the progress bar and the seconds counter keep moving. Only modules are imported there; every window is still created on the screen thread
+- the step now says what it is doing: **Loading the AI libraries...**, then **Preparing the screen...**
+- measured through the real launcher on the development PC: the loading page's timer fired 192 times between appearing and the main window opening (10.6 s); the longest pause was 1.3 s, while the main window is built. Before, it was one pause of the whole import
+- if the background import fails, the import is repeated on the screen thread, so the reason still reaches the loading page as before
+
 ## 0.4.0
 
 ### Look

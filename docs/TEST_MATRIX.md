@@ -148,6 +148,19 @@ Found and fixed by these checks: a word-wrapped description got the height of a 
 
 Not verified: the page on a real 125 % / 150 % Windows display scale (the layout tests emulate the smaller client sizes only); folders with thousands of images or very large images; a mask folder with real masks on the Dataset page (the unit test uses synthetic masks); choosing a folder through the Windows folder dialog (the import code is unchanged and was not re-run by hand); a screen reader reading the custom-painted tabs (they set an accessible name).
 
+## Recorded evidence for 0.4.1 (2026-12-16, loading page kept alive)
+
+Category: `UI` (start-up). Preprocessing contract changed: NO. Deployment artifact changed: NO.
+
+| Command | Result |
+| --- | --- |
+| `python -m pytest -q` | 511 passed, 7 skipped (the opt-in smoke tests) |
+| `python -m pytest -q tests/test_updater_and_launcher.py tests/test_application_entrypoint.py` | 31 passed; new: a slow module is imported off the UI thread while a UI timer keeps firing, a failing background import is left to the normal import, the real `app.ui.main_window` import (PyTorch, Anomalib) in a subprocess with a UI timer whose longest pause must stay far below the import time, the step sentences in Japanese |
+| Timing before the change (development PC, RTX 5060, SSD) | `import app.ui.main_window` on the UI thread: 8.3 s and 9.4 s in two runs, during which the loading page could not repaint; `MainWindow()` 1.1 s; first show 0.2 s |
+| Real launcher (`python -m app.launcher --no-update`, closed automatically) after the change | loading page shown after 0.75 s, main window open after 11.4 s; the page's own 45 ms timer fired 192 times in between; longest pause 1.26 s (building the main window); a screenshot taken by a timer 3 s into the import shows the running spinner and "Loading the AI libraries..." |
+
+Not verified: a slow PC or a hard disk where building the main window alone could exceed the five seconds after which Windows greys a window out; the first start after an installation or update, when Python compiles its cache and imports take longer (the import still runs off the UI thread); a start with the update check enabled was not timed again (that step already ran on a worker thread).
+
 ## Required evidence in each PR
 
 - Scope; source commit; changed modules; category (`UI`, `training`, `contract`, `dependency`).

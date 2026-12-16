@@ -132,6 +132,8 @@ Double-click the **AIGAIKAN Trainer** shortcut on the desktop (or `Start AIGAIKA
 | Loading the application | loads the program (the slow part of every start) |
 | Opening the screen | shows the main window and closes the loading page |
 
+**Loading the application** takes the longest (around ten seconds, more on a slow disk or right after an update) because the AI libraries are large. The circle, the bar and the seconds counter keep moving while it works, and the step says what it is doing.
+
 The update is deliberately cautious. It only ever moves forward to the newest version of the branch that was installed; it never resets, overwrites or deletes anything. If it cannot update, the loading page says why and the **installed version starts anyway**:
 
 | Loading page says | Meaning | What to do |

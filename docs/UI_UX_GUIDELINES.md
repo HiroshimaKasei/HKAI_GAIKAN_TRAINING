@@ -29,6 +29,10 @@
 
 Still open: model export runs on the UI thread, and the Home page's **New Project** / bottom **Create Project** actions overlap with Quick Train. The Inference page has no device choice of its own; it uses the device stored with the run.
 
+## Implemented in 0.4.1
+
+- **A loading page that never stands still.** A start-up window that stops moving reads as a crash, and after five seconds Windows greys it out. Anything that takes longer than about a second during start-up runs off the UI thread while the page keeps processing events; the running step names what it is doing (**Loading the AI libraries...**, **Preparing the screen...**). The one remaining pause is building the main window (about one second), which Qt requires on the UI thread.
+
 ## Implemented in 0.4.0
 
 - **One visual language with the HKAI AIKENSA trainer**, still in Qt Widgets. Neutral greys (`#202020` window, `#292929` cards, `#404040` borders) with a blue-grey accent (`#8eb4c9`); white surfaces with a slate-blue accent in the light theme. Segoe UI Variable / Segoe UI for Latin text and Yu Gothic UI for Japanese. Cards have 10 px corners, controls 6 px. Good stays teal and NG stays red: those two colours mean ground truth everywhere and are never used for decoration.

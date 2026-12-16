@@ -7,6 +7,7 @@ it is already showing.
 
 from __future__ import annotations
 
+import importlib
 import logging
 from pathlib import Path
 import sys
@@ -78,9 +79,59 @@ def _show_loading_page(preferences: object) -> object | None:
         return None
 
 
+# The worker thread that imports PyTorch needs at least the room the main thread has.
+_IMPORT_THREAD_STACK_BYTES = 16 * 1024 * 1024
+
+
+def _import_in_background(module_name: str) -> None:
+    """Import ``module_name`` on a worker thread while this thread keeps the screen alive.
+
+    Importing the main window pulls in PyTorch and Anomalib, which takes several seconds.  Done
+    on the UI thread it stopped the loading page's animation and made Windows grey the window
+    out as "not responding".  Here the import runs on a worker thread and this thread processes
+    events until it has finished.  Only modules are imported there; no widget is created off the
+    UI thread.
+
+    A problem is only logged: the caller imports the module normally afterwards, which succeeds
+    at once when this worked and raises the real error on the UI thread when it did not.
+    """
+    if module_name in sys.modules:
+        return
+    try:
+        from PySide6.QtCore import QCoreApplication, QEventLoop, QThread
+
+        if QCoreApplication.instance() is None:
+            return
+
+        class _ImportThread(QThread):
+            def __init__(self) -> None:
+                super().__init__()
+                self.error: BaseException | None = None
+
+            def run(self) -> None:  # noqa: D102 - Qt override
+                try:
+                    importlib.import_module(module_name)
+                except BaseException as exc:  # noqa: BLE001 - reported by the import on the UI thread
+                    self.error = exc
+
+        thread = _ImportThread()
+        thread.setStackSize(_IMPORT_THREAD_STACK_BYTES)
+        loop = QEventLoop()
+        thread.finished.connect(loop.quit)
+        thread.start()
+        loop.exec()
+        thread.wait()
+        if thread.error is not None:
+            logging.warning("Loading %s in the background failed: %r", module_name, thread.error)
+    except Exception:  # noqa: BLE001 - the normal import that follows is the fallback
+        logging.exception("Could not load %s in the background", module_name)
+
+
 def _loading_step(loading: object | None, step: str, state: str, detail: str = "") -> None:
+    """Show ``state`` for ``step``; ``detail`` is an English sentence the page translates."""
     if loading is not None:
-        loading.set_step(step, state, detail)
+        translate = getattr(loading, "translate", None)
+        loading.set_step(step, state, translate(detail) if detail and translate is not None else detail)
 
 
 def main(application: object | None = None, loading: object | None = None) -> int:
@@ -118,11 +169,14 @@ def main(application: object | None = None, loading: object | None = None) -> in
     QSettings.setDefaultFormat(QSettings.Format.IniFormat)
     if loading is None:
         loading = _show_loading_page(preferences)
-    _loading_step(loading, "load", "running")
+    _loading_step(loading, "load", "running", "Loading the AI libraries...")
 
-    # Imported here, after the loading page is on screen: this import is the slow part of start-up.
+    # The slow part of start-up (PyTorch, Anomalib): imported after the loading page is on screen
+    # and off the UI thread, so the page keeps moving.  The import below then returns at once.
+    _import_in_background("app.ui.main_window")
     from app.ui.main_window import MainWindow
 
+    _loading_step(loading, "load", "running", "Preparing the screen...")
     window = MainWindow(
         settings_manager=settings_manager,
         project_manager=_create_project_manager(settings_manager.default_projects_directory()),

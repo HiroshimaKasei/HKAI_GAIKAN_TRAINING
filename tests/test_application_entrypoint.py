@@ -22,7 +22,10 @@ def test_application_entrypoint_starts_main_window_maximized(tmp_path: Path, mon
 
     class FakeLoadingPage:
         def set_step(self, step: str, state: str, detail: str = "") -> None:
-            loading_events.append((step, state))
+            loading_events.append((step, state, detail) if detail else (step, state))
+
+        def translate(self, english: str) -> str:
+            return f"<{english}>"
 
         def finish(self, window: object) -> None:
             loading_events.append(("finish", window))
@@ -158,7 +161,9 @@ def test_application_entrypoint_starts_main_window_maximized(tmp_path: Path, mon
     assert FakeWindow.instance.hardware_probe_started_after_show
     # The loading page follows the start-up and is closed once the window is on screen.
     assert loading_events == [
-        ("load", "running"),
+        # The step says what it is doing, in the page's language, so it never looks stuck.
+        ("load", "running", "<Loading the AI libraries...>"),
+        ("load", "running", "<Preparing the screen...>"),
         ("load", "done"),
         ("open", "running"),
         ("open", "done"),

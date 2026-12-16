@@ -797,6 +797,9 @@ class UiTranslator(QObject):
         "Evaluation Method": "評価方法",
         "Split unavailable": "分割できません",
         "The split is shown after the dataset is checked.": "データセットをチェックすると、分割が表示されます。",
+        # Loading page: what the "Loading the application" step is doing.
+        "Loading the AI libraries...": "AI ライブラリを読み込み中…",
+        "Preparing the screen...": "画面を準備中…",
     }
 
     _DYNAMIC_JAPANESE_FRAGMENTS = (

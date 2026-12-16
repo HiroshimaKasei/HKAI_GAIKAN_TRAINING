@@ -220,6 +220,10 @@ class LoadingPage(QWidget):
         self._apply_state(step, state, detail)
         self.refresh()
 
+    def translate(self, english: str) -> str:
+        """Return ``english`` in the language the page is shown in."""
+        return self._translator.text(english)
+
     def step_state(self, step: str) -> tuple[str, str]:
         """Return the state and the explanation shown for ``step``."""
         indicator, _name, _detail = self._steps[step]
