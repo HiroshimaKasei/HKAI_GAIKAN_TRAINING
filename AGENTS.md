@@ -85,10 +85,18 @@ Primary goals: understandable operator/engineer workflow, reproducible model dev
 - Three paths create the desktop shortcut and all go through `scripts/create_shortcut.ps1`: the installer (always writes it and verifies it), `Create AIGAIKAN Trainer Shortcut.bat` (always writes it) and `scripts/run.ps1` at every start (`-IfMissing`: only when missing or broken). A shortcut problem may warn but must never stop an installation or a start.
 - PowerShell scripts must run on Windows PowerShell 5.1 (no `&&`, `?:`, `??`; native stderr handled through `Invoke-NativeQuiet` in `scripts/common.ps1`). `.bat` files use CRLF.
 
+## 7b. Documentation in two languages
+
+- `README.md` is the Japanese front page (what GitHub shows); `README.en.md` is the same page in English. Change both in the same commit, block for block: same headings, tables, lists, pictures and identical code blocks (`tests/test_documentation.py` compares them). Names of buttons, pages and tabs in the Japanese page are the strings of `app/ui/localization.py`, word for word.
+- `docs/manual.html` is generated from the two pages by `scripts/build_manual.py`; never edit it by hand. Run `python scripts/build_manual.py` after changing either README or `APP_VERSION` (the manual shows the version) and commit the result.
+- Pictures are real screenshots of the application, one set per language in `docs/images/ja` and `docs/images/en`, taken from a demo project with synthetic images. A picture must not show a customer's part, a user name or a private folder path.
+- Text between `<!-- manual:skip -->` and `<!-- /manual:skip -->` appears on GitHub only (the language links). The manual page must work without internet access: no external script, style sheet or font.
+
 ## 8. Minimum checks
 
 - Unit regression: `python -m pytest -q` (on a properly installed compatible environment).
 - UI: `python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_inference_page.py tests/test_results_page.py tests/test_quick_train.py tests/test_projects_and_hardware.py tests/test_ui_localization.py tests/test_ui_layout_matrix.py tests/test_result_graphs.py tests/test_image_explorer.py tests/test_model_comparison.py tests/test_dataset_page.py`.
+- Documentation: `python -m pytest -q tests/test_documentation.py` after editing a README, a picture or `scripts/build_manual.py`.
 - Installer / launcher / update: `python -m pytest -q tests/test_updater_and_launcher.py tests/test_application_entrypoint.py`; after editing a `.ps1` file also run the installer once for real (`scripts\setup.ps1 -EnvironmentName <scratch name> -AssumeYes -NoShortcut` in a scratch clone).
 - Training safety: `python -m pytest -q tests/test_dataset_manifest.py tests/test_training_worker.py tests/test_quality_metrics.py tests/test_training_controller.py tests/test_threshold_calibrator.py`.
 - Deployment: `python -m pytest -q tests/test_deployment_package.py tests/test_export_service.py tests/test_preprocessing_reference.py`.

@@ -1,237 +1,241 @@
 # AIGAIKAN Trainer
 
-## Application purpose
+<!-- manual:skip -->
+**日本語** | [English](README.en.md)
 
-AIGAIKAN Trainer is a Windows desktop application for creating reproducible anomaly-detection training runs from inspection images with Anomalib. It is installed with one double-click, updates itself every time it is started from its shortcut, and lets an operator train a model, look at every image and its result, read the outcome as graphs and compare different models side by side. PatchCore, PaDiM, Dinomaly-DINOv2, and Dinomaly-DINOv3 have validated training paths; AnomalyDINO and SuperSimpleNet remain explicitly experimental. SuperADD and EfficientAD have passed real-checkpoint Torch export, reload, score, map, and decision-parity validation. Promotion requires that real integration evidence for the exact configuration; unit tests alone are not production evidence.
+言語を切り替えられる図入りのマニュアルがアプリケーションフォルダーにあります。[`docs/manual.html`](docs/manual.html) をブラウザーで開いてください。
+<!-- /manual:skip -->
 
-## Quick start: train a model in three steps
+## アプリケーションの目的
 
-The **Home / Projects** page opens on a three-step Quick Train panel. Nothing else has to be configured.
+AIGAIKAN Trainer は、検査画像から Anomalib を使って再現可能な異常検出の学習を行う Windows デスクトップアプリケーションです。ダブルクリック 1 回でインストールでき、ショートカットから起動するたびに自動で更新されます。作業者は、モデルの学習、すべての画像とその結果の確認、グラフによる結果の把握、複数のモデルの比較を行えます。PatchCore、PaDiM、Dinomaly-DINOv2、Dinomaly-DINOv3 は、学習経路が検証済みです。AnomalyDINO と SuperSimpleNet は、引き続き実験的な扱いであることを明示しています。SuperADD と EfficientAD は、実際のチェックポイントを使った Torch 出力、再読み込み、スコア、マップ、判定の一致性の検証に合格しています。モデルの昇格には、その構成そのものに対する実際の統合試験の根拠が必要です。単体テストだけでは、本番運用の根拠になりません。
 
-1. **Good images** – click **Select Folder** and choose a folder of normal, defect-free images. At least 4 are required; 50 or more are recommended. The folder is counted in the background and the count is shown under the path.
-2. **Defect images (optional)** – choose a folder of real defect images when you have them. They are never used to fit the model; they let the application measure detection and choose a better decision threshold. Without them the result is reported as `NOT VERIFIED`.
-3. **Model** – keep **Standard (recommended)**, or pick another preset:
+## クイックスタート 3 ステップでモデルを学習
 
-| Preset | Model | Use it for | Torch export |
+**ホーム / プロジェクト** ページを開くと、3 ステップのかんたん学習パネルが表示されます。ほかに設定するものはありません。
+
+![3 ステップのかんたん学習パネルがあるホーム画面](docs/images/ja/home.png)
+
+1. **正常画像** – **フォルダーを選択** をクリックし、欠陥のない正常品の画像フォルダーを選びます。4 枚以上が必要で、50 枚以上を推奨します。フォルダー内の画像はバックグラウンドで数えられ、枚数がパスの下に表示されます。
+2. **不良画像（任意）** – 実際の不良画像がある場合は、そのフォルダーを選びます。不良画像がモデルの学習に使われることはありません。検出性能の測定と、より適切な判定しきい値の設定に使います。不良画像がない場合、結果は `NOT VERIFIED` と報告されます。
+3. **モデル** – **標準（推奨）** のままにするか、別のプリセットを選びます。
+
+| プリセット | モデル | 用途 | Torch 出力 |
 | --- | --- | --- | --- |
-| Standard (recommended) | SuperADD, DINOv3 Small+ backbone, float32 | Balanced speed and accuracy | Yes |
-| High accuracy | SuperADD, DINOv3 Base backbone, float32 | Slower training and inspection | Yes |
-| Quick check | PaDiM | A first look in seconds; also runs on CPU | No |
+| 標準（推奨） | SuperADD、DINOv3 Small+ バックボーン、float32 | 速度と精度のバランス | 可 |
+| 高精度 | SuperADD、DINOv3 Base バックボーン、float32 | 学習と検査に時間がかかる | 可 |
+| クイック確認 | PaDiM | 数秒でできる最初の確認。CPU でも動作 | 不可 |
 
-Below the three steps, **Run on** chooses the processor: **Automatic (recommended)** uses the NVIDIA GPU when one is usable and the CPU otherwise, **GPU** always uses the GPU (training stops with an error if it cannot), and **CPU** always uses the CPU. The line under the choice shows what was found on this PC and, when a GPU is present but cannot be used, why (see [CPU or GPU, and supported graphics cards](#cpu-or-gpu-and-supported-graphics-cards)).
+3 つのステップの下にある **実行デバイス** で、使用するプロセッサーを選びます。**自動（推奨）** は、使用できる NVIDIA GPU があれば GPU を、なければ CPU を使用します。**GPU** は常に GPU を使用します（使用できない場合、学習はエラーで停止します）。**CPU** は常に CPU を使用します。選択肢の下の行には、この PC で見つかった内容が表示されます。GPU があるのに使用できない場合は、その理由も表示されます（[CPU と GPU の選択および対応グラフィックカード](#cpu-と-gpu-の選択および対応グラフィックカード)を参照）。
 
-Then click **Start Training**. The application creates a project named after the image folder (a generic folder name such as `good` or `ok` uses its parent folder's name; `_2`, `_3`, … is appended when the name is taken), references the folders in place without copying or modifying them, validates the images, freezes the split, starts the worker and opens the **Training** page. When training completes, the **Results** page opens with a one-line verdict, and the same verdict appears on the Home page next to **View Results** and **Test New Images**.
+次に **学習を開始** をクリックします。アプリケーションは、画像フォルダーの名前を付けたプロジェクトを作成します（`good` や `ok` のような一般的なフォルダー名の場合は親フォルダーの名前を使い、同じ名前がすでにある場合は `_2`、`_3`、… を付けます）。フォルダーはコピーも変更もせず、元の場所のまま参照します。続いて画像を検証し、分割を固定し、ワーカーを起動して、**学習** ページを開きます。学習が完了すると **結果** ページが開き、1 行の判定が表示されます。同じ判定は、ホーム画面の **結果を表示** と **新しい画像をテスト** の横にも表示されます。
 
-A dataset problem (too few images, a corrupt file) is reported with the offending file name instead of starting a run. Windows housekeeping files (`Thumbs.db`, `desktop.ini`) inside an image folder are ignored; any other non-image file is still reported.
+データセットに問題（画像が少なすぎる、ファイルが破損している）がある場合は、学習を開始せず、問題のあるファイル名を示して報告します。画像フォルダー内にある Windows の管理ファイル（`Thumbs.db`、`desktop.ini`）は無視します。それ以外の画像でないファイルは、これまでどおり報告します。
 
-Quick Train only fills in the same project settings the detailed pages edit. **Open Advanced Settings** switches to Advanced mode on the Training Configuration page; a model chosen there appears on the Home page as **Custom settings** and is kept when training is started from Home.
+かんたん学習は、詳細ページで編集するのと同じプロジェクト設定を入力するだけです。**詳細設定を開く** を押すと、詳細モードに切り替わり、学習設定ページが開きます。そこで選んだモデルは、ホーム画面に **カスタム設定** として表示され、ホーム画面から学習を開始してもそのまま使われます。
 
-## Simple and Advanced mode, theme and language
+## かんたんモードと詳細モードおよびテーマと言語
 
-Three one-click switches sit in the application header:
+アプリケーションのヘッダーに、ワンクリックで切り替えられるスイッチが 3 つあります。
 
-- **Simple / Advanced** – Simple (the default) shows Home / Projects, Training, Results, Image Explorer, Compare Models and Inference, and hides the Deployment Decision Revision group and the Threshold Preview and Benchmark tabs. Advanced shows all ten pages and every setting. Switching never changes project data.
-- **☀ / ☾ symbol** – one button that switches the colour theme of the whole application, including dialogs and (on Windows) title bars. It shows a sun while the dark theme is active and a moon while the light theme is active; the tooltip names the theme a click switches to.
-- **EN / 日本語** – switches the display language immediately. Project data, model identifiers and file contents are not translated.
+- **かんたん / 詳細** – かんたん（既定）では、ホーム / プロジェクト、学習、結果、画像エクスプローラー、モデル比較、推論の各ページを表示し、デプロイ判定改訂グループと、しきい値のプレビュータブおよびベンチマークタブを非表示にします。詳細では、10 ページすべてとすべての設定を表示します。切り替えても、プロジェクトのデータは変わりません。
+- **☀ / ☾ の記号** – アプリケーション全体の配色テーマを切り替える 1 つのボタンです。ダイアログと（Windows では）タイトルバーにも反映されます。ダークテーマのときは太陽、ライトテーマのときは月が表示されます。ツールチップには、クリックすると切り替わるテーマの名前が表示されます。
+- **EN / 日本語** – 表示言語をすぐに切り替えます。プロジェクトのデータ、モデルの識別子、ファイルの内容は翻訳されません。
 
-The three choices are saved per Windows user in `%LOCALAPPDATA%\AnomalibTrainer\ui_preferences.json` and restored on the next start. A missing or damaged file falls back to English, Dark, Simple.
+3 つの選択は、Windows ユーザーごとに `%LOCALAPPDATA%\AnomalibTrainer\ui_preferences.json` に保存され、次回の起動時に復元されます。ファイルがない場合や壊れている場合は、英語、ダーク、かんたんに戻ります。
 
-The layout target is a 1920×1080 display. 1920×1280, 1600×900 and 1280×800 windows and 100/125/150% display scaling are covered by the automated layout matrix.
+画面レイアウトは 1920×1080 のディスプレイを基準にしています。1920×1280、1600×900、1280×800 のウィンドウと、100/125/150% の表示スケールは、自動化したレイアウトマトリクスのテスト対象です。
 
-## Screenshots
-
-- `[placeholder]` Home / Projects
-- `[placeholder]` Dataset import and validation
-- `[placeholder]` Training progress and logs
-- `[placeholder]` Results graphs, gallery and metrics
-- `[placeholder]` Image Explorer
-- `[placeholder]` Compare Models
-- `[placeholder]` Inference page
-
-## Supported Windows versions
+## 対応する Windows バージョン
 
 - Windows 10
 - Windows 11
 
-## Environment requirements
+## 動作環境
 
-- Windows 10 or 11, 64-bit, about 15 GB of free disk space for the GPU build
-- Git for Windows (needed for the automatic update)
-- Miniconda or Anaconda, **or** Python 3.11 from python.org. With Conda the installer creates the `anomalib-trainer` environment; without it, it creates a `.venv` folder inside the application folder. Conda is found on `PATH` and in its usual install locations.
-- PowerShell 5.1+ (part of Windows) or PowerShell 7+
-- For GPU training: an NVIDIA graphics card and a current NVIDIA driver (see [CPU or GPU, and supported graphics cards](#cpu-or-gpu-and-supported-graphics-cards))
+- Windows 10 または 11（64 ビット）。GPU ビルドの場合は約 15 GB の空きディスク容量
+- Git for Windows（自動更新に必要）
+- Miniconda または Anaconda、**または** python.org の Python 3.11。Conda がある場合、インストーラーは `anomalib-trainer` 環境を作成します。ない場合は、アプリケーションフォルダー内に `.venv` フォルダーを作成します。Conda は、`PATH` と通常のインストール場所から検索されます。
+- PowerShell 5.1 以降（Windows に付属）または PowerShell 7 以降
+- GPU で学習する場合: NVIDIA グラフィックカードと最新の NVIDIA ドライバー（[CPU と GPU の選択および対応グラフィックカード](#cpu-と-gpu-の選択および対応グラフィックカード)を参照）
 
-Pinned runtime, as installed by `requirements/`:
+`requirements/` によってインストールされる、バージョンを固定したランタイムは次のとおりです。
 
-| Package | Version |
+| パッケージ | バージョン |
 | --- | --- |
-| anomalib | 2.9.1 (the newest release on PyPI when 0.3.0 was prepared, 2026-12-15) |
-| torch / torchvision | 2.14.1 / 0.29.1 (CUDA 13.0, CUDA 12.6 or CPU build) |
+| anomalib | 2.9.1（0.3.0 を準備した 2026-12-15 時点で PyPI の最新リリース） |
+| torch / torchvision | 2.14.1 / 0.29.1（CUDA 13.0、CUDA 12.6 または CPU ビルド） |
 | PySide6 | 6.7.2 |
 | numpy / pandas / Pillow | 2.4.6 / 3.1.2 / 13.0.0 |
 | opencv-python-headless | 5.1.0.95 |
 | matplotlib | 3.11.2 |
 
-The application refuses to train with any other Anomalib version. This combination was verified on Windows 11 with an NVIDIA GeForce RTX 5060 (see `docs/TEST_MATRIX.md`); the CPU and CUDA 12.6 builds install from the same pins but have not been run on hardware.
+これ以外のバージョンの Anomalib では、アプリケーションは学習を行いません。この組み合わせは、Windows 11 と NVIDIA GeForce RTX 5060 で検証済みです（`docs/TEST_MATRIX.md` を参照）。CPU ビルドと CUDA 12.6 ビルドも同じ固定バージョンでインストールされますが、実機では実行していません。
 
-## Installation
+## インストール
 
-1. Get the application folder with Git (this is what makes the automatic update possible):
+1. Git でアプリケーションフォルダーを取得します（これにより自動更新が可能になります）。
 
 ```powershell
 git clone https://github.com/HiroshimaKasei/HKAI_GAIKAN_TRAINING.git
 ```
 
-2. Open the folder and double-click **`Install AIGAIKAN Trainer.bat`**.
+2. フォルダーを開き、**`Install AIGAIKAN Trainer.bat`** をダブルクリックします。
 
-The installer explains each step in its window and ends with `INSTALLATION COMPLETE` and a list of anything that needs attention. It:
+インストーラーは、各手順をウィンドウ内で説明し、最後に `INSTALLATION COMPLETE` と、対応が必要な項目の一覧を表示します。インストーラーが行う処理は次のとおりです。
 
-| Step | What it does |
+| 手順 | 内容 |
 | --- | --- |
-| Checks this PC | 64-bit Windows, free disk space, a warning when the installation folder path is very long |
-| Checks Git | finds Git (offers to install it with `winget` when that is available), confirms the folder is a checkout of this repository and signs in to GitHub once so later updates need no password |
-| Prepares Python | creates the `anomalib-trainer` Conda environment, or a `.venv` folder from Python 3.11 when Conda is not installed |
-| Chooses the PyTorch build | GPU build when an NVIDIA GPU is present (CUDA 13.0, or CUDA 12.6 for GTX 900/1000-series cards), CPU build otherwise; warns when the NVIDIA driver is too old (580 for CUDA 13.0, 525 for CUDA 12.6) |
-| Installs the packages | the exact versions pinned in `requirements/` (several GB the first time) |
-| Verifies the installation | imports every package and checks that the GPU can really be used |
-| Downloads pretrained weights | for the Standard (recommended) and Quick check models, so the first training does not wait for a download |
-| Records the installation | `.aigaikan\install_state.json` (which Python is used, which packages were installed) |
-| Creates the shortcuts | **AIGAIKAN Trainer** on the desktop and in the Start menu, and checks that the desktop shortcut is really there |
+| この PC の確認 | 64 ビット Windows であること、空きディスク容量を確認します。インストール先フォルダーのパスが非常に長い場合は警告します |
+| Git の確認 | Git を探します（`winget` が使える場合は、Git のインストールを提案します）。フォルダーがこのリポジトリのチェックアウトであることを確認し、以後の更新でパスワードが不要になるよう、GitHub に 1 回サインインします |
+| Python の準備 | `anomalib-trainer` Conda 環境を作成します。Conda がインストールされていない場合は、Python 3.11 から `.venv` フォルダーを作成します |
+| PyTorch ビルドの選択 | NVIDIA GPU がある場合は GPU ビルド（CUDA 13.0。GTX 900/1000 シリーズのカードは CUDA 12.6）、ない場合は CPU ビルドを選びます。NVIDIA ドライバーが古すぎる場合は警告します（CUDA 13.0 は 580、CUDA 12.6 は 525） |
+| パッケージのインストール | `requirements/` で固定された正確なバージョンをインストールします（初回は数 GB） |
+| インストールの検証 | すべてのパッケージをインポートし、GPU が実際に使用できることを確認します |
+| 事前学習済みの重みのダウンロード | 標準（推奨）とクイック確認のモデルの重みをダウンロードします。最初の学習でダウンロードを待たずに済みます |
+| インストールの記録 | `.aigaikan\install_state.json`（使用する Python、インストールしたパッケージ） |
+| ショートカットの作成 | デスクトップとスタートメニューに **AIGAIKAN Trainer** を作成し、デスクトップのショートカットが実際にあることを確認します |
 
-Running the installer again is safe: it repairs or completes an existing installation and never deletes projects.
+インストーラーは、何度実行しても安全です。既存のインストールを修復または補完し、プロジェクトを削除することはありません。
 
-The same installer from a terminal, with its options:
+同じインストーラーをターミナルから実行するコマンドと、そのオプションは次のとおりです。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 ```
 
-| Option | Meaning |
+| オプション | 意味 |
 | --- | --- |
-| `-Backend auto` / `cuda` / `cpu` | choose the PyTorch build instead of detecting it |
-| `-EnvironmentType auto` / `conda` / `venv` | choose how Python is installed |
-| `-EnvironmentName <name>` | name of the Conda environment (default `anomalib-trainer`) |
-| `-Recreate` | delete and rebuild the Python environment |
-| `-AllWeights` | also download the weights of the High accuracy and PatchCore models |
-| `-NoWeights` | do not download weights now |
-| `-NoShortcut` | do not create shortcuts |
-| `-AssumeYes` | answer yes to every question (unattended installation) |
+| `-Backend auto` / `cuda` / `cpu` | PyTorch ビルドを自動検出せずに指定します |
+| `-EnvironmentType auto` / `conda` / `venv` | Python のインストール方法を指定します |
+| `-EnvironmentName <name>` | Conda 環境の名前（既定は `anomalib-trainer`） |
+| `-Recreate` | Python 環境を削除して作り直します |
+| `-AllWeights` | 高精度モデルと PatchCore モデルの重みもダウンロードします |
+| `-NoWeights` | 重みを今はダウンロードしません |
+| `-NoShortcut` | ショートカットを作成しません |
+| `-AssumeYes` | すべての質問に「はい」と答えます（無人インストール） |
 
-The desktop shortcut is also created without the installer: **`Start AIGAIKAN Trainer.bat`** puts it on the desktop (and in the Start menu) whenever it is missing, for example on a PC that was installed before 0.3.0 or after the shortcut was deleted. A shortcut that works is never rewritten; one that points to a Python that no longer exists is repaired. To write the shortcuts again in any case, double-click **`Create AIGAIKAN Trainer Shortcut.bat`**.
+デスクトップのショートカットは、インストーラーを使わなくても作成されます。**`Start AIGAIKAN Trainer.bat`** は、ショートカットがない場合（たとえば 0.3.0 より前にインストールした PC や、ショートカットを削除した後）に、デスクトップ（とスタートメニュー）にショートカットを作成します。正常に動作するショートカットは書き換えません。存在しなくなった Python を指しているショートカットは修復します。状態にかかわらずショートカットを書き直すには、**`Create AIGAIKAN Trainer Shortcut.bat`** をダブルクリックします。
 
-EfficientAD uses a fixed training batch size of one and defaults to 100 trainable epochs in the UI. Its first training run also needs Anomalib's pretrained teacher weights and ImageNette reference images. A source checkout reuses `datasets\imagenette` when present; an installed build downloads ImageNette into `%LOCALAPPDATA%\AIGAIKAN Trainer\datasets\imagenette`. Set `AIGAIKAN_EFFICIENTAD_IMAGENETTE_DIR` to use a prepared offline copy in another location.
+EfficientAD は、学習バッチサイズが 1 に固定されており、UI の既定の学習エポック数は 100 です。初回の学習では、Anomalib の事前学習済みティーチャーの重みと ImageNette の参照画像も必要です。ソースのチェックアウトでは、`datasets\imagenette` があればそれを再利用します。インストール版では、ImageNette を `%LOCALAPPDATA%\AIGAIKAN Trainer\datasets\imagenette` にダウンロードします。別の場所に用意したオフライン用のコピーを使う場合は、`AIGAIKAN_EFFICIENTAD_IMAGENETTE_DIR` を設定します。
 
-## Starting the application and automatic updates
+## アプリケーションの起動と自動更新
 
-Double-click the **AIGAIKAN Trainer** shortcut on the desktop (or `Start AIGAIKAN Trainer.bat` in the application folder). A loading page appears at once and shows four steps:
+デスクトップの **AIGAIKAN Trainer** ショートカット（またはアプリケーションフォルダーの `Start AIGAIKAN Trainer.bat`）をダブルクリックします。すぐに読み込み画面が表示され、4 つのステップが示されます。
 
-| Step | What happens |
+| ステップ | 内容 |
 | --- | --- |
-| Checking for updates | asks GitHub whether a newer version exists |
-| Installing the update | downloads it and restarts the application on the new version; when the update changed the pinned packages, a console window installs them first and then starts the application |
-| Loading the application | loads the program (the slow part of every start) |
-| Opening the screen | shows the main window and closes the loading page |
+| 更新の確認 | 新しいバージョンがあるかどうかを GitHub に問い合わせます |
+| 更新の適用 | 更新をダウンロードし、新しいバージョンでアプリケーションを再起動します。更新によって固定パッケージが変わった場合は、コンソールウィンドウで先にパッケージをインストールしてから、アプリケーションを起動します |
+| アプリケーションの読み込み | プログラムを読み込みます（毎回の起動で時間がかかる部分です） |
+| 画面を開く | メインウィンドウを表示し、読み込み画面を閉じます |
 
-**Loading the application** takes the longest (around ten seconds, more on a slow disk or right after an update) because the AI libraries are large. The circle, the bar and the seconds counter keep moving while it works, and the step says what it is doing.
+![アプリケーション起動中の読み込み画面](docs/images/ja/loading.png)
 
-The update is deliberately cautious. It only ever moves forward to the newest version of the branch that was installed; it never resets, overwrites or deletes anything. If it cannot update, the loading page says why and the **installed version starts anyway**:
+最も時間がかかるのは **アプリケーションの読み込み** です（約 10 秒。低速なディスクや更新の直後は、さらにかかります）。AI ライブラリのサイズが大きいためです。処理中は、円、バー、秒数カウンターが動き続け、ステップには実行中の内容が表示されます。
 
-| Loading page says | Meaning | What to do |
+更新は、意図的に慎重に行います。インストールされているブランチの最新バージョンへ進めるだけで、リセット、上書き、削除は一切行いません。更新できない場合は、読み込み画面に理由が表示され、**インストール済みのバージョンがそのまま起動します**。
+
+| 読み込み画面の表示 | 意味 | 対処 |
 | --- | --- | --- |
-| Up to date | the newest version is installed | nothing |
-| Updated (old → new) | a newer version was installed just now | nothing |
-| Offline: starting the installed version | GitHub could not be reached | check the network; the next start tries again |
-| Files changed on this PC: not updated | program files in the application folder were edited | call an engineer; projects and settings are not program files and never cause this |
-| Not updated (call an engineer) | this PC has program changes of its own that GitHub does not have | call an engineer |
-| Git is not installed: not updated | Git is missing | run `Install AIGAIKAN Trainer.bat` |
-| No update source | the folder is not a Git checkout of this repository | install by `git clone` as described above |
-| Automatic update is off | updates were switched off on this PC | see below |
+| 最新です | 最新バージョンがインストールされています | 不要 |
+| 更新しました (旧 → 新) | 新しいバージョンを今インストールしました | 不要 |
+| 接続できません。今のバージョンで起動します | GitHub に接続できませんでした | ネットワークを確認してください。次回の起動時に再試行します |
+| この PC で変更されたファイルがあるため更新しません | アプリケーションフォルダー内のプログラムファイルが編集されています | 技術者に連絡してください。プロジェクトと設定はプログラムファイルではないため、これが原因になることはありません |
+| 更新できません (技術者に連絡してください) | この PC に、GitHub にはない独自のプログラム変更があります | 技術者に連絡してください |
+| Git が未インストールのため更新しません | Git がありません | `Install AIGAIKAN Trainer.bat` を実行してください |
+| 更新元がありません | フォルダーが、このリポジトリの Git チェックアウトではありません | 上記のとおり `git clone` でインストールしてください |
+| 自動更新はオフです | この PC で更新がオフになっています | 下記を参照してください |
 
-To switch the automatic update off on one PC, create an empty file `.aigaikan\no_update` in the application folder (delete it to switch updates on again), or set the environment variable `AIGAIKAN_TRAINER_NO_UPDATE=1`.
+1 台の PC で自動更新をオフにするには、アプリケーションフォルダーに空のファイル `.aigaikan\no_update` を作成するか（削除すると、更新が再びオンになります）、環境変数 `AIGAIKAN_TRAINER_NO_UPDATE=1` を設定します。
 
-Only one copy of the application runs at a time; a second double-click says so instead of starting a second update. If the application cannot start at all, the loading page shows the reason; the log of a start from the shortcut is `%LOCALAPPDATA%\AnomalibTrainer\logs\launcher.log`.
+アプリケーションは、同時に 1 つしか起動しません。もう一度ダブルクリックしても、2 つ目の更新は始まらず、起動済みであることが表示されます。アプリケーションがまったく起動できない場合は、読み込み画面に理由が表示されます。ショートカットから起動したときのログは `%LOCALAPPDATA%\AnomalibTrainer\logs\launcher.log` です。
 
-`%LOCALAPPDATA%\AnomalibTrainer`, the `anomalib-trainer` environment name and `Documents\AnomalibProjects` keep their original names so that existing settings and projects are found after the rename to AIGAIKAN Trainer.
+`%LOCALAPPDATA%\AnomalibTrainer`、環境名 `anomalib-trainer`、`Documents\AnomalibProjects` は、AIGAIKAN Trainer への名称変更後も既存の設定とプロジェクトが見つかるよう、元の名前のままにしています。
 
-## Running from source
+## ソースからの実行
 
-For development or troubleshooting, with the console and its log visible:
+開発やトラブルシューティングのために、コンソールとログを表示して起動するには、次を実行します。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -Console
 ```
 
-Add `-NoUpdate` to skip the update check and `-NoShortcut` to start without creating a missing shortcut. Without the launcher (no loading page, no update):
+更新の確認を省略するには `-NoUpdate` を、ショートカットがなくても作成せずに起動するには `-NoShortcut` を追加します。ランチャーを使わない場合（読み込み画面も更新もありません）は、次を実行します。
 
 ```powershell
 conda run --live-stream -n anomalib-trainer python -m app.main
 ```
 
-## Managing projects
+## プロジェクトの管理
 
-Quick Train creates a project automatically. Everything else about projects is on the right side of **Home / Projects**:
+かんたん学習は、プロジェクトを自動で作成します。プロジェクトに関するそのほかの操作は、すべて **ホーム / プロジェクト** の右側にあります。
 
-- **Current Project** – the open project's name with a coloured status badge (`Not trained`, `Completed`, `Retraining required`, `Cancelled`, `Failed`), its model, its good/defect image counts (`OK n | NG n`), when it was last opened and created (local time), and its folder. **Save Project** saves its current state; **Open Folder** shows the folder in File Explorer.
-- **Latest Result** – the plain-language verdict of the newest run, with **View Results** and **Test New Images**.
-- **Projects** – every project on this PC, newest first, one row each: name, model, image counts, last-opened time, folder and status badge. Click **Open** on a row (or double-click it) to switch projects; the open project is outlined and marked **Open now**. Type in **Search projects** to filter by name or folder.
-  - **New Project** creates an empty project under `Documents\AnomalibProjects\<ProjectName>`.
-  - **Open From Folder...** opens a project stored anywhere else; it is then remembered in the list.
-  - A remembered project whose folder has been moved or deleted is shown as **Missing** with a **Remove** button. Remove only takes the entry off the list; no files are deleted.
+- **現在のプロジェクト** – 開いているプロジェクトの名前と色付きのステータスバッジ（`未学習`、`完了`、`再学習が必要です`、`キャンセル済み`、`失敗`）、モデル、正常 / 不良の画像数（`OK n | NG n`）、最終オープンと作成の日時（ローカル時刻）、フォルダーが表示されます。**プロジェクトを保存** は現在の状態を保存します。**フォルダーを開く** はフォルダーをエクスプローラーで表示します。
+- **最新の結果** – 最新の実行の判定が平易な文で表示されます。**結果を表示** と **新しい画像をテスト** もここにあります。
+- **プロジェクト** – この PC のすべてのプロジェクトが、新しい順に 1 行ずつ表示されます。各行には、名前、モデル、画像数、最終オープン日時、フォルダー、ステータスバッジが表示されます。行の **開く** をクリックする（または行をダブルクリックする）と、プロジェクトが切り替わります。開いているプロジェクトは枠で囲まれ、**開いています** と表示されます。**プロジェクトを検索** に入力すると、名前またはフォルダーで絞り込めます。
+  - **新規プロジェクト** は、`Documents\AnomalibProjects\<ProjectName>` に空のプロジェクトを作成します。
+  - **フォルダーから開く...** は、ほかの場所に保存されているプロジェクトを開きます。開いたプロジェクトは一覧に記憶されます。
+  - 記憶されたプロジェクトのフォルダーが移動または削除されている場合は、**見つかりません** と表示され、**一覧から削除** ボタンが付きます。一覧から削除しても、項目が一覧から消えるだけで、ファイルは削除されません。
 
-The list is built from the projects folder (`Documents\AnomalibProjects`) plus the projects opened from other locations, which are remembered per Windows user in `%LOCALAPPDATA%\AnomalibTrainer\recent_projects.json`. Listing projects only reads each `project.json`; it never changes a project.
+一覧は、プロジェクトフォルダー（`Documents\AnomalibProjects`）と、ほかの場所から開いたプロジェクトから作成されます。後者は、Windows ユーザーごとに `%LOCALAPPDATA%\AnomalibTrainer\recent_projects.json` に記憶されます。一覧の作成では各 `project.json` を読み取るだけで、プロジェクトを変更することはありません。
 
-## CPU or GPU, and supported graphics cards
+## CPU と GPU の選択および対応グラフィックカード
 
-Training can run on an NVIDIA GPU or on the CPU. Choose it with **Run on** on the Home page (Simple mode) or **Device** on the Training Configuration page (Advanced mode); both edit the same project setting. The Training page shows the processor the run actually uses. Testing images on the Inference page uses the device setting stored with the trained run.
+学習は、NVIDIA GPU または CPU で実行できます。ホーム画面の **実行デバイス**（かんたんモード）、または学習設定ページの **デバイス**（詳細モード）で選びます。どちらも同じプロジェクト設定を変更します。学習ページには、その実行が実際に使用しているプロセッサーが表示されます。推論ページでの画像のテストには、学習済みの実行とともに保存されたデバイス設定が使用されます。
 
-| Graphics card | PyTorch build installed by `scripts\setup.ps1` | NVIDIA driver needed |
+| グラフィックカード | `scripts\setup.ps1` がインストールする PyTorch ビルド | 必要な NVIDIA ドライバー |
 | --- | --- | --- |
-| RTX 50-series | CUDA 13.0 (`requirements\cuda.txt`) | 580 or newer |
-| RTX 40-series | CUDA 13.0 (`requirements\cuda.txt`) | 580 or newer |
-| RTX 30-series | CUDA 13.0 (`requirements\cuda.txt`) | 580 or newer |
-| RTX 20-series, GTX 16-series | CUDA 13.0 (`requirements\cuda.txt`) | 580 or newer |
-| GTX 900/1000-series, older Quadro | CUDA 12.6 (`requirements\cuda-legacy.txt`) | 525 or newer |
-| No NVIDIA GPU | CPU (`requirements\cpu.txt`) | – |
+| RTX 50 シリーズ | CUDA 13.0（`requirements\cuda.txt`） | 580 以降 |
+| RTX 40 シリーズ | CUDA 13.0（`requirements\cuda.txt`） | 580 以降 |
+| RTX 30 シリーズ | CUDA 13.0（`requirements\cuda.txt`） | 580 以降 |
+| RTX 20 シリーズ、GTX 16 シリーズ | CUDA 13.0（`requirements\cuda.txt`） | 580 以降 |
+| GTX 900/1000 シリーズ、旧型の Quadro | CUDA 12.6（`requirements\cuda-legacy.txt`） | 525 以降 |
+| NVIDIA GPU なし | CPU（`requirements\cpu.txt`） | – |
 
-One installation therefore covers the RTX 30-, 40- and 50-series. What has actually been run on hardware is the RTX 5060; the other rows follow from the GPU architectures the installed PyTorch build reports (`sm_75`, `sm_80`, `sm_86`, `sm_90`, `sm_100`, `sm_120`) and NVIDIA's rule that a build runs on later GPUs of the same architecture generation. The most likely problem on an older PC is an **old NVIDIA driver**: the CUDA 13.0 build needs driver 580 or newer. When the driver is too old the application says so on the Home page and trains on the CPU until the driver is updated; `scripts\setup.ps1` prints the same warning before installing.
+このため、1 回のインストールで RTX 30、40、50 シリーズに対応します。実機で実際に実行したのは RTX 5060 です。ほかの行は、インストールされる PyTorch ビルドが報告する GPU アーキテクチャー（`sm_75`、`sm_80`、`sm_86`、`sm_90`、`sm_100`、`sm_120`）と、同じアーキテクチャー世代の後発の GPU でもビルドが動作するという NVIDIA の規則に基づいています。古い PC で最も起こりやすい問題は、**NVIDIA ドライバーが古い** ことです。CUDA 13.0 ビルドには、ドライバー 580 以降が必要です。ドライバーが古すぎる場合、アプリケーションはホーム画面にその旨を表示し、ドライバーが更新されるまで CPU で学習します。`scripts\setup.ps1` も、インストールの前に同じ警告を表示します。
 
-CPU training works for every model but is much slower; **Quick check** (PaDiM) is the practical choice on a PC without a GPU. SuperADD FP16 precision requires a GPU.
+CPU での学習はどのモデルでも動作しますが、大幅に遅くなります。GPU のない PC では、**クイック確認**（PaDiM）が実用的な選択です。SuperADD の FP16 精度には GPU が必要です。
 
-## Dataset page
+## データセットページ
 
-The Dataset page (Advanced mode) has one tab per group of images and a **Check** tab:
+データセットページ（詳細モード）には、画像グループごとのタブと **チェック** タブがあります。
 
-| Tab | Folder | Needed |
+| タブ | フォルダー | 必要性 |
 | --- | --- | --- |
-| Good · Training | `ok_train` | Required |
-| Good · Threshold | `ok_validation` | Optional |
-| Defect · Threshold | `ng_validation` | Optional |
-| Good · Final test | `ok_test` | Optional |
-| Defect · Final test | `ng_test` | Recommended |
-| Defect masks | `masks` | Optional |
+| 正常 · 学習 | `ok_train` | 必須 |
+| 正常 · しきい値 | `ok_validation` | 任意 |
+| 不良 · しきい値 | `ng_validation` | 任意 |
+| 正常 · 最終テスト | `ok_test` | 任意 |
+| 不良 · 最終テスト | `ng_test` | 推奨 |
+| 不良マスク | `masks` | 任意 |
 
-Every tab shows an OK or NG mark and what its folder holds (`60 images`, or `Optional · Not selected`). Click a tab, then:
+![データセットページ: フォルダーのタブとフォルダーカード、画像エクスプローラー](docs/images/ja/dataset.png)
 
-1. Read the sentence that says what the folder is used for.
-2. Click **Select Folder**. **Import Mode** above the card decides whether the images are copied into the project or used where they are.
-3. Look at the images in the explorer under the card: thumbnails on the left, the selected image large on the right with its file name and size. On the defect tabs the detail also says whether a mask was found for the image. Type in the search box to find a file; **Refresh** reads the folder again.
+各タブには、OK または NG のマークと、フォルダーの内容（`60 枚` または `任意 · 未選択`）が表示されます。タブをクリックしてから、次の操作を行います。
 
-**Validate Dataset** checks all folders and opens the **Check** tab: one sentence with the number of errors and warnings, how many images go to training, to threshold calibration and to the final test, and the list of problems. The Check tab itself shows `No problems`, `3 warning(s)` or `2 error(s)`. **Clear Dataset Selection** removes every folder choice from the project (the image files are not deleted).
+1. フォルダーの用途を説明する文を読みます。
+2. **フォルダーを選択** をクリックします。画像をプロジェクトにコピーするか、元の場所のまま使用するかは、カードの上にある **取り込み方法** で決まります。
+3. カードの下のエクスプローラーで画像を確認します。左側にサムネイルが、右側に選択した画像が大きく表示され、ファイル名とサイズも表示されます。不良のタブでは、その画像のマスクが見つかったかどうかも詳細に表示されます。検索ボックスに入力すると、ファイルを探せます。**更新** を押すと、フォルダーを読み込み直します。
 
-## Dataset folder meanings
+**データセットを検証** は、すべてのフォルダーをチェックし、**チェック** タブを開きます。このタブには、エラーと警告の件数、学習、しきい値校正、最終テストのそれぞれに使われる画像の枚数を示す 1 つの文と、問題の一覧が表示されます。チェックタブ自体には、`問題なし`、`3 件の警告`、`2 件のエラー` のいずれかが表示されます。**データセット選択をクリア** は、プロジェクトからすべてのフォルダー選択を解除します（画像ファイルは削除されません）。
 
-- `ok_train`: required normal images used to train the model.
-- `ok_validation` and `ng_validation`: optional explicit calibration images. When absent, the application derives a deterministic calibration partition from the available held-out images.
-- `ok_test` and `ng_test`: final held-out test images. If `ok_test` is absent, the application reserves a deterministic normal holdout from `ok_train` before training. `ng_test` is optional for normal-only operation.
-- `masks`: optional pixel-level masks for anomalous images. A missing or unselected mask folder never blocks training; pixel-level metrics are simply unavailable.
+![データセットページ: データセットを検証した後のチェックタブ](docs/images/ja/dataset_check.png)
 
-The application hashes every selected source image and rejects duplicates across training, calibration, and final-test partitions. Each run copies its exact deterministic split into `dataset_snapshot`; source folders are never moved, renamed, or modified.
+## データセットフォルダーの意味
 
-## Fixed inspection region
+- `ok_train`: モデルの学習に使用する正常画像です（必須）。
+- `ok_validation` と `ng_validation`: 明示的に指定する校正用の画像です（任意）。ない場合、アプリケーションは、利用可能なホールドアウト画像から決定的な校正用の区分を作成します。
+- `ok_test` と `ng_test`: 最終テスト用のホールドアウト画像です。`ok_test` がない場合、アプリケーションは、学習の前に `ok_train` から決定的に正常画像を取り分けます。正常品のみで運用する場合、`ng_test` は任意です。
+- `masks`: 異常画像のピクセル単位のマスクです（任意）。マスクフォルダーがない場合や選択していない場合でも、学習が妨げられることはありません。ピクセル単位の指標が利用できなくなるだけです。
 
-The Inspection Region page can define one fixed four-point perspective quadrilateral on the original camera resolution. Its pixel corners are canonicalized as top-left, top-right, bottom-right, bottom-left; the natural rectified width and height come from the quadrilateral edge lengths. The application does not resize this region to an application-defined fixed size.
+アプリケーションは、選択したすべての元画像のハッシュを計算し、学習、校正、最終テストの各区分にまたがる重複を拒否します。各実行は、決定的に作成した分割をそのまま `dataset_snapshot` にコピーします。元のフォルダーを移動、名前変更、変更することはありません。
 
-When enabled, every training, calibration, final-test, inference, reevaluation, and deployment-parity image follows the same contract:
+## 固定検査領域
+
+検査領域ページでは、カメラの元の解像度上に、4 点で指定する固定の透視四角形を 1 つ定義できます。ピクセル単位の角は、左上、右上、右下、左下の順に正規化されます。補正後の自然な幅と高さは、四角形の辺の長さから決まります。アプリケーションが、この領域をアプリケーション側で決めた固定サイズにリサイズすることはありません。
+
+有効にすると、学習、校正、最終テスト、推論、再評価、デプロイ一致性確認のすべての画像が、同じ契約に従います。
 
 ```text
 decode RGB camera frame
@@ -241,13 +245,13 @@ decode RGB camera frame
 	-> Anomalib preprocessing and normalization
 ```
 
-## Preprocess Images
+## 画像前処理
 
-The **Preprocess Images** tab configures the deterministic profile that runs after the four-point ROI and before model-specific padding. It opens on **Project Good Images** by default; these images are preview-only and never estimate learned preprocessing parameters. A preview may instead use exactly one **Custom Image** or a deterministic non-recursive **Custom Folder**. Custom preview paths are saved only as project draft UI state and never enter run or deployment metadata. The tab provides Previous, Next, Random, and Reset-to-Project-Good navigation.
+**画像前処理** タブでは、4 点 ROI の後、モデル固有のパディングの前に実行される決定的なプロファイルを設定します。既定では **プロジェクトの正常画像** が開きます。これらの画像はプレビュー専用で、学習型の前処理パラメーターの推定に使われることはありません。プレビューには、代わりに **カスタム画像** を 1 枚だけ、または決定的で非再帰的な **カスタムフォルダー** を使用することもできます。カスタムプレビューのパスは、プロジェクトの下書きの UI 状態としてのみ保存され、実行やデプロイのメタデータには含まれません。このタブには、前へ、次へ、ランダム、プロジェクトの正常画像に戻す、の各操作があります。
 
-Custom raw camera frames must match the saved ROI source resolution. Mismatched inputs are displayed with a warning and are never stretched. A custom image can be explicitly declared already rectified; this is never inferred automatically and must match the saved rectified ROI size.
+カスタムの生のカメラフレームは、保存済みの ROI の元画像解像度と一致している必要があります。一致しない入力は警告付きで表示され、引き伸ばされることはありません。カスタム画像は、補正済みであると明示的に指定できます。これが自動的に推定されることはなく、保存済みの補正済み ROI サイズと一致している必要があります。
 
-Profiles use RGB `uint8` input/output in the fixed $[0,255]$ range, preserve rectified dimensions, and serialize a strict ordered operation list:
+プロファイルは、固定範囲 [0, 255] の RGB `uint8` を入出力とし、補正後の寸法を保持し、厳密な順序付きの処理リストとして保存されます。
 
 ```json
 {
@@ -265,144 +269,151 @@ Profiles use RGB `uint8` input/output in the fixed $[0,255]$ range, preserve rec
 }
 ```
 
-Available color modes are Preserve RGB and BT.601 grayscale replicated to three identical channels. Smoothing supports None, Box Blur, Gaussian Blur, and Median Blur with curated Reflect or Replicate borders. Gaussian is the recommended interactive choice, but None remains the compatibility default; blur can suppress fine texture and weaken defects below its scale. Disk opening is grayscale erosion followed by grayscale dilation using an elliptical kernel with diameter $2r+1$. Select a disk larger than expected fiber thickness but smaller than the smallest important defect. Optional operator-supplied fiber, defect, and pixels-per-millimetre values produce only evidence-based warnings and physical disk metadata; the application never estimates them from Good images.
+利用できるカラーモードは、「RGB を保持」と、3 つの同一チャンネルに複製した BT.601 グレースケールです。平滑化は、「なし」、「ボックスぼかし」、「ガウシアンぼかし」、「メディアンぼかし」に対応し、境界は「反射」または「複製」から選べます。対話的な調整にはガウシアンを推奨しますが、互換性のための既定は「なし」のままです。ぼかしは細かな模様を抑え、ぼかしのスケールより小さい欠陥を弱めることがあります。ディスクオープニングは、直径 2r + 1 の楕円カーネルを使い、グレースケールの収縮の後にグレースケールの膨張を行う処理です。想定する繊維の太さより大きく、重要な最小欠陥より小さいディスクを選んでください。作業者が任意で入力する繊維、欠陥、1 ミリメートルあたりのピクセル数の値は、根拠に基づく警告と、ディスクの物理寸法のメタデータを生成するだけです。アプリケーションが、正常画像からこれらの値を推定することはありません。
 
-Convenience presets populate the same explicit controls: No Additional Preprocessing, Grayscale Only, Grayscale + Gaussian, Grayscale + Median, Grayscale + Disk Opening, and Grayscale + Gaussian + Disk Opening. The preview shows raw image plus ROI overlay, rectified ROI, final preprocessed ROI, and a fixed-range absolute difference. It uses the same `PreprocessingPipeline` as staging and inference; it does not use per-image display normalization.
+便利なプリセットを選ぶと、同じ明示的なコントロールに値が設定されます。プリセットは、「追加前処理なし」、「グレースケールのみ」、「グレースケール + ガウシアンぼかし」、「グレースケール + メディアンぼかし」、「グレースケール + ディスクオープニング」、「グレースケール + ガウシアンぼかし + ディスクオープニング」です。プレビューには、ROI を重ねた生画像、補正済み ROI、最終前処理済み ROI、固定範囲の絶対差分が表示されます。プレビューは、ステージングおよび推論と同じ `PreprocessingPipeline` を使用し、画像ごとの表示用の正規化は行いません。
 
-Saving changed operations or parameters updates the preprocessing hash, marks prior results stale, and requires training plus recalibration. Changing only the preview source never changes a dataset split, model profile, hash, manifest, or result. Projects and historic runs without profile metadata resolve to `legacy_none_v1`, reproducing the prior RGB no-op behavior exactly.
+変更した処理やパラメーターを保存すると、前処理ハッシュが更新され、以前の結果は古いものとして扱われ、学習と再校正が必要になります。プレビュー元だけを変更しても、データセットの分割、モデルプロファイル、ハッシュ、マニフェスト、結果は変わりません。プロファイルのメタデータを持たないプロジェクトと過去の実行は `legacy_none_v1` として解決され、以前の RGB 無処理の動作を正確に再現します。
 
-New runs record the full profile in `config.json`, `preprocessing_plan.json` when non-legacy, `image_preprocessing.json`, `results.json`, `run_manifest.json`, and model provenance. These are internal training/audit records; a current deployment export does not copy them as sidecars. The repository preprocessing runner and golden vectors remain internal verification tools. Run the checker from the repository with:
+新しい実行は、プロファイル全体を `config.json`、`preprocessing_plan.json`（レガシー以外の場合）、`image_preprocessing.json`、`results.json`、`run_manifest.json`、およびモデルの来歴情報に記録します。これらは学習と監査のための内部記録であり、現在のデプロイ出力では、サイドカーファイルとしてコピーされません。リポジトリの前処理ランナーとゴールデンベクターは、引き続き内部の検証ツールです。チェッカーは、リポジトリから次のように実行します。
 
 ```powershell
 python scripts\preprocessing_reference_runner.py --golden path\to\golden_vectors.json
 ```
 
-For exact raw-frame model inputs, give the runner `--input`, `--output`, `--inspection-region inspection_region.json`, and `--resolved-plan preprocessing_plan.json`. The golden vectors verify both the profile and the full ROI-to-model-input route before a completed run is accepted.
+生フレームから正確なモデル入力を得るには、ランナーに `--input`、`--output`、`--inspection-region inspection_region.json`、`--resolved-plan preprocessing_plan.json` を指定します。ゴールデンベクターは、完了した実行が受け入れられる前に、プロファイルと、ROI からモデル入力までの全経路の両方を検証します。
 
-The project and every run persist canonical `inspection_region.json` metadata. Runs store its SHA-256 hash, source resolution, and rectified dimensions in `run_manifest.json`. Inputs at another resolution are rejected; the source files remain unchanged. A changed ROI requires retraining and prevents stale result/inference-run selection.
+プロジェクトとすべての実行は、正規の `inspection_region.json` メタデータを保持します。実行は、その SHA-256 ハッシュ、元画像解像度、補正後の寸法を `run_manifest.json` に保存します。別の解像度の入力は拒否され、元のファイルは変更されません。ROI を変更すると再学習が必要になり、古い結果や古い推論用の実行は選択できなくなります。
 
-## Training
+## 学習
 
-The three-step Quick Train panel on the Home page (see above) is the shortest path. The detailed path below is available in Advanced mode and gives control over every folder role and setting.
+ホーム画面の 3 ステップのかんたん学習パネル（上記を参照）が、最短の手順です。以下の詳細な手順は詳細モードで利用でき、すべてのフォルダーの役割と設定を調整できます。
 
-1. Select the good-image folder and, when available, genuine defect folders on the tabs of the Dataset page.
-2. Optionally select the mask folder on the **Defect masks** tab.
-3. Click **Validate Dataset** and read the **Check** tab.
-4. Choose a model with a lifecycle status appropriate for the work. Training-validated models are preferred; experimental models require local acceptance evidence.
-5. Start training from the Training page.
+1. データセットページの各タブで、正常画像のフォルダーを選択します。実際の不良画像がある場合は、そのフォルダーも選択します。
+2. 必要に応じて、**不良マスク** タブでマスクフォルダーを選択します。
+3. **データセットを検証** をクリックし、**チェック** タブを確認します。
+4. 作業に適したライフサイクルステータスのモデルを選びます。学習経路検証済みのモデルを優先してください。実験的なモデルには、現場での受け入れの根拠が必要です。
+5. 学習ページから学習を開始します。
 
-The supported profiles are fixed and use Anomalib-native preprocessing: PatchCore uses `wide_resnet50_2`, `layer2`/`layer3`, coreset ratio `0.1`, nine neighbors, batch size 8, and one epoch; PaDiM uses `resnet18` with `layer1`/`layer2`/`layer3` and one epoch; Dinomaly-DINOv2 uses `vit_base_patch14_reg4_dinov2`; and Dinomaly-DINOv3 uses `vit_base_patch16_dinov3.lvd1689m`. Both Dinomaly profiles use decoder depth 8, bottleneck dropout 0.2, context recentering disabled, and an automatic budget of $\max(5000, \lceil \text{training images} / \text{batch size} \rceil)$ optimizer steps unless an explicit advanced override is saved. Dinomaly-DINOv3 uses Anomalib's `448x448` resize with a `384x384` center crop, because its $16$-pixel patch grid requires dimensions divisible by $16$. The application does not impose a global image-size preprocessor override.
+![実行中の学習ページ](docs/images/ja/training.png)
 
-### SuperADD backbones and precision
+サポートするプロファイルは固定で、Anomalib 標準の前処理を使用します。PatchCore は、`wide_resnet50_2`、`layer2`/`layer3`、コアセット比率 `0.1`、近傍数 9、バッチサイズ 8、1 エポックを使用します。PaDiM は、`resnet18` と `layer1`/`layer2`/`layer3`、1 エポックを使用します。Dinomaly-DINOv2 は `vit_base_patch14_reg4_dinov2` を、Dinomaly-DINOv3 は `vit_base_patch16_dinov3.lvd1689m` を使用します。どちらの Dinomaly プロファイルも、デコーダーの深さ 8、ボトルネックのドロップアウト 0.2、コンテキスト再センタリング無効を使用します。明示的な詳細設定の上書きを保存していない場合、オプティマイザーのステップ数は、max(5000, ⌈学習画像数 / バッチサイズ⌉) の自動予算になります。Dinomaly-DINOv3 は、16 ピクセルのパッチグリッドに 16 で割り切れる寸法が必要なため、Anomalib の `448x448` リサイズと `384x384` センタークロップを使用します。アプリケーションは、画像サイズを全体で上書きする前処理を適用しません。
 
-SuperADD has a dedicated **SuperADD Settings** group. It exposes only the installed, curated DINOv3 `timm` backbones: Small, Small+, Base, Large, and Huge+. New selections persist their exact `timm` identifier and SuperADD precision (`float32` or CUDA-only `float16`) in the project and every completed run. Historical configurations that do not contain SuperADD fields continue to use the existing Huge+ `float32` profile, automatic feature layers, patch size `448`, overlap `16`, score quantile `0.001`, and the unchanged Anomalib memory-bank default.
+### SuperADD のバックボーンと精度
 
-Small is the fastest candidate, Small+ is the recommended real-time candidate, Base is a balanced quality/latency candidate, Large is slow, and Huge+ is the current/reference configuration and is expected to be very slow. Changing the SuperADD backbone or precision requires retraining and recalibration. Never copy a threshold between different backbone or precision runs: its score distribution is run-specific. SuperADD external tiling remains disabled and native top-$0.1\%$ anomaly-map aggregation remains unchanged.
+SuperADD には、専用の **SuperADD 設定** グループがあります。ここには、インストール済みの管理済み DINOv3 `timm` バックボーン（Small、Small+、Base、Large、Huge+）だけが表示されます。新しく選択すると、正確な `timm` 識別子と SuperADD の精度（`float32`、または CUDA 専用の `float16`）が、プロジェクトと完了したすべての実行に保存されます。SuperADD のフィールドを含まない過去の設定は、既存の Huge+ `float32` プロファイル、自動の特徴レイヤー、パッチサイズ `448`、オーバーラップ `16`、スコア分位点 `0.001`、および変更されていない Anomalib のメモリーバンク既定値を引き続き使用します。
 
-Use this controlled experiment on the same inputs, ROI, preprocessing profile, padding, automatic feature layers, patch size, overlap, memory-bank default, and seeds:
+Small は最速の候補、Small+ は推奨のリアルタイム候補、Base は品質と速度のバランスが取れた候補、Large は低速です。Huge+ は現在の基準構成であり、非常に低速と見込まれます。SuperADD のバックボーンまたは精度を変更した場合は、再学習と再校正が必要です。バックボーンや精度が異なる実行の間で、しきい値をコピーしないでください。スコアの分布は実行ごとに異なります。SuperADD の外部タイル処理は無効のままで、ネイティブの異常マップ上位 0.1% による集約も変更されていません。
 
-1. Huge+ FP32 reference.
-2. Base FP32.
-3. Small+ FP32.
-4. Base FP16 on CUDA.
-5. Small+ FP16 on CUDA.
+次の比較実験は、入力、ROI、前処理プロファイル、パディング、自動の特徴レイヤー、パッチサイズ、オーバーラップ、メモリーバンク既定値、シードをすべて同じにして行ってください。
 
-Retrain and recalibrate each run before comparison.
+1. Huge+ FP32（基準）。
+2. Base FP32。
+3. Small+ FP32。
+4. CUDA での Base FP16。
+5. CUDA での Small+ FP16。
 
-Threshold calibration always uses held-out calibration predictions, never final-test predictions. Automatic calibration uses labeled F1 when genuine held-out OK and NG samples exist; otherwise it uses normal-only conformal calibration at the selected normal false-reject target (default $0.5\%$). When labeled calibration selects a threshold, the threshold is placed halfway into the empty score gap directly below it rather than exactly on the lowest calibration defect score. The calibration decisions and calibration metrics are identical; the change only gives unseen defects that score slightly lower than the weakest calibration defect a margin. Normal-only calibration establishes an operating point, not universal defect detection. The legacy maximum-score method is explicitly marked as conservative; synthetic anomaly calibration is unavailable until a dedicated generator can provide honest provenance.
+比較の前に、各実行を再学習し、再校正してください。
 
-Every prediction records its raw model score separately from its Anomalib-postprocessed score and map. Calibration and operational image thresholds apply only to the declared postprocessed score semantic and use `score >= threshold`. Raw scores are preserved for provenance and are not clamped into the postprocessed $[0, 1]$ domain.
-Every prediction records its raw model score separately from its Anomalib-postprocessed score and map. Calibration and operational image thresholds apply only to the declared decision-score semantic and use `score >= threshold`. Raw scores are preserved for provenance and are not clamped into the postprocessed $[0, 1]$ domain. SuperADD retains its native top-$0.1\%$ score aggregation and internal patching; its operational score semantic is recorded explicitly and its native normalized values remain provenance only.
+しきい値の校正には、常にホールドアウトした校正用の予測を使用し、最終テストの予測は使用しません。自動校正は、実際のホールドアウト OK サンプルと NG サンプルがある場合は、ラベル付き F1 を使用します。ない場合は、選択した正常品の誤排出目標（既定 0.5%）による正常品のみの共形校正を使用します。ラベル付き校正でしきい値を選ぶ場合、しきい値は、最も低い校正用不良スコアそのものではなく、そのすぐ下にあるスコアの空白区間の中間に置かれます。校正時の判定と校正の指標は変わりません。この変更は、最も弱い校正用不良よりわずかに低いスコアになる未知の不良に対して、余裕を持たせるだけです。正常品のみの校正は動作点を定めるものであり、あらゆる不良の検出を保証するものではありません。従来の最大スコア方式は、保守的であると明示しています。合成異常による校正は、専用の生成器が正確な来歴を提供できるようになるまで利用できません。
 
-For preprocessing contract v3, overlapping external tiles are feather-blended and the image decision score is calculated from the reconstructed valid-ROI map. Legacy v2 keeps its original maximum-overlap reconstruction behavior. SuperADD does not allow external tiling: its native patching and top-$0.1\%$ mean score aggregation are retained. Its native normalization and percentile thresholds are fitted from held-out OK validation images only; the application still performs its own post-fit calibration on all held-out evidence.
+すべての予測は、モデルの生スコアを、Anomalib の後処理済みスコアおよびマップとは別に記録します。校正と運用時の画像しきい値は、宣言された判定スコアの意味にのみ適用され、`score >= threshold` を使用します。生スコアは来歴のために保持され、後処理後の [0, 1] の範囲に切り詰められることはありません。SuperADD は、ネイティブの上位 0.1% スコア集約と内部パッチ処理を維持します。運用時のスコアの意味は明示的に記録され、ネイティブの正規化値は来歴情報としてのみ残ります。
 
-Every completed run records `dataset_manifest.json`, `calibration_manifest.json`, `final_test_manifest.json`, `config.json`, `environment.json`, `inspection_region.json`, `run_manifest.json`, `results.json`, final-test `predictions.csv`, and an immutable `evaluation_revisions` record. The run manifest identifies the Anomalib-selected checkpoint by path and SHA-256 hash and stores threshold method, value, revision, calibration manifest hash, sample counts, operating target, observed false-reject rate, score-distribution evidence, and fixed-ROI provenance. Inference and export reject runs whose canonical checkpoint, threshold, or inspection ROI metadata is missing, mismatched, or changed.
+前処理契約 v3 では、重なり合う外部タイルをフェザーブレンドし、再構成した有効 ROI マップから画像の判定スコアを計算します。レガシーの v2 は、元の最大オーバーラップ再構成の動作を維持します。SuperADD では、外部タイル処理は使用できません。ネイティブのパッチ処理と、上位 0.1% 平均によるスコア集約を維持します。SuperADD のネイティブの正規化とパーセンタイルしきい値は、ホールドアウトした OK 検証画像のみから求めます。そのうえで、アプリケーションは、すべてのホールドアウトデータに対して独自の事後校正を行います。
 
-Before staging a run snapshot, deterministic model-ready image tiles are cached under the project `prepared_data_cache` directory. Each immutable entry is keyed by source SHA-256 and the resolved preprocessing-plan SHA-256, and records tile checksums and expected RGB dimensions. Invalid or corrupt entries are discarded and rebuilt before use; each run records cache hit, miss, and rebuild counts in its metrics and manifest. Run snapshots remain independent copied files for reproducibility. Delete `prepared_data_cache` while no training job is active to reclaim its storage; it will be rebuilt on the next run.
+完了したすべての実行は、`dataset_manifest.json`、`calibration_manifest.json`、`final_test_manifest.json`、`config.json`、`environment.json`、`inspection_region.json`、`run_manifest.json`、`results.json`、最終テストの `predictions.csv`、および変更不可の `evaluation_revisions` レコードを記録します。実行マニフェストは、Anomalib が選択したチェックポイントをパスと SHA-256 ハッシュで特定し、しきい値の方式、値、改訂、校正マニフェストのハッシュ、サンプル数、動作目標、実測の誤排出率、スコア分布の根拠、固定 ROI の来歴を保存します。正規のチェックポイント、しきい値、検査 ROI のメタデータが欠落、不一致、または変更されている実行は、推論と出力で拒否されます。
 
-## Reading the results
+実行スナップショットをステージングする前に、モデル入力用の決定的な画像タイルが、プロジェクトの `prepared_data_cache` ディレクトリにキャッシュされます。変更不可の各エントリーは、元画像の SHA-256 と、解決済み前処理プランの SHA-256 をキーとし、タイルのチェックサムと想定される RGB 寸法を記録します。無効なエントリーや破損したエントリーは、使用前に破棄して再構築します。各実行は、キャッシュのヒット数、ミス数、再構築数を指標とマニフェストに記録します。実行スナップショットは、再現性のため、独立したコピーファイルのままです。ストレージを空けるには、学習ジョブが動作していないときに `prepared_data_cache` を削除してください。次回の実行時に再構築されます。
 
-The Results page opens on the **Graphs** tab, directly under the one-line verdict:
+## 結果の見方
 
-- **Final-Test Scores** – a histogram of the anomaly scores of the final-test images, good images in teal and defect images in red, with the decision threshold as a dashed line. Everything right of the line is judged NG. The model separates well when the two colours do not overlap; a good bar right of the line is a false alarm and a defect bar left of it is a missed defect. Hover a bar for its score range and counts.
-- **Final-Test Outcome** – four tiles: good images passed, defects detected, false alarms and missed defects, each as `count / total`. A tick means that number is as good as it can be; a cross marks a real problem.
-- **Detection Curve (ROC)** – detection rate against false-alarm rate over every possible threshold, with AUROC (1.0 = fully separated, 0.5 = chance) and a dot at the current threshold.
+結果ページを開くと、1 行の判定のすぐ下に **グラフ** タブが表示されます。
 
-The graphs are drawn from the predictions stored with the run (or with the selected threshold revision); nothing is re-evaluated. Without defect images in the final test the defect tiles stay empty, the ROC curve is replaced by an explanation, and the page says that defect detection is not measured.
+![結果ページ: スコアのヒストグラム、結果タイル、検出曲線](docs/images/ja/results.png)
 
-The **Overview** and **Detailed Results** tabs show:
+- **最終テストのスコア分布** – 最終テスト画像の異常スコアのヒストグラムです。正常画像は青緑、不良画像は赤で表示され、判定しきい値は破線で示されます。破線より右はすべて NG と判定されます。2 つの色が重ならないほど、モデルはよく分離できています。破線より右にある正常のバーは誤検出、左にある不良のバーは見逃しです。バーにマウスカーソルを合わせると、スコア範囲と枚数が表示されます。
+- **最終テストの結果** – 4 つのタイルです。正常画像の合格、不良検出、誤検出、見逃しを、それぞれ `count / total` の形式で表示します。チェックマークは、その数値がこれ以上良くならない値であることを示します。×印は、実際の問題を示します。
+- **検出曲線（ROC）** – 取り得るすべてのしきい値について、誤検出率に対する検出率を示します。AUROC（1.0 = 完全に分離、0.5 = 偶然と同程度）と、現在のしきい値を示す点も表示します。
 
-- a one-line verdict at the top (`PASS`, `FAIL`, `NOT VERIFIED` or needs review) with the number of defects detected and good images passed in the final test. The same text is shown on the Home page. It summarises the recorded quality status; it is not a factory qualification.
-- final-test predictions with source path, dataset role, ground truth, prediction, score, threshold, and correctness
-- factory quality metrics including NG tested/detected/missed, NG detection rate, escape rate, false-reject count/rate, and the complete OK/NG confusion matrix when genuine NG test data exists
-- threshold method, revision, calibration counts, normal false-reject target/observation, and observed score quantiles
-- an active, immutable image/pixel threshold revision. Creating a revision regenerates labels, masks, contours, and visual artifacts from saved postprocessed continuous maps without running a model. Original `results.json` and final-test artifacts remain unchanged. `active_threshold_revision.json` selects a checksummed revision; the revision CSV and artifact directory are stored under `threshold_revisions`.
-- anomaly maps rendered with a fixed unit-interval color transform. The continuous map is retained unchanged, valid-ROI masks are saved with it, and padded or invalid pixels remain transparent in heatmaps and unchanged in overlays.
-- `NOT VERIFIED` and the prominent warning `NO GENUINE NG TEST DATA. DEFECT-DETECTION PERFORMANCE HAS NOT BEEN VERIFIED.` when no genuine NG final-test data exists. NG detection, escape, AUROC, precision, recall, and F1 are then `NOT MEASURED`.
-- filterable result rows plus CSV/JSON export and result-folder access. **Explore Images** opens the [Image Explorer](#image-explorer) on the final-test images, and **Compare Models** opens the [comparison page](#comparing-models).
+グラフは、実行（または選択したしきい値改訂）とともに保存された予測から描画されます。再評価は行いません。最終テストに不良画像がない場合、不良のタイルは空のままになり、ROC 曲線の代わりに説明が表示され、不良検出が未測定であることがページに表示されます。
 
-AUROC and F1 are supplementary ranking metrics. An escaped NG is always treated as the primary quality failure.
+**概要** タブと **詳細結果** タブには、次の内容が表示されます。
 
-## Image Explorer
+- 最上部の 1 行の判定（`PASS`、`FAIL`、`NOT VERIFIED`、または要確認）と、最終テストでの不良検出数および正常画像の合格数。同じ文がホーム画面にも表示されます。これは記録された品質ステータスの要約であり、工場での認定ではありません。
+- 最終テストの予測（ソースパス、データセットの役割、正解ラベル、予測、スコア、しきい値、正誤）
+- 工場品質の指標。実際の NG テストデータがある場合は、NG のテスト数 / 検出数 / 見逃し数、NG 検出率、流出率、誤排出の件数 / 率、完全な OK/NG 混同行列を含みます
+- しきい値の方式、改訂、校正の件数、正常品の誤排出の目標値 / 実測値、実測のスコア分位点
+- 有効で変更不可の画像 / ピクセルしきい値改訂。改訂を作成すると、モデルを実行せずに、保存済みの後処理済み連続マップから、ラベル、マスク、輪郭、可視化アーティファクトを再生成します。元の `results.json` と最終テストのアーティファクトは変更されません。`active_threshold_revision.json` は、チェックサム付きの改訂を選択します。改訂の CSV とアーティファクトのディレクトリは、`threshold_revisions` の下に保存されます。
+- 固定の単位区間カラー変換で描画した異常マップ。連続マップは変更せずに保持され、有効 ROI マスクも一緒に保存されます。パディングされたピクセルや無効なピクセルは、ヒートマップでは透明のまま、オーバーレイでは変更されないままです。
+- 実際の NG 最終テストデータがない場合の `NOT VERIFIED` と、目立つ警告 `NO GENUINE NG TEST DATA. DEFECT-DETECTION PERFORMANCE HAS NOT BEEN VERIFIED.`。この場合、NG 検出、流出、AUROC、適合率、再現率、F1 は `NOT MEASURED` になります。
+- フィルターできる結果行、CSV/JSON 出力、結果フォルダーへのアクセス。**画像を見る** を押すと、最終テスト画像を対象に[画像エクスプローラー](#画像エクスプローラー)が開きます。**モデル比較** を押すと、[比較ページ](#モデルの比較)が開きます。
 
-The **Image Explorer** page shows every image of the open project as a thumbnail.
+AUROC と F1 は、順位付けのための補助的な指標です。NG の流出は、常に最も重大な品質不良として扱われます。
 
-- **OK / NG badge** – the ground truth: the folder the image was put in (good folders are OK, defect folders are NG).
-- **✓ / ✕ mark** – for images in the final test of the displayed run: whether the model's decision matched the ground truth.
-- **Filters** – ground truth (good / defect), how the displayed run used the image (training, threshold calibration, final test, not used) and result (correct, false alarm, missed defect, not tested), plus a file-name search. The line above the thumbnails counts good, defect, tested, false-alarm and missed images.
-- **Selected Image** – the large preview with **Original**, **Heat map**, **Overlay** and **Defect mask** views (a view is disabled when the image has no such file), and below it the file, folder, ground truth, use, model decision with score and threshold, result and image size. **Open Image Folder** shows the file's folder in File Explorer.
+## 画像エクスプローラー
 
-A defect mask is matched by name: `image.png` or `image_mask.png` in the masks folder. Use and results come from the run shown on the Results page (its frozen `dataset_manifest.json` and stored predictions); before any training only the ground truth is known. Thumbnails are loaded in the background, so large folders stay responsive. The page only reads files; it never changes or moves an image.
+**画像エクスプローラー** ページは、開いているプロジェクトのすべての画像をサムネイルで表示します。
 
-## Comparing models
+![画像エクスプローラー: OK/NG バッジ付きのサムネイルと、オーバーレイ表示の選択画像](docs/images/ja/explorer.png)
 
-The **Compare Models** page answers "which model works best on my parts?".
+- **OK / NG バッジ** – 正解ラベルです。画像を入れたフォルダーで決まります（正常のフォルダーは OK、不良のフォルダーは NG）。
+- **✓ / ✕ マーク** – 表示中の実行の最終テストに含まれる画像について、モデルの判定が正解ラベルと一致したかどうかを示します。
+- **フィルター** – 正解ラベル（正常 / 不良）、表示中の実行での画像の用途（学習、しきい値校正、最終テスト、未使用）、結果（正解、誤検出、見逃し、未テスト）で絞り込めます。ファイル名での検索もできます。サムネイルの上の行には、正常、不良、テスト済み、誤検出、見逃しの画像数が表示されます。
+- **選択した画像** – 大きなプレビューです。**元画像**、**ヒートマップ**、**オーバーレイ**、**不良マスク** の表示を切り替えられます（その画像に該当するファイルがない表示は無効になります）。その下に、ファイル、フォルダー、正解ラベル、用途、モデルの判定とスコアおよびしきい値、結果、画像サイズが表示されます。**画像フォルダーを開く** は、ファイルのあるフォルダーをエクスプローラーで表示します。
 
-1. **Train Models to Compare** – tick the models and click **Train Selected Models**. They are trained one after another on the project's images with the same split, threshold settings and acceptance limits; only the model changes. **Stop After Current Model** drops the models that have not started. A model that cannot be trained is skipped and named at the end. When the comparison finishes, the project's own model setting is put back.
+不良マスクは、名前で対応付けます。マスクフォルダー内の `image.png` または `image_mask.png` です。用途と結果は、結果ページに表示されている実行（固定された `dataset_manifest.json` と保存済みの予測）から取得します。学習の前は、正解ラベルだけが分かります。サムネイルはバックグラウンドで読み込むため、大きなフォルダーでも操作が重くなりません。このページはファイルを読み取るだけで、画像を変更したり移動したりすることはありません。
 
-| Model | Notes |
+## モデルの比較
+
+**モデル比較** ページは、「自分の部品にはどのモデルが最も適しているか」という問いに答えます。
+
+![モデル比較: 棒グラフと実行の一覧](docs/images/ja/compare.png)
+
+1. **比較するモデルを学習** – モデルにチェックを入れ、**選択したモデルを学習** をクリックします。モデルは、プロジェクトの画像を使い、同じ分割、同じしきい値設定、同じ受け入れ基準で、1 つずつ順番に学習されます。変わるのはモデルだけです。**現在のモデルの後で停止** を押すと、まだ開始していないモデルは取りやめます。学習できないモデルはスキップされ、最後に名前が表示されます。比較が終わると、プロジェクト本来のモデル設定に戻ります。
+
+| モデル | 備考 |
 | --- | --- |
-| PaDiM | trains in seconds, also on CPU; a good baseline |
-| PatchCore | strong accuracy, needs more memory |
-| SuperADD (DINOv3 Small+) | the Standard Quick Train model; Torch export |
-| SuperADD (DINOv3 Base) | the High accuracy Quick Train model; slower |
-| AnomalyDINO | experimental in this application |
-| EfficientAD | trained over many epochs: much slower; downloads reference data the first time |
-| Dinomaly (DINOv2) | thousands of training steps: expect a long run |
+| PaDiM | 数秒で学習でき、CPU でも動作します。比較の基準に適しています |
+| PatchCore | 精度が高く、より多くのメモリーが必要です |
+| SuperADD (DINOv3 Small+) | かんたん学習の「標準」モデルです。Torch 出力に対応します |
+| SuperADD (DINOv3 Base) | かんたん学習の「高精度」モデルです。速度は遅くなります |
+| AnomalyDINO | 本アプリケーションでは実験的な扱いです |
+| EfficientAD | 多数のエポックで学習するため、大幅に時間がかかります。初回は参照データをダウンロードします |
+| Dinomaly (DINOv2) | 数千ステップの学習が必要で、時間がかかります |
 
-2. **Compare Results** – the ticked runs (by default the newest run of each model) are drawn as four bar charts: defects detected, false alarms on good images, training time and inspection time per image. Below the charts every completed run of the project is listed with its defects detected, false alarms, AUROC, training time, inspection time and verdict; tick or untick a row to change what is compared.
+2. **結果を比較** – チェックを入れた実行（既定では各モデルの最新の実行）が、4 つの棒グラフで表示されます。不良検出、正常画像の誤検出、学習時間、1 枚あたりの検査時間です。グラフの下には、プロジェクトの完了した実行がすべて一覧表示され、不良検出、誤検出、AUROC、学習時間、検査時間、判定が示されます。行のチェックを入れるか外すと、比較対象が変わります。
 
-A banner states whether the comparison is fair: the ticked runs must have used the same images, the same split, the same inspection region and the same project preprocessing settings (compared through the hashes stored with each run). Runs that differ are still shown, with a warning. A value that was not measured (for example defect detection without defect images) is shown as **Not measured**, never as zero.
+バナーには、比較が公平かどうかが表示されます。チェックを入れた実行は、同じ画像、同じ分割、同じ検査領域、同じプロジェクト前処理設定を使用している必要があります（各実行とともに保存されたハッシュで比較します）。条件が異なる実行も、警告付きで表示されます。測定されていない値（たとえば、不良画像がない場合の不良検出）は **未計測** と表示され、ゼロとして表示されることはありません。
 
-**Use This Model** makes the selected run the project's model: it is shown on the Results page, used by Test New Images and export, remembered when the project is reopened, and its model becomes the one trained next time. A run trained with a different inspection region or preprocessing than the project has now cannot be chosen. Training a model again afterwards shows the new run.
+**このモデルを使う** を押すと、選択した実行がプロジェクトのモデルになります。その実行は結果ページに表示され、「新しい画像をテスト」と出力で使用されます。プロジェクトを開き直しても記憶されており、そのモデルが次回の学習対象になります。現在のプロジェクトとは異なる検査領域または前処理で学習された実行は、選択できません。その後でモデルを再び学習すると、新しい実行が表示されます。
 
-The numbers come from each run's final-test images. Choosing a model because it scored best on them uses the final test for a development decision, so confirm the chosen model on new images that no model has seen before relying on it (see `docs/TRAINING_CORRECTNESS.md`).
+数値は、各実行の最終テスト画像によるものです。そこで最も良かったという理由でモデルを選ぶと、開発上の判断に最終テストを使ったことになります。選んだモデルは、どのモデルも見ていない新しい画像で確認してから使用してください（`docs/TRAINING_CORRECTNESS.md` を参照）。
 
-## Model export
+## モデルの出力
 
-Export remains blocked until a model reaches `TORCH_EXPORT_VALIDATED`; the interface does not treat an unverified export as deployable. SuperADD and EfficientAD currently meet that gate. PatchCore, PaDiM, and both Dinomaly profiles are training-validated only; AnomalyDINO and SuperSimpleNet remain experimental.
+出力は、モデルが `TORCH_EXPORT_VALIDATED` に達するまでブロックされます。インターフェースは、未検証の出力をデプロイ可能なものとして扱いません。現在、SuperADD と EfficientAD がこの条件を満たしています。PatchCore、PaDiM、および両方の Dinomaly プロファイルは、学習経路の検証のみです。AnomalyDINO と SuperSimpleNet は、引き続き実験的な扱いです。
 
-For both validated models, the exporter reads the manifest-verified canonical checkpoint rather than the newest file in a folder and emits exactly `model.pt` and `deployment.json`. The JSON document binds the model SHA-256 and embeds the frozen ROI, preprocessing plan, decision policy, and export/reload parity evidence. SuperADD uses its native-score deployment adapter; EfficientAD uses Anomalib's postprocessed Torch model contract. Other models remain export-disabled. Historical v2/v3 multi-file manifests remain readable only for migration and audit; they are not current production export outputs.
+検証済みの両モデルについて、エクスポーターは、フォルダー内の最新ファイルではなく、マニフェストで検証された正規のチェックポイントを読み取り、`model.pt` と `deployment.json` の 2 つだけを出力します。この JSON ドキュメントは、モデルの SHA-256 を紐付け、固定された ROI、前処理プラン、判定ポリシー、出力 / 再読み込みの一致性の根拠を埋め込みます。SuperADD はネイティブスコア用のデプロイアダプターを使用し、EfficientAD は Anomalib の後処理済み Torch モデル契約を使用します。そのほかのモデルは、出力が無効のままです。過去の v2/v3 の複数ファイルマニフェストは、移行と監査のためにのみ読み取り可能で、現在の本番向け出力ではありません。
 
-The evidence gate is the real-checkpoint integration test, not a mocked exporter: set `SUPERADD_EXPORT_RUN` to a completed SuperADD run that has an active saved decision revision and retained final-test raw-map artifacts, then run:
+根拠となるゲートは、モックのエクスポーターではなく、実際のチェックポイントを使った統合テストです。`SUPERADD_EXPORT_RUN` に、有効な保存済み判定改訂と、保持された最終テストの生マップアーティファクトを持つ完了済みの SuperADD 実行を設定し、次を実行します。
 
 ```powershell
 $env:SUPERADD_EXPORT_RUN = "path\to\completed_superadd_run"
 python -m pytest tests\test_superadd_two_file_smoke.py -m anomalib_smoke -q
 ```
 
-It exports the real checkpoint, reloads only the staged local `model.pt` with network access disabled, compares native scores, raw continuous maps, and decisions against the trainer artifacts, and verifies the saved active threshold/revision/note in `deployment.json`.
+このテストは、実際のチェックポイントを出力し、ネットワークアクセスを無効にした状態で、ステージングされたローカルの `model.pt` だけを再読み込みします。そして、ネイティブスコア、生の連続マップ、判定をトレーナーのアーティファクトと比較し、`deployment.json` に保存された有効なしきい値、改訂、メモを検証します。
 
-EfficientAD has an equivalent real-checkpoint gate using its postprocessed scores and continuous maps:
+EfficientAD にも、後処理済みスコアと連続マップを使用する、同等の実チェックポイントゲートがあります。
 
 ```powershell
 $env:EFFICIENTAD_EXPORT_RUN = "path\to\completed_efficient_ad_run"
 python -m pytest tests\test_efficientad_two_file_smoke.py -m anomalib_smoke -q
 ```
 
-The validated run matched all 10 final-test decisions on the CPU deployment baseline. Cross-device comparison against its GPU-produced trainer evidence had a maximum absolute score error of `0.00351` (tolerance `0.005`) and maximum absolute continuous-map error of `0.000340` (tolerance `0.001`). The exported metadata records the validation device and both tolerances. The loader also supports checkpoints produced by older workers that accidentally serialized progress callback names under `__main__`; new checkpoints use a stable callback module and omit the worker output callable from serialized state.
+検証済みの実行では、CPU のデプロイ基準で、最終テストの 10 件の判定がすべて一致しました。GPU で生成したトレーナー側の根拠とのデバイス間比較では、スコアの最大絶対誤差は `0.00351`（許容値 `0.005`）、連続マップの最大絶対誤差は `0.000340`（許容値 `0.001`）でした。出力されるメタデータには、検証に使用したデバイスと両方の許容値が記録されます。ローダーは、進捗コールバック名を誤って `__main__` の下にシリアライズしていた旧ワーカーのチェックポイントにも対応します。新しいチェックポイントは、安定したコールバックモジュールを使用し、ワーカーの出力用呼び出し可能オブジェクトをシリアライズ状態に含めません。
 
-The embedded `decision` object is authoritative for the image decision. It is independent from Anomalib's embedded thresholds and uses the unchanged rule `score >= threshold -> NG`. Thresholds are finite but are not restricted to $[0,1]$ because SuperADD distance scores may legitimately exceed one:
+埋め込まれた `decision` オブジェクトが、画像判定の正となります。これは Anomalib に埋め込まれたしきい値とは独立しており、変更されていない規則 `score >= threshold -> NG` を使用します。しきい値は有限値ですが、[0, 1] には制限されません。SuperADD の距離スコアは、正当に 1 を超えることがあるためです。
 
 ```json
 {
@@ -418,21 +429,21 @@ The embedded `decision` object is authoritative for the image decision. It is in
 }
 ```
 
-Creating a deployment policy revision copies the verified model and its export/reload validation snapshot, then freezes only the new embedded decision threshold and revision metadata. It never reads a later active run revision while loading an existing deployment package. Export reads only the persisted calibration threshold or persisted active revision; an unsaved inference-page preview is never an exportable threshold.
+デプロイポリシーの改訂を作成すると、検証済みのモデルと、その出力 / 再読み込み検証のスナップショットをコピーし、新しい埋め込み判定しきい値と改訂メタデータだけを固定します。既存のデプロイパッケージを読み込むときに、後から有効になった実行の改訂を読み取ることはありません。出力は、保存済みの校正しきい値、または保存済みの有効な改訂だけを読み取ります。推論ページの未保存のプレビューが、出力可能なしきい値になることはありません。
 
-The Results page keeps calibrated and active deployment thresholds separate from the proposed operator value. Preview uses persisted validation/final-test scores only, reports OK-to-NG and NG-to-OK changes plus measurable false-reject/recall values, and warns when an operator threshold lies beyond calibration observations. Saving creates and atomically activates an immutable `threshold-NNN` revision with the operator note; it preserves continuous maps and heatmaps. A pixel threshold remains independent and changes only binary masks and contour overlays.
+結果ページでは、校正済みのしきい値と有効なデプロイしきい値を、作業者が提案する値とは分けて管理します。プレビューは、保存済みの検証 / 最終テストのスコアだけを使用し、OK から NG、NG から OK への変化と、測定可能な誤排出 / 再現率の値を報告します。作業者のしきい値が校正時の観測範囲の外にある場合は、警告します。保存すると、作業者メモ付きの変更不可の `threshold-NNN` 改訂を作成し、アトミックに有効化します。連続マップとヒートマップは保持されます。ピクセルしきい値は独立したままで、二値マスクと輪郭オーバーレイだけを変更します。
 
-### Inference decision preview
+### 推論時の判定プレビュー
 
-Inference results preserve their **inference-time prediction** and **inference-time threshold** as historical record columns. The Inference page also shows the active deployment threshold separately and offers an unsaved **Image Decision Threshold Preview**. Enabling preview mode and editing the proposed score change only a lightweight draft; the operator then selects **Apply Preview** to recalculate the results table once. Its displayed decision is calculated only as `anomaly_score >= displayed threshold -> NG`; equality is NG. The preview never reruns the model and never mutates a prediction record, score, continuous map, heatmap, overlay, binary mask, contour overlay, timing record, checkpoint, or canonical `results.json`. Applying the image decision threshold changes only displayed OK/NG decisions; it does not change a heatmap.
+推論結果は、**推論時の判定** と **推論時のしきい値** を、履歴の記録列として保持します。推論ページには、有効なデプロイしきい値も別に表示され、未保存の **画像判定しきい値プレビュー** を利用できます。プレビューモードを有効にして提案スコアを編集しても、変更されるのは軽量な下書きだけです。その後、作業者が **プレビューを適用** を選択すると、結果の表が 1 回だけ再計算されます。表示される判定は、`anomaly_score >= displayed threshold -> NG` だけで計算されます。等しい場合は NG です。プレビューがモデルを再実行することはなく、予測レコード、スコア、連続マップ、ヒートマップ、オーバーレイ、二値マスク、輪郭オーバーレイ、時間計測レコード、チェックポイント、正規の `results.json` を変更することもありません。画像判定しきい値を適用しても、変わるのは表示される OK/NG 判定だけで、ヒートマップは変わりません。
 
-The preview summary reports inference-time and displayed OK/NG counts and both transition directions. **Save and Activate Decision Revision** confirms the persisted final-test effect before calling the immutable threshold-revision service. The active revision then drives later trainer inference, deployment export, `active_threshold_revision.json`, and the embedded `deployment.json` decision object, including its score semantic, comparator, revision ID, and operator note.
+プレビュー概要には、推論時と表示中の OK/NG 件数、および両方向の変化が表示されます。**判定改訂を保存して有効化** は、変更不可のしきい値改訂サービスを呼び出す前に、保存済みの最終テストへの影響を確認します。その後は、有効な改訂が、以降のトレーナーでの推論、デプロイ出力、`active_threshold_revision.json`、および埋め込まれる `deployment.json` の判定オブジェクト（スコアの意味、比較演算子、改訂 ID、作業者メモを含む）に反映されます。
 
-The **NG image copy filter** is strictly export-only. An unsaved image decision preview never changes this filter or raw NG-image copying. After a saved revision, the default copy threshold follows the newly active threshold; an enabled custom copy filter still overrides it only for copying. Pixel-mask generation remains controlled exclusively by its independent pixel threshold.
+**NG 画像コピー条件** は、出力専用です。未保存の画像判定プレビューが、この条件や生の NG 画像のコピーを変更することはありません。改訂を保存した後、既定のコピーしきい値は、新しく有効になったしきい値に従います。カスタムのコピー条件を有効にしている場合は、コピーについてのみ、引き続きそちらが優先されます。ピクセルマスクの生成は、独立したピクセルしきい値だけで制御されます。
 
-## Two-file deployment contract
+## 2 ファイル構成のデプロイ契約
 
-A successful deployment export contains exactly two files:
+正常に完了したデプロイ出力には、次の 2 つのファイルだけが含まれます。
 
 ```text
 deployment/
@@ -440,11 +451,11 @@ deployment/
 	deployment.json
 ```
 
-`model.pt` is the executable Torch deployment model and contains its required model tensors/state. SuperADD serializes the `superadd_native_v1` adapter, which applies the saved Anomalib preprocessor and calls the trained `SuperADDModel` directly without Anomalib score normalization or postprocessing. Its output contract is the native top-quantile `decision_score` (`superadd_native_top_quantile_score_v1`) and a continuous, unthresholded `anomaly_map`. EfficientAD serializes Anomalib's full Torch module, including its saved preprocessor and postprocessor, and exposes `anomalib_postprocessed_pred_score_v1` plus the postprocessed continuous anomaly map. `deployment.json` is the versioned non-tensor contract: raw pixel input adaptation, saved four-point ROI, deterministic image preprocessing operations, resolved padding/alignment plan, model metadata, score semantic, active immutable image threshold, independent pixel policy, model SHA-256 binding, and export/reload parity evidence. No training-run file, checkpoint, preprocessing sidecar, ROI sidecar, policy sidecar, or internet lookup is required by the package loader.
+`model.pt` は実行可能な Torch デプロイモデルで、必要なモデルテンソルと状態を含みます。SuperADD は、`superadd_native_v1` アダプターをシリアライズします。このアダプターは、保存済みの Anomalib プリプロセッサーを適用し、Anomalib のスコア正規化や後処理を行わずに、学習済みの `SuperADDModel` を直接呼び出します。その出力契約は、ネイティブの上位分位点による `decision_score`（`superadd_native_top_quantile_score_v1`）と、しきい値処理をしていない連続的な `anomaly_map` です。EfficientAD は、保存済みのプリプロセッサーとポストプロセッサーを含む Anomalib の完全な Torch モジュールをシリアライズし、`anomalib_postprocessed_pred_score_v1` と後処理済みの連続異常マップを出力します。`deployment.json` は、バージョン付きの非テンソル契約です。生ピクセル入力の適応、保存済みの 4 点 ROI、決定的な画像前処理の処理、解決済みのパディング / 整列プラン、モデルのメタデータ、スコアの意味、有効で変更不可の画像しきい値、独立したピクセルポリシー、モデルの SHA-256 の紐付け、出力 / 再読み込みの一致性の根拠を含みます。パッケージローダーは、学習実行のファイル、チェックポイント、前処理サイドカー、ROI サイドカー、ポリシーサイドカー、インターネット参照を一切必要としません。
 
-The raw input boundary is explicit: a `numpy.uint8` Mono8 frame uses `HW` layout and is converted with `cv2.COLOR_GRAY2RGB`; color uses `HWC` with exactly three channels in declared `RGB` order. The canonical internal representation before ROI/preprocessing is always RGB `uint8` in $[0,255]$. The loader never infers BGR/RGB from array shape, normalizes raw input outside the saved contract, or accepts floating tensors from a camera caller.
+生入力の境界は明示されています。`numpy.uint8` の Mono8 フレームは `HW` レイアウトを使用し、`cv2.COLOR_GRAY2RGB` で変換されます。カラーは、宣言された `RGB` 順でちょうど 3 チャンネルの `HWC` を使用します。ROI と前処理の前の正規の内部表現は、常に [0, 255] の RGB `uint8` です。ローダーは、配列の形状から BGR/RGB を推定することも、保存済みの契約の外で生入力を正規化することも、カメラ側の呼び出し元から浮動小数点テンソルを受け取ることもありません。
 
-The required runtime flow is:
+必要なランタイムの流れは次のとおりです。
 
 ```text
 raw numpy uint8 frame
@@ -459,21 +470,21 @@ raw numpy uint8 frame
 	-> NG / OK
 ```
 
-The two-file reference API is `DeploymentPackage.load(path)` followed by `deployment.predict(raw_uint8_frame)`. It verifies the SHA-256 binding before loading `model.pt`, and its result exposes `decision_score`, `threshold`, `is_ng`, `score_semantic`, and `anomaly_map`. Loading either Torch artifact uses PyTorch pickle and requires `TRUST_REMOTE_CODE=1`; set it only in a trusted environment for a `model.pt` exported by this toolchain. During export validation, the newly generated local staged artifact is reloaded through an explicit local-artifact trust path without modifying that environment setting. SuperADD packages additionally require a finite explicit `decision_score` from the exported adapter and verified non-empty registered memory-bank state; raw alias fields such as `raw_pred_score` are not accepted.
+2 ファイル構成のリファレンス API は、`DeploymentPackage.load(path)` に続けて `deployment.predict(raw_uint8_frame)` を呼び出します。`model.pt` を読み込む前に SHA-256 の紐付けを検証し、結果として `decision_score`、`threshold`、`is_ng`、`score_semantic`、`anomaly_map` を返します。どちらの Torch アーティファクトの読み込みも PyTorch の pickle を使用するため、`TRUST_REMOTE_CODE=1` が必要です。このツールチェーンで出力した `model.pt` に対して、信頼できる環境でのみ設定してください。出力の検証時には、新しく生成されたローカルのステージング済みアーティファクトを、この環境設定を変更せずに、明示的なローカルアーティファクト信頼経路を通して再読み込みします。SuperADD パッケージでは、さらに、出力されたアダプターからの有限で明示的な `decision_score` と、検証済みで空でない登録済みメモリーバンク状態が必要です。`raw_pred_score` のような生の別名フィールドは受け付けません。
 
-Use the standalone reference loader with only the two deployment files available:
+2 つのデプロイファイルだけがある状態で、スタンドアロンのリファレンスローダーを使用します。
 
 ```powershell
 python scripts\deployment_reference_inference.py --package path\to\deployment --input frame.png --output result.json --device cpu
 ```
 
-`result.json` contains the decision score, threshold, NG/OK decision, semantic, and anomaly-map shape. The existing multi-file reference runner and its batch-one benchmark remain available for historical v3 audit packages only; they are not required by, and do not validate, a new two-file package. That benchmark excludes artifact saving from model latency and reports P50/P95/P99/maximum/throughput after 10 warm-ups and 100 measured frames by default:
+`result.json` には、判定スコア、しきい値、NG/OK 判定、スコアの意味、異常マップの形状が含まれます。既存の複数ファイル用リファレンスランナーと、そのバッチ 1 ベンチマークは、過去の v3 監査パッケージ専用として引き続き利用できます。新しい 2 ファイルパッケージには不要で、その検証にもなりません。このベンチマークは、アーティファクトの保存をモデルのレイテンシーから除外し、既定では 10 回のウォームアップと 100 フレームの計測の後に、P50/P95/P99/最大値/スループットを報告します。
 
 ```powershell
 python scripts\benchmark_deployment_reference.py --package path\to\deployment --input frames --output benchmark.json
 ```
 
-Example timing payload:
+時間計測ペイロードの例は次のとおりです。
 
 ```json
 {
@@ -493,21 +504,21 @@ Example timing payload:
 }
 ```
 
-The existing temporary-PNG trainer inference path remains available for compatibility and records `staging_io_ms` separately. It reports batch wall time and amortized per-image time; true batch-one timing is recorded only when a real batch contains one image. CUDA reference timing uses synchronized CUDA events when a CUDA runner is selected. This is Anomalib deployment evidence only; it is not compatibility evidence for the separate AIGAIKAN runtime or defect-detection evidence when genuine NG test data is absent.
+既存の一時 PNG を使うトレーナーの推論経路は、互換性のために引き続き利用でき、`staging_io_ms` を別に記録します。この経路は、バッチの実時間と、画像 1 枚あたりの平均時間を報告します。真のバッチ 1 の時間は、実際のバッチに画像が 1 枚だけ含まれる場合にのみ記録されます。CUDA ランナーを選択した場合、CUDA のリファレンス時間計測は、同期された CUDA イベントを使用します。これは Anomalib のデプロイに関する根拠にすぎません。別の AIGAIKAN ランタイムとの互換性の根拠ではなく、実際の NG テストデータがない場合は、不良検出の根拠にもなりません。
 
-## Industrial checkpoint benchmark
+## 産業用チェックポイントベンチマーク
 
-The **Industrial Inference Benchmark** section on the Inference page launches a separate process, so the GUI remains responsive. It loads a completed SuperADD checkpoint once, keeps it resident, uses `model.eval()` and eager `torch.inference_mode()`, and measures batch size one. This is a checkpoint benchmark only, **not** a validated deployment export and it does not change any export-support status.
+推論ページの **産業用推論ベンチマーク** セクションは、別プロセスを起動するため、GUI は応答し続けます。完了した SuperADD チェックポイントを 1 回読み込んで常駐させ、`model.eval()` と eager の `torch.inference_mode()` を使用して、バッチサイズ 1 で計測します。これはチェックポイントのベンチマークにすぎず、検証済みのデプロイ出力では **ありません**。出力サポートのステータスを変更することもありません。
 
-`camera-equivalent` preloads sorted source images as RGB `uint8` arrays before warmup. It measures from an available camera frame in RAM and explicitly excludes file decode, camera exposure/transport, PLC, and actuator latency. `file-end-to-end` decodes each source once per measured frame, reports decode separately, and includes it in file-source end-to-end latency. Neither mode saves PNGs, masks, heatmaps, overlays, NPZ files, or CSV rows in its timed production path.
+`camera-equivalent` は、ウォームアップの前に、並べ替えた元画像を RGB `uint8` 配列としてあらかじめ読み込みます。RAM 上で利用可能になったカメラフレームから計測し、ファイルのデコード、カメラの露光 / 転送、PLC、アクチュエーターの遅延は明示的に除外します。`file-end-to-end` は、計測フレームごとに各元画像を 1 回デコードし、デコード時間を別に報告したうえで、ファイル入力のエンドツーエンドレイテンシーに含めます。どちらのモードも、計測対象の本番経路では、PNG、マスク、ヒートマップ、オーバーレイ、NPZ ファイル、CSV 行を保存しません。
 
-The result reports P50/P95/P99, mean, standard deviation, min, and max for each measured phase. Industrial pass/fail uses P95 end-to-end compute latency with the selected reserve, not model-forward timing alone:
+結果には、計測した各フェーズの P50/P95/P99、平均、標準偏差、最小値、最大値が報告されます。産業用の合否判定には、モデルの順伝播時間だけではなく、選択した余裕を加味した P95 のエンドツーエンド演算レイテンシーを使用します。
 
-$$
-	ext{allowed compute budget} = \frac{1000}{\text{target FPS}} \left(1 - \frac{\text{reserve percent}}{100}\right)
-$$
+```text
+allowed compute budget [ms] = (1000 / target FPS) x (1 - reserve percent / 100)
+```
 
-Run the same benchmark from PowerShell for each completed training run:
+完了した学習実行ごとに、PowerShell から同じベンチマークを実行します。
 
 ```powershell
 python scripts\benchmark_run_inference.py --run-dir "C:\runs\superadd-huge-fp32" --input "C:\benchmark-images" --device cuda --mode camera-equivalent --warmup 20 --iterations 200 --target-fps 10 --reserve-percent 20 --output "C:\benchmarks\huge-fp32.json" --csv-output "C:\benchmarks\huge-fp32.csv"
@@ -518,113 +529,113 @@ python scripts\benchmark_run_inference.py --run-dir "C:\runs\superadd-small-plus
 python scripts\compare_inference_benchmarks.py C:\benchmarks\base-fp32.json C:\benchmarks\base-fp16.json C:\benchmarks\small-plus-fp32.json C:\benchmarks\small-plus-fp16.json --output C:\benchmarks\comparison.csv
 ```
 
-The comparison script warns when benchmark documents differ in input manifest, ROI, preprocessing profile, prepared canvas size, warmup count, measured count, or target FPS.
+比較スクリプトは、ベンチマークドキュメントの間で、入力マニフェスト、ROI、前処理プロファイル、準備済みキャンバスサイズ、ウォームアップ回数、計測回数、目標 FPS が異なる場合に警告します。
 
-## Reevaluation without retraining
+## 再学習なしの再評価
 
-`EvaluationRevisionService` supports later evaluation using the original manifest-verified canonical checkpoint plus new calibration and final-test folders. It never calls model fitting. Each recalibration writes a new immutable revision with the unchanged checkpoint hash, new threshold metadata, new data-manifest hashes, quality evidence, and prediction CSV.
+`EvaluationRevisionService` は、マニフェストで検証された元の正規チェックポイントと、新しい校正用フォルダーおよび最終テスト用フォルダーを使った、後からの評価に対応します。モデルの学習処理を呼び出すことはありません。再校正のたびに、変更されていないチェックポイントハッシュ、新しいしきい値メタデータ、新しいデータマニフェストのハッシュ、品質の根拠、予測 CSV を含む、新しい変更不可の改訂が書き込まれます。
 
-Torch `.pt` inference uses Anomalib's legacy `TorchInferencer`, which requires `TRUST_REMOTE_CODE=1` because PyTorch model loading can execute serialized Python code. Enable it only for artifacts from a trusted source. Exporting an artifact is not a substitute for acceptance testing it in the exact target runtime.
+Torch `.pt` の推論は、Anomalib のレガシーな `TorchInferencer` を使用します。PyTorch のモデル読み込みは、シリアライズされた Python コードを実行する可能性があるため、`TRUST_REMOTE_CODE=1` が必要です。信頼できる提供元のアーティファクトに対してのみ有効にしてください。アーティファクトを出力しても、対象となる実際のランタイムでの受け入れ試験の代わりにはなりません。
 
-## Building the executable
+## 実行ファイルのビルド
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -EnvironmentName anomalib-trainer
 ```
 
-## Creating the installer
+## インストーラーの作成
 
 ```powershell
 iscc installer\AnomalibTrainer.iss
 ```
 
-## Offline installation
+## オフラインインストール
 
-Pretrained backbone weights are downloaded from the Hugging Face hub into the user's cache (`%USERPROFILE%\.cache\huggingface\hub`). The installer fetches the weights of the Standard and Quick check models; to fetch every model offered by Quick Train and PatchCore as well:
+事前学習済みのバックボーンの重みは、Hugging Face hub からユーザーのキャッシュ（`%USERPROFILE%\.cache\huggingface\hub`）にダウンロードされます。インストーラーは、標準とクイック確認のモデルの重みを取得します。かんたん学習で選べるすべてのモデルと PatchCore の重みも取得するには、次を実行します。
 
 ```powershell
 conda run --live-stream -n anomalib-trainer python scripts\download_weights.py --all
 ```
 
-For a PC without internet access, run this on a connected PC with the same installation and copy the cache folder to the same location on the target PC. A PC that is offline also cannot update itself; it starts the installed version.
+インターネットに接続できない PC の場合は、同じインストールを行った接続可能な PC でこれを実行し、キャッシュフォルダーを対象の PC の同じ場所にコピーします。オフラインの PC は自動更新もできず、インストール済みのバージョンで起動します。
 
-## Common errors
+## よくあるエラー
 
-### CUDA out of memory
+### CUDA のメモリー不足
 
-- reduce batch size for PaDiM or Dinomaly
-- switch device to CPU if necessary
+- PaDiM または Dinomaly のバッチサイズを小さくします
+- 必要に応じて、デバイスを CPU に切り替えます
 
-### The GPU is present but training runs on the CPU
+### GPU があるのに学習が CPU で実行される
 
-The **Run on** card on the Home page states the reason. The usual ones:
+ホーム画面の **実行デバイス** カードに理由が表示されます。主な理由は次のとおりです。
 
-- **The NVIDIA driver is too old.** The CUDA 13.0 build needs driver 580 or newer. Install the current driver from NVIDIA, then restart the application.
-- **The CPU build of PyTorch is installed.** Rerun `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Backend cuda`.
-- **CPU is selected** in **Run on** (or **Device** in Advanced mode). Choose **Automatic**.
+- **NVIDIA ドライバーが古すぎます。** CUDA 13.0 ビルドには、ドライバー 580 以降が必要です。NVIDIA から最新のドライバーをインストールし、アプリケーションを再起動してください。
+- **CPU ビルドの PyTorch がインストールされています。** `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Backend cuda` を再実行してください。
+- **実行デバイス**（詳細モードでは **デバイス**）で **CPU が選択されています**。**自動** を選んでください。
 
-### GPU architecture is unsupported
+### GPU アーキテクチャーが非対応
 
-- rerun `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Backend cuda`
-- RTX 20-series and newer GPUs use the CUDA 13.0 build; GTX 900/1000-series cards need `requirements\cuda-legacy.txt`, which setup selects automatically
-- versions before 0.2.1 wrongly reported RTX 40-series cards as unsupported and trained on the CPU; update to 0.2.1 or newer
+- `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Backend cuda` を再実行します
+- RTX 20 シリーズ以降の GPU は、CUDA 13.0 ビルドを使用します。GTX 900/1000 シリーズのカードには `requirements\cuda-legacy.txt` が必要で、セットアップが自動的に選択します
+- 0.2.1 より前のバージョンは、RTX 40 シリーズのカードを誤って非対応と報告し、CPU で学習していました。0.2.1 以降に更新してください
 
-### Missing model weights
+### モデルの重みが見つからない
 
-- run `conda run --live-stream -n anomalib-trainer python scripts\download_weights.py --all`; it lists each model and whether its weights are ready
-- if internet access is blocked, download the weights on a connected PC and copy `%USERPROFILE%\.cache\huggingface\hub` to the same location on this PC
+- `conda run --live-stream -n anomalib-trainer python scripts\download_weights.py --all` を実行します。各モデルと、その重みの準備ができているかどうかが一覧表示されます
+- インターネットアクセスがブロックされている場合は、接続可能な PC で重みをダウンロードし、`%USERPROFILE%\.cache\huggingface\hub` をこの PC の同じ場所にコピーします
 
-### The application does not start from the shortcut
+### ショートカットからアプリケーションが起動しない
 
-- read the reason on the loading page, then `%LOCALAPPDATA%\AnomalibTrainer\logs\launcher.log`
-- run `powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -Console` to see the log while it starts
-- double-click `Install AIGAIKAN Trainer.bat` to repair the installation; projects are not touched
-- if the desktop shortcut is missing or points to a Python that no longer exists, double-click `Start AIGAIKAN Trainer.bat` (it recreates the shortcut and starts the application) or `Create AIGAIKAN Trainer Shortcut.bat`
+- 読み込み画面に表示される理由を確認し、次に `%LOCALAPPDATA%\AnomalibTrainer\logs\launcher.log` を確認します
+- `powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -Console` を実行すると、起動中のログを確認できます
+- `Install AIGAIKAN Trainer.bat` をダブルクリックして、インストールを修復します。プロジェクトには影響しません
+- デスクトップのショートカットがない場合や、存在しなくなった Python を指している場合は、`Start AIGAIKAN Trainer.bat`（ショートカットを作り直してアプリケーションを起動します）または `Create AIGAIKAN Trainer Shortcut.bat` をダブルクリックします
 
-### PyTorch DLL issues
+### PyTorch の DLL の問題
 
-- confirm the `anomalib-trainer` Conda environment uses Python 3.11
-- rerun `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Backend cpu` or replace `cpu` with `cuda`
-- verify VC++ runtime availability on the target machine
-- do not mix CPU and CUDA PyTorch builds in one environment; uninstall `torch` and `torchvision` before switching backends
-- PySide6 6.7.2 ships an older `msvcp140.dll` than PyTorch 2.14 needs. `app/runtime_libraries.py` loads the newest installed copy when the `app` package is imported, so always start the application through the shortcut, `scripts\run.ps1`, `python -m app.launcher` or `python -m app.main`. A script that imports PySide6 before `app` can fail with `WinError 1114` on `c10.dll`.
+- `anomalib-trainer` Conda 環境が Python 3.11 を使用していることを確認します
+- `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Backend cpu` を再実行します。必要に応じて、`cpu` を `cuda` に置き換えます
+- 対象の PC で VC++ ランタイムが利用できることを確認します
+- 1 つの環境に、CPU ビルドと CUDA ビルドの PyTorch を混在させないでください。バックエンドを切り替える前に、`torch` と `torchvision` をアンインストールします
+- PySide6 6.7.2 に付属する `msvcp140.dll` は、PyTorch 2.14 が必要とするものより古いバージョンです。`app/runtime_libraries.py` は、`app` パッケージのインポート時に、インストールされている最新のコピーを読み込みます。そのため、アプリケーションは必ず、ショートカット、`scripts\run.ps1`、`python -m app.launcher`、または `python -m app.main` から起動してください。`app` より先に PySide6 をインポートするスクリプトは、`c10.dll` で `WinError 1114` により失敗することがあります。
 
-## Developer architecture
+## 開発者向けアーキテクチャー
 
-- `app/models`: typed dataclasses for project, dataset, config, predictions, and runs
-- `app/core`: project management, validation, parsing, settings, environment inspection
-- `app/services`: Anomalib, export, image, and visualization abstractions
-- `app/workers`: separate worker entrypoints for training and inference
-- `app/ui`: Qt Widgets pages inside a `QMainWindow` shell
-- `app/ui/styles.py`: dark and light themes in the visual language of the HKAI AIKENSA trainer (the light sheet is derived from the dark one); `app/ui/window_chrome.py`: Windows title-bar theming
-- `app/ui/pages/dataset_page.py`: the Dataset page (folder tabs, folder card, image explorer, Check tab); it shows what `MainWindow` gives it and never reads a folder itself
-- `app/core/training_presets.py`: the Quick Train presets; `app/core/settings_manager.py`: saved UI preferences
-- `app/runtime_libraries.py`: C++ runtime preload required by PyTorch on Windows
-- `app/core/project_library.py`: read-only project summaries for the Home page list; `app/core/hardware.py` and `app/workers/hardware_probe.py`: GPU compatibility rule and the start-up hardware check
-- `app/ui/theme_icons.py`: the sun and moon theme symbols; `app/ui/elided_label.py`: path labels that shorten instead of clipping
-- `app/launcher.py`: what the shortcut starts (loading page, update, hand-over to `app/main.py`); `app/core/updater.py`: the fast-forward-only self-update; `app/ui/loading_page.py`: the loading page
-- `scripts/setup.ps1`, `scripts/run.ps1`, `scripts/create_shortcut.ps1`, `scripts/common.ps1`: installer, starter and shortcut scripts behind the three `.bat` files
-- `app/core/result_charts.py` and `app/ui/charts.py`: the numbers behind the result graphs and the chart widgets
-- `app/core/image_explorer.py` and `app/ui/pages/explorer_page.py`: the Image Explorer
-- `app/core/model_comparison.py` and `app/ui/pages/compare_page.py`: the model list, fairness check and page for comparing models
+- `app/models`: プロジェクト、データセット、設定、予測、実行の型付きデータクラス
+- `app/core`: プロジェクト管理、検証、解析、設定、環境の調査
+- `app/services`: Anomalib、出力、画像、可視化の抽象化
+- `app/workers`: 学習と推論のための独立したワーカーのエントリーポイント
+- `app/ui`: `QMainWindow` シェル内の Qt Widgets ページ
+- `app/ui/styles.py`: HKAI AIKENSA トレーナーのデザインに合わせたダークテーマとライトテーマ（ライトのスタイルシートはダークから導出します）。`app/ui/window_chrome.py`: Windows のタイトルバーのテーマ設定
+- `app/ui/pages/dataset_page.py`: データセットページ（フォルダータブ、フォルダーカード、画像エクスプローラー、チェックタブ）。`MainWindow` から渡された内容を表示するだけで、自分でフォルダーを読み取ることはありません
+- `app/core/training_presets.py`: かんたん学習のプリセット。`app/core/settings_manager.py`: 保存された UI 設定
+- `app/runtime_libraries.py`: Windows で PyTorch に必要な C++ ランタイムの事前読み込み
+- `app/core/project_library.py`: ホーム画面の一覧用の読み取り専用プロジェクト概要。`app/core/hardware.py` と `app/workers/hardware_probe.py`: GPU 互換性の規則と起動時のハードウェアチェック
+- `app/ui/theme_icons.py`: 太陽と月のテーマ記号。`app/ui/elided_label.py`: 途中で切れずに省略表示されるパスラベル
+- `app/launcher.py`: ショートカットが起動するもの（読み込み画面、更新、`app/main.py` への引き渡し）。`app/core/updater.py`: fast-forward のみの自動更新。`app/ui/loading_page.py`: 読み込み画面
+- `scripts/setup.ps1`、`scripts/run.ps1`、`scripts/create_shortcut.ps1`、`scripts/common.ps1`: 3 つの `.bat` ファイルの背後にあるインストーラー、起動、ショートカットの各スクリプト
+- `app/core/result_charts.py` と `app/ui/charts.py`: 結果グラフの元になる数値と、グラフのウィジェット
+- `app/core/image_explorer.py` と `app/ui/pages/explorer_page.py`: 画像エクスプローラー
+- `app/core/model_comparison.py` と `app/ui/pages/compare_page.py`: モデルの一覧、公平性チェック、モデル比較ページ
 
-See `docs/ARCHITECTURE_MAP.md` for the full module map.
+モジュール全体のマップは、`docs/ARCHITECTURE_MAP.md` を参照してください。
 
-## Model support policy
+## モデルのサポート方針
 
-Lifecycle status is evidence-based. Training-validated models have automated training-path coverage; experimental models have not met that bar. `TORCH_EXPORT_VALIDATED` requires real train/export/reload numerical and decision-parity evidence, and is the only status permitted to export. SuperADD and EfficientAD currently have that status.
+ライフサイクルステータスは、根拠に基づきます。学習経路検証済みのモデルには、学習経路の自動テストがあります。実験的なモデルは、その水準に達していません。`TORCH_EXPORT_VALIDATED` には、実際の学習 / 出力 / 再読み込みによる数値と判定の一致性の根拠が必要で、出力が許可される唯一のステータスです。現在、SuperADD と EfficientAD がこのステータスです。
 
-## Production runtime compatibility after the Anomalib upgrade
+## Anomalib アップグレード後の本番ランタイム互換性
 
-This trainer now runs on Anomalib 2.9.1 and PyTorch 2.14.1. The reviewed production `aigaikan` runtime is pinned to Anomalib 2.6.0 and PyTorch 2.7.x. A Torch package exported by this version still passes the trainer's own export/reload parity validation, but its target report is `BLOCKED_FOR_AIGAIKAN` until the production runtime is upgraded and re-validated against it. The gate is deliberate and has not been loosened. See `docs/AIGAIKAN_COMPATIBILITY.md`.
+このトレーナーは現在、Anomalib 2.9.1 と PyTorch 2.14.1 で動作します。レビュー済みの本番用 `aigaikan` ランタイムは、Anomalib 2.6.0 と PyTorch 2.7.x に固定されています。このバージョンで出力した Torch パッケージは、トレーナー自身の出力 / 再読み込み一致性検証には引き続き合格します。ただし、本番ランタイムがアップグレードされ、それに対して再検証されるまで、ターゲットレポートは `BLOCKED_FOR_AIGAIKAN` になります。このゲートは意図的なもので、緩和されていません。`docs/AIGAIKAN_COMPATIBILITY.md` を参照してください。
 
-## Capture provenance and deployment evidence
+## 撮影の来歴とデプロイの根拠
 
-For related captures from cameras, sessions or lots, see [capture metadata](docs/CAPTURE_METADATA.md).
-Existing folder-only datasets still work, with an explicit independence warning.
-Results distinguish development evidence from production qualification.
+カメラ、セッション、ロットごとに関連する撮影画像については、[撮影メタデータ](docs/CAPTURE_METADATA.md)を参照してください。
+フォルダーのみの既存データセットも引き続き使用できますが、独立性に関する警告が明示されます。
+結果では、開発段階の根拠と本番での認定を区別します。
 
-Torch exports produce a separate AIGAIKAN target report in the run folder; the
-portable package remains exactly two files. See [target runtime validation](docs/TARGET_RUNTIME_VALIDATION.md)
-for the checks needed in the production application. EfficientAD trainer export
-parity does not establish AIGAIKAN runtime support.
+Torch 出力では、実行フォルダーに AIGAIKAN 向けのターゲットレポートが別に作成されます。
+持ち運び用のパッケージは、ちょうど 2 ファイルのままです。
+本番アプリケーションで必要な確認は、[ターゲットランタイムの検証](docs/TARGET_RUNTIME_VALIDATION.md)を参照してください。
+EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイムでの対応を保証するものではありません。

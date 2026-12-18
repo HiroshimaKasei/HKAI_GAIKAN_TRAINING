@@ -34,6 +34,12 @@ Repository: `stefanoKS/aigaikan_training` main commit `2d714dbaec28aac21b509f49a
 - `app/services/export_service.py`, `app/core/deployment_package.py`: verified portable deployment contracts.
 - `app/core/inference_benchmark.py`: single-model benchmarking; not a four-camera trigger-system benchmark.
 
+## Documentation
+
+- `README.md` (Japanese, the GitHub front page) and `README.en.md` (English) are the source of the user documentation and are kept identical in structure.
+- `scripts/build_manual.py` turns both into `docs/manual.html`: one page with a language switch (Japanese first), a table of contents, light/dark display, pictures that enlarge on click and a print layout. `--single-file` writes one file with the pictures inside. It uses `markdown-it-py` and nothing from `app/`.
+- `docs/images/ja`, `docs/images/en`: the screenshots used by both.
+
 ## Quick Train workflow (Simple mode, default)
 
 1. On Home the user selects a good-image folder and optionally a defect-image folder; each folder is counted in the background.

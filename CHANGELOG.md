@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.2
+
+### Documentation in Japanese and English
+
+- the GitHub front page (`README.md`) is now in Japanese; the English page is `README.en.md`. Each has a link to the other language at the top
+- new illustrated manual `docs/manual.html`: opens in Japanese, switches to English with one click (staying in the section being read), has a table of contents, light and dark display, pictures that enlarge on click, and prints cleanly (use the browser's **Print → Save as PDF** for a PDF). It needs no internet access. It is generated from the two front pages by `scripts/build_manual.py`, so the manual and the front pages always say the same thing; `python scripts/build_manual.py --single-file manual.html` writes one file with the pictures inside, to send by e-mail
+- the placeholder screenshot list is replaced by real pictures of the application, in both languages (`docs/images/ja`, `docs/images/en`): loading page, Home with Quick Train, Dataset tabs and Check tab, Training, Results graphs, Image Explorer and Compare Models. They come from a demo project with synthetic images
+- formulas in the front page are written as plain text so they read the same on GitHub and in the manual; the benchmark formula, which was displayed broken, and a paragraph that was there twice are fixed
+- `tests/test_documentation.py` checks that both languages have the same sections, tables, commands and pictures, that every link and picture exists, and that the manual is up to date
+- no change to the application itself
+
 ## 0.4.1
 
 ### Loading page no longer looks frozen

@@ -489,8 +489,11 @@ def test_slow_modules_are_imported_off_the_ui_thread_while_events_run(
     timer.stop()
 
     assert sys.modules["slow_startup_part"].IMPORTED_ON_MAIN_THREAD is False
-    # A blocked UI thread would have let the timer fire not once during the 0.6 s import.
-    assert len(ticks) >= 5
+    # A blocked UI thread lets the timer fire not once during the 0.6 s import.  Only "at least once"
+    # is asserted: late in the full test run the event loop is shared with whatever earlier tests
+    # left behind and turns slowly (3 ticks were measured there, about 25 when run alone).  The
+    # subprocess test below measures the real import in a fresh process.
+    assert ticks
 
     # Already imported: nothing to wait for.
     application_main._import_in_background("slow_startup_part")

@@ -161,6 +161,23 @@ Category: `UI` (start-up). Preprocessing contract changed: NO. Deployment artifa
 
 Not verified: a slow PC or a hard disk where building the main window alone could exceed the five seconds after which Windows greys a window out; the first start after an installation or update, when Python compiles its cache and imports take longer (the import still runs off the UI thread); a start with the update check enabled was not timed again (that step already ran on a worker thread).
 
+## Recorded evidence for 0.4.2 (2026-12-18, documentation in Japanese and English)
+
+Category: `documentation`. Application behaviour changed: NO (only `APP_VERSION`). Preprocessing contract changed: NO. Deployment artifact changed: NO.
+
+| Command | Result |
+| --- | --- |
+| `python -m pytest -q` | 518 passed, 7 skipped (the opt-in smoke tests) |
+| `python -m pytest -q tests/test_documentation.py` | 7 passed: Japanese front page with links both ways, identical block structure of `README.md` and `README.en.md` (39 headings, 9 tables, 20 identical code blocks, 8 pictures, 90 list items), every link target and picture exists, `docs/manual.html` equals what `scripts/build_manual.py` produces, the manual opens in Japanese and offers English, single-file export |
+| `python scripts/build_manual.py --check` | up to date |
+| `python scripts/build_manual.py --single-file <path>` | one file of 2.4 MB with all pictures inside |
+| Manual opened in a browser (1440x900 and 375x812) | opens in Japanese; **English** switches the language and stays in the section being read (画像エクスプローラー → Image Explorer); contents list marks the current section and starts closed on a narrow window; a picture opens at full size on click and closes with Esc; light and dark display; no horizontal overflow; no console errors; all 18 pictures load |
+| Pictures | 16 screenshots taken from the running application (dark theme, 1600x900, real fonts) on a demo project with synthetic images and three real training runs (PaDiM, PatchCore, SuperADD Small+); the Training picture is cut off above its log, because the log prints folder paths of the PC |
+
+`tests/test_updater_and_launcher.py::test_slow_modules_are_imported_off_the_ui_thread_while_events_run` (added in 0.4.1) failed in three consecutive full runs on this day with 3 timer ticks where it demanded 5, with and without the documentation tests, and passed alone (about 25 ticks). Late in the full run the Qt event loop is shared with widgets left by earlier tests. The assertion is now "at least one tick" (a blocked UI thread gives exactly none); the real-import subprocess test is unchanged.
+
+Not verified: the `?lang=en` address parameter of the manual (the preview browser replaces the address); printing the manual to PDF; the manual in Firefox or on a PC without the Yu Gothic UI / Segoe UI fonts; how GitHub renders the Japanese in-page links of `README.md` (the anchors follow GitHub's published rule and are checked against it locally); the Japanese text was machine-translated with the application's own UI vocabulary and has not been proofread by a native speaker.
+
 ## Required evidence in each PR
 
 - Scope; source commit; changed modules; category (`UI`, `training`, `contract`, `dependency`).

@@ -1,2 +1,4 @@
 # Batch files must keep Windows line endings on every PC, whatever its Git line-ending setting.
 *.bat text eol=crlf
+# The generated manual is compared byte for byte with what scripts/build_manual.py produces.
+docs/manual.html text eol=lf
