@@ -800,6 +800,29 @@ class UiTranslator(QObject):
         # Loading page: what the "Loading the application" step is doing.
         "Loading the AI libraries...": "AI ライブラリを読み込み中…",
         "Preparing the screen...": "画面を準備中…",
+        # Viewer on the Results page: tested images and testing new ones.
+        "Check Images": "画像で確認",
+        "Final-test images": "最終テスト画像",
+        "New images": "新しい画像",
+        "Test an Image...": "画像をテスト...",
+        "Test a Folder...": "フォルダーをテスト...",
+        "Stop Test": "テストを中止",
+        "Tested images": "テストした画像",
+        "Loading the model...": "モデルを読み込み中…",
+        "Testing images": "画像をテスト中",
+        "Test finished": "テスト完了",
+        "Test stopped.": "テストを中止しました。",
+        "The test could not be run.": "テストを実行できませんでした。",
+        "Train a model first. The images it was tested on appear here.": "先にモデルを学習してください。テストに使った画像がここに表示されます。",
+        "This run has no final-test images.": "この実行には最終テスト画像がありません。",
+        "The folder of this run was not found, so it cannot test new images.": "この実行のフォルダーが見つからないため、新しい画像をテストできません。",
+        "No image tested yet. Choose an image or a folder below, or drop one here.": "まだテストした画像がありません。下のボタンで画像またはフォルダーを選ぶか、ここにドロップしてください。",
+        "Select an Image to Test": "テストする画像を選択",
+        "Select a Folder of Images to Test": "テストする画像フォルダーを選択",
+        "Wait until training has finished, then test images.": "学習が終わってから画像をテストしてください。",
+        "The model is already testing images. Wait until it has finished.": "モデルは画像をテスト中です。終わるまでお待ちください。",
+        "This run is incomplete, so it cannot test images. Train the model again.": "この実行は不完全なため、画像をテストできません。モデルを学習し直してください。",
+        "The inspection region changed after this model was trained. Train the model again to test images.": "このモデルの学習後に検査領域が変更されています。画像をテストするには、モデルを学習し直してください。",
     }
 
     _DYNAMIC_JAPANESE_FRAGMENTS = (

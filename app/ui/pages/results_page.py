@@ -9,6 +9,7 @@ from app.services.export_service import ModelExportFormat
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
+    QBoxLayout,
     QCheckBox,
     QComboBox,
     QDoubleSpinBox,
@@ -32,6 +33,7 @@ from PySide6.QtWidgets import (
 from app.core.result_charts import area_under_curve, outcome_counts, roc_points, score_histogram
 from app.ui.action_layout import ActionLayout
 from app.ui.charts import ChartWidget, OutcomeTiles, RocChart, ScoreHistogramChart
+from app.ui.result_viewer import ResultViewer
 
 
 class CurrentTabSizedTabWidget(QTabWidget):
@@ -88,6 +90,83 @@ class CurrentTabSizedTabWidget(QTabWidget):
             return -1
         frame_width = 2 * self.style().pixelMetric(QStyle.PixelMetric.PM_DefaultFrameWidth, None, self)
         return page.heightForWidth(max(width - frame_width, 1)) + self._frame_height(page)
+
+
+class ChartsAndViewer(QWidget):
+    """The graphs beside the image viewer; the viewer moves below the graphs when the page is narrow.
+
+    Side by side both need about 1050 px.  A 1280 px window leaves less than that, and a page that
+    is wider than its window would have to be scrolled sideways, so the two are stacked there and
+    the page scrolls down instead.
+    """
+
+    SIDE_BY_SIDE_HEIGHT = 600
+    VIEWER_HEIGHT_WHEN_STACKED = 620
+    HYSTERESIS = 24
+    # Widths at which each side is still comfortable to read and use.  The minimum size hints are
+    # smaller (about 550 and 370 px) but leave the viewer's buttons squeezed.
+    CHARTS_WIDTH = 600
+    VIEWER_WIDTH = 440
+    CHARTS_STRETCH = 3
+    VIEWER_STRETCH = 2
+
+    def __init__(self, charts: QWidget, viewer: QWidget) -> None:
+        super().__init__()
+        self._charts = charts
+        self._viewer = viewer
+        self._stacked = False
+        self._layout = QBoxLayout(QBoxLayout.Direction.LeftToRight, self)
+        self._layout.setContentsMargins(12, 12, 12, 12)
+        self._layout.setSpacing(14)
+        self._layout.addWidget(charts, self.CHARTS_STRETCH)
+        self._layout.addWidget(viewer, self.VIEWER_STRETCH)
+        self.setMinimumHeight(self.SIDE_BY_SIDE_HEIGHT)
+
+    def is_stacked(self) -> bool:
+        return self._stacked
+
+    def _margins_width(self) -> int:
+        margins = self._layout.contentsMargins()
+        return margins.left() + margins.right()
+
+    def side_by_side_width(self) -> int:
+        """Return the narrowest width at which the graphs and the viewer fit next to each other.
+
+        The two share the width 3 : 2, so the side that runs out of room first decides.
+        """
+        total = self.CHARTS_STRETCH + self.VIEWER_STRETCH
+        charts = max(self._charts.minimumSizeHint().width(), self.CHARTS_WIDTH)
+        viewer = max(self._viewer.minimumSizeHint().width(), self.VIEWER_WIDTH)
+        shared = max(charts * total / self.CHARTS_STRETCH, viewer * total / self.VIEWER_STRETCH)
+        return int(shared + 0.5) + self._layout.spacing() + self._margins_width()
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt naming
+        # The stacked arrangement is the narrowest one; reporting the side-by-side width here
+        # would stop the page from ever becoming narrow enough to switch.
+        width = max(self._charts.minimumSizeHint().width(), self._viewer.minimumSizeHint().width())
+        return QSize(width + self._margins_width(), self.minimumHeight())
+
+    def sizeHint(self) -> QSize:  # noqa: N802 - Qt naming
+        return QSize(max(self.side_by_side_width(), self.minimumSizeHint().width()), self.minimumHeight())
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().resizeEvent(event)
+        self._arrange(event.size().width())
+
+    def _arrange(self, width: int) -> None:
+        limit = self.side_by_side_width()
+        # Leaving the stacked arrangement needs a little more room than entering it, so a
+        # scroll bar appearing or disappearing cannot make the page flip back and forth.
+        stacked = width < limit + (self.HYSTERESIS if self._stacked else 0)
+        if stacked == self._stacked:
+            return
+        self._stacked = stacked
+        self._layout.setDirection(QBoxLayout.Direction.TopToBottom if stacked else QBoxLayout.Direction.LeftToRight)
+        self._viewer.setMinimumHeight(self.VIEWER_HEIGHT_WHEN_STACKED if stacked else 0)
+        self.setMinimumHeight(
+            self.SIDE_BY_SIDE_HEIGHT + (self.VIEWER_HEIGHT_WHEN_STACKED + self._layout.spacing() if stacked else 0)
+        )
+        self.updateGeometry()
 
 
 class ResultsPage(QWidget):
@@ -319,10 +398,10 @@ class ResultsPage(QWidget):
     # ----------------------------------------------------------------- graphs
 
     def _build_graphs_tab(self) -> QWidget:
-        """Build the tab that shows the final-test result as pictures instead of a table."""
-        page = QWidget()
-        layout = QHBoxLayout(page)
-        layout.setContentsMargins(12, 12, 12, 12)
+        """Build the tab that shows the final-test result as graphs, with the image viewer beside them."""
+        charts = QWidget()
+        layout = QVBoxLayout(charts)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(14)
 
         scores_group = QGroupBox("Final-Test Scores")
@@ -350,7 +429,7 @@ class ResultsPage(QWidget):
         scores_layout.addWidget(self.score_chart, stretch=1)
         layout.addWidget(scores_group, stretch=3)
 
-        side = QVBoxLayout()
+        side = QHBoxLayout()
         side.setSpacing(14)
         outcome_group = QGroupBox("Final-Test Outcome")
         outcome_layout = QVBoxLayout(outcome_group)
@@ -361,7 +440,7 @@ class ResultsPage(QWidget):
         self.outcome_note_label.setVisible(False)
         outcome_layout.addWidget(self.outcome_tiles)
         outcome_layout.addWidget(self.outcome_note_label)
-        side.addWidget(outcome_group)
+        side.addWidget(outcome_group, stretch=1)
 
         roc_group = QGroupBox("Detection Curve (ROC)")
         roc_layout = QVBoxLayout(roc_group)
@@ -373,14 +452,36 @@ class ResultsPage(QWidget):
         roc_layout.addWidget(self.roc_chart, stretch=1)
         side.addWidget(roc_group, stretch=1)
         layout.addLayout(side, stretch=2)
+        # What the model said about each image, and the place to test new ones.
+        self.viewer = ResultViewer()
         # Tall enough to read the charts, short enough to fit under the verdict on a 1920x1080 display.
-        page.setMinimumHeight(600)
-        return page
+        self.charts_and_viewer = ChartsAndViewer(charts, self.viewer)
+        return self.charts_and_viewer
 
     def set_translator(self, translate) -> None:
-        """Use ``translate`` for the words the graphs draw themselves."""
+        """Use ``translate`` for the words the graphs and the viewer draw themselves."""
         for chart in self.findChildren(ChartWidget):
             chart.set_translator(translate)
+        self.viewer.set_translator(translate)
+
+    def retranslate(self) -> None:
+        """Render again the texts built from numbers after the language was switched."""
+        self.viewer.retranslate()
+        self.update()
+
+    def _refresh_viewer(self) -> None:
+        """Give the viewer the images of the displayed run (canonical run or threshold revision)."""
+        run = self.current_run
+        self.viewer.set_run(
+            str(Path(run.run_dir)) if run is not None else None,
+            self._predictions,
+            testable=self.current_run_directory is not None,
+        )
+
+    def show_new_images(self) -> None:
+        """Open the graphs tab with the viewer ready for testing new images."""
+        self.result_tabs.setCurrentIndex(0)
+        self.viewer.show_source("new")
 
     def _refresh_graphs(self) -> None:
         """Redraw the graphs from the predictions currently displayed (canonical run or revision)."""
@@ -436,6 +537,7 @@ class ResultsPage(QWidget):
         self.metrics_table.setRowCount(0)
         self.gallery_table.setRowCount(0)
         self._refresh_graphs()
+        self._refresh_viewer()
         self.no_ng_warning_label.setVisible(False)
         for label in self.metric_labels.values():
             label.setText("Not available")
@@ -572,6 +674,7 @@ class ResultsPage(QWidget):
         self._summarize_run(run)
         self._apply_prediction_filter()
         self._refresh_graphs()
+        self._refresh_viewer()
         self.ui_text_changed.emit()
 
     def _populate_threshold_revisions(self, run: TrainingRun) -> None:
@@ -658,6 +761,7 @@ class ResultsPage(QWidget):
         self.active_deployment_threshold_label.setText(self._format_value(image_threshold))
         self._apply_prediction_filter()
         self._refresh_graphs()
+        self._refresh_viewer()
         self.ui_text_changed.emit()
 
     def operator_note(self) -> str:

@@ -28,7 +28,7 @@ The **Home / Projects** page opens on a three-step Quick Train panel. Nothing el
 
 Below the three steps, **Run on** chooses the processor: **Automatic (recommended)** uses the NVIDIA GPU when one is usable and the CPU otherwise, **GPU** always uses the GPU (training stops with an error if it cannot), and **CPU** always uses the CPU. The line under the choice shows what was found on this PC and, when a GPU is present but cannot be used, why (see [CPU or GPU, and supported graphics cards](#cpu-or-gpu-and-supported-graphics-cards)).
 
-Then click **Start Training**. The application creates a project named after the image folder (a generic folder name such as `good` or `ok` uses its parent folder's name; `_2`, `_3`, … is appended when the name is taken), references the folders in place without copying or modifying them, validates the images, freezes the split, starts the worker and opens the **Training** page. When training completes, the **Results** page opens with a one-line verdict, and the same verdict appears on the Home page next to **View Results** and **Test New Images**.
+Then click **Start Training**. The application creates a project named after the image folder (a generic folder name such as `good` or `ok` uses its parent folder's name; `_2`, `_3`, … is appended when the name is taken), references the folders in place without copying or modifying them, validates the images, freezes the split, starts the worker and opens the **Training** page. When training completes, the **Results** page opens with a one-line verdict, and the same verdict appears on the Home page next to **View Results** and **Test New Images**. Beside the graphs on the Results page, **Check Images** shows how the model judged each final-test image and tests new images with the trained model, without leaving the page (see [Checking images and testing new ones](#checking-images-and-testing-new-ones)).
 
 A dataset problem (too few images, a corrupt file) is reported with the offending file name instead of starting a run. Windows housekeeping files (`Thumbs.db`, `desktop.ini`) inside an image folder are ignored; any other non-image file is still reported.
 
@@ -172,7 +172,7 @@ conda run --live-stream -n anomalib-trainer python -m app.main
 Quick Train creates a project automatically. Everything else about projects is on the right side of **Home / Projects**:
 
 - **Current Project** – the open project's name with a coloured status badge (`Not trained`, `Completed`, `Retraining required`, `Cancelled`, `Failed`), its model, its good/defect image counts (`OK n | NG n`), when it was last opened and created (local time), and its folder. **Save Project** saves its current state; **Open Folder** shows the folder in File Explorer.
-- **Latest Result** – the plain-language verdict of the newest run, with **View Results** and **Test New Images**.
+- **Latest Result** – the plain-language verdict of the newest run, with **View Results** and **Test New Images**. **Test New Images** opens the Results page ready to test new images.
 - **Projects** – every project on this PC, newest first, one row each: name, model, image counts, last-opened time, folder and status badge. Click **Open** on a row (or double-click it) to switch projects; the open project is outlined and marked **Open now**. Type in **Search projects** to filter by name or folder.
   - **New Project** creates an empty project under `Documents\AnomalibProjects\<ProjectName>`.
   - **Open From Folder...** opens a project stored anywhere else; it is then remembered in the list.
@@ -182,7 +182,7 @@ The list is built from the projects folder (`Documents\AnomalibProjects`) plus t
 
 ## CPU or GPU, and supported graphics cards
 
-Training can run on an NVIDIA GPU or on the CPU. Choose it with **Run on** on the Home page (Simple mode) or **Device** on the Training Configuration page (Advanced mode); both edit the same project setting. The Training page shows the processor the run actually uses. Testing images on the Inference page uses the device setting stored with the trained run.
+Training can run on an NVIDIA GPU or on the CPU. Choose it with **Run on** on the Home page (Simple mode) or **Device** on the Training Configuration page (Advanced mode); both edit the same project setting. The Training page shows the processor the run actually uses. Testing images (with **Check Images** on the Results page or on the Inference page) uses the device setting stored with the trained run.
 
 | Graphics card | PyTorch build installed by `scripts\setup.ps1` | NVIDIA driver needed |
 | --- | --- | --- |
@@ -329,7 +329,7 @@ Before staging a run snapshot, deterministic model-ready image tiles are cached 
 
 The Results page opens on the **Graphs** tab, directly under the one-line verdict:
 
-![Results page: score histogram, outcome tiles and detection curve](docs/images/en/results.png)
+![Results page: the graphs on the left, Check Images on the right](docs/images/en/results.png)
 
 - **Final-Test Scores** – a histogram of the anomaly scores of the final-test images, good images in teal and defect images in red, with the decision threshold as a dashed line. Everything right of the line is judged NG. The model separates well when the two colours do not overlap; a good bar right of the line is a false alarm and a defect bar left of it is a missed defect. Hover a bar for its score range and counts.
 - **Final-Test Outcome** – four tiles: good images passed, defects detected, false alarms and missed defects, each as `count / total`. A tick means that number is as good as it can be; a cross marks a real problem.
@@ -349,6 +349,18 @@ The **Overview** and **Detailed Results** tabs show:
 - filterable result rows plus CSV/JSON export and result-folder access. **Explore Images** opens the [Image Explorer](#image-explorer) on the final-test images, and **Compare Models** opens the [comparison page](#comparing-models).
 
 AUROC and F1 are supplementary ranking metrics. An escaped NG is always treated as the primary quality failure.
+
+### Checking images and testing new ones
+
+**Check Images**, beside the graphs, shows what the trained model said about each image, so the result can be checked and the model tried on new parts without leaving the Results page.
+
+- **Final-test images** – the images the run was tested with. Mistakes (false alarms and missed defects) come first, then the other images from the highest anomaly score down. Each thumbnail shows the model's decision (OK or NG) and a ✓ or ✕ for whether it matched the ground truth.
+- **Original**, **Heat map**, **Overlay** – what the large picture shows. The chosen view is kept when another image is selected. Below the picture are the decision, the score and the threshold, and for a final-test image whether it was **Correct**.
+- **Test an Image...** and **Test a Folder...** – run the trained model on new images. An image or a folder can also be dropped on the viewer. The list switches to **New images** and fills as the model judges each image; the line under the buttons shows the progress and ends with the number of OK and NG images. Loading the model takes some seconds before the first image (about 10 seconds on the development PC). **Stop Test** stops a test.
+
+![Check Images after testing a folder of new images](docs/images/en/viewer.png)
+
+New images have no ground truth, so only the model's decision is shown, never right or wrong. They are judged with the model, threshold, inspection region and preprocessing of the displayed run, and the results are saved in the run folder under `inference\YYYY-MM-DD_hh-mm-ss`, as a test on the Inference page is. They stay in the list until another run is displayed. A test is refused while a model is being trained, when the inspection region was changed after training, or when the run folder is incomplete; the reason is shown under the buttons. Starting a training run stops a running test. The Inference page is still there for exporting test results (CSV, NG images), the threshold preview and the benchmark.
 
 ## Image Explorer
 
@@ -617,6 +629,7 @@ The **Run on** card on the Home page states the reason. The usual ones:
 - `scripts/setup.ps1`, `scripts/run.ps1`, `scripts/create_shortcut.ps1`, `scripts/common.ps1`: installer, starter and shortcut scripts behind the three `.bat` files
 - `app/core/result_charts.py` and `app/ui/charts.py`: the numbers behind the result graphs and the chart widgets
 - `app/core/image_explorer.py` and `app/ui/pages/explorer_page.py`: the Image Explorer
+- `app/core/result_viewer.py` and `app/ui/result_viewer.py`: Check Images on the Results page; `MainWindow` runs the model for it with its own `InferenceController`
 - `app/core/model_comparison.py` and `app/ui/pages/compare_page.py`: the model list, fairness check and page for comparing models
 
 See `docs/ARCHITECTURE_MAP.md` for the full module map.

@@ -29,6 +29,13 @@
 
 Still open: model export runs on the UI thread, and the Home page's **New Project** / bottom **Create Project** actions overlap with Quick Train. The Inference page has no device choice of its own; it uses the device stored with the run.
 
+## Implemented in 0.5.0
+
+- **No going back and forth after training.** Training ends on the Results page; the verdict, the graphs and now the images themselves (**Check Images**) are on that one page, and so is the way to try the model on new parts. Home **Test New Images** opens the same place. The Inference page remains for the detailed tools.
+- **The actions come first.** The viewer's Test buttons share its top row with the Final-test / New images switch, so they are in view as soon as the page opens at 1920x1080; while a test runs they are replaced by **Stop Test** and the progress, and the page scrolls to them when a test starts.
+- **Mistakes first, truth only where it is known.** Final-test images start with false alarms and missed defects, then from the highest score down. New images carry only the model's decision.
+- **Two columns only when both are comfortable.** Graphs need about 600 px and the viewer about 440 px at their 3 : 2 share; below that (about 1140 px of page width) the viewer moves under the graphs and the page scrolls down instead of sideways.
+
 ## Implemented in 0.4.1
 
 - **A loading page that never stands still.** A start-up window that stops moving reads as a crash, and after five seconds Windows greys it out. Anything that takes longer than about a second during start-up runs off the UI thread while the page keeps processing events; the running step names what it is doing (**Loading the AI libraries...**, **Preparing the screen...**). The one remaining pause is building the main window (about one second), which Qt requires on the UI thread.

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0
+
+### Check Images: see the result and test new images on the Results page
+
+- the Results page has a small viewer, **Check Images**, beside the graphs. It shows each final-test image as the model judged it (original, heat map, overlay; decision, score, threshold, correct or not), with the mistakes first. Nothing is recomputed: it shows the predictions stored with the run (or with its active threshold revision)
+- **Test an Image...** and **Test a Folder...** run the trained model on new images right there, also by dropping an image or folder on the viewer. Each image appears as soon as it is judged, with a progress line and, at the end, the number of OK and NG images. The model runs in a worker process, as on the Inference page, so the window stays responsive; it uses the model, threshold, inspection region and preprocessing of the displayed run and stores the results in the run folder under `inference\`. Tested images have no ground truth, so only the decision is shown
+- **Test New Images** on the Home page now opens the Results page ready for this, instead of the Inference page. The Inference page stays for CSV and NG-image export, the threshold preview and the benchmark
+- a test is refused, with the reason under the buttons, while a model is being trained, when the inspection region was changed after training or when the run folder is incomplete; starting a training run stops a running test. A worker that ends without its completion message is shown as failed, never as finished
+- on a window narrower than about 1140 px (for example 1280 x 800) the viewer moves below the graphs instead of squeezing both
+- measured on the development PC (RTX 5060) with the demo project: 5 images tested in 14 to 20 s, of which about 11 to 15 s is loading the model
+- documentation: new section "Checking images and testing new ones" in both READMEs, new pictures `results.png` and `viewer.png`
+
 ## 0.4.2
 
 ### Documentation in Japanese and English

@@ -108,7 +108,7 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <header class="top">
   <img src="images/logo.png" alt="">
   <span class="name">AIGAIKAN Trainer</span>
-  <span class="sub"><span data-l="ja" lang="ja">操作マニュアル</span><span data-l="en" lang="en">User manual</span> &nbsp;v0.4.2</span>
+  <span class="sub"><span data-l="ja" lang="ja">操作マニュアル</span><span data-l="en" lang="en">User manual</span> &nbsp;v0.5.0</span>
   <span class="spacer"></span>
   <span class="switch" role="group" aria-label="言語 / Language"><button type="button" data-set-lang="ja" lang="ja">日本語</button><button type="button" data-set-lang="en" lang="en">English</button></span>
   <button type="button" class="theme" id="theme" title="明るい表示 / 暗い表示を切り替える / Switch between light and dark display" aria-label="明るい表示 / 暗い表示を切り替える / Switch between light and dark display">◐</button>
@@ -133,6 +133,7 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <li class="level-2"><a href="#ja-学習">学習</a></li>
 <li class="level-3"><a href="#ja-superadd-のバックボーンと精度">SuperADD のバックボーンと精度</a></li>
 <li class="level-2"><a href="#ja-結果の見方">結果の見方</a></li>
+<li class="level-3"><a href="#ja-画像での確認と新しい画像のテスト">画像での確認と新しい画像のテスト</a></li>
 <li class="level-2"><a href="#ja-画像エクスプローラー">画像エクスプローラー</a></li>
 <li class="level-2"><a href="#ja-モデルの比較">モデルの比較</a></li>
 <li class="level-2"><a href="#ja-モデルの出力">モデルの出力</a></li>
@@ -173,6 +174,7 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <li class="level-2"><a href="#en-training">Training</a></li>
 <li class="level-3"><a href="#en-superadd-backbones-and-precision">SuperADD backbones and precision</a></li>
 <li class="level-2"><a href="#en-reading-the-results">Reading the results</a></li>
+<li class="level-3"><a href="#en-checking-images-and-testing-new-ones">Checking images and testing new ones</a></li>
 <li class="level-2"><a href="#en-image-explorer">Image Explorer</a></li>
 <li class="level-2"><a href="#en-comparing-models">Comparing models</a></li>
 <li class="level-2"><a href="#en-model-export">Model export</a></li>
@@ -239,7 +241,7 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 </tbody>
 </table></div>
 <p>3 つのステップの下にある <strong>実行デバイス</strong> で、使用するプロセッサーを選びます。<strong>自動（推奨）</strong> は、使用できる NVIDIA GPU があれば GPU を、なければ CPU を使用します。<strong>GPU</strong> は常に GPU を使用します（使用できない場合、学習はエラーで停止します）。<strong>CPU</strong> は常に CPU を使用します。選択肢の下の行には、この PC で見つかった内容が表示されます。GPU があるのに使用できない場合は、その理由も表示されます（<a href="#ja-cpu-と-gpu-の選択および対応グラフィックカード">CPU と GPU の選択および対応グラフィックカード</a>を参照）。</p>
-<p>次に <strong>学習を開始</strong> をクリックします。アプリケーションは、画像フォルダーの名前を付けたプロジェクトを作成します（<code>good</code> や <code>ok</code> のような一般的なフォルダー名の場合は親フォルダーの名前を使い、同じ名前がすでにある場合は <code>_2</code>、<code>_3</code>、… を付けます）。フォルダーはコピーも変更もせず、元の場所のまま参照します。続いて画像を検証し、分割を固定し、ワーカーを起動して、<strong>学習</strong> ページを開きます。学習が完了すると <strong>結果</strong> ページが開き、1 行の判定が表示されます。同じ判定は、ホーム画面の <strong>結果を表示</strong> と <strong>新しい画像をテスト</strong> の横にも表示されます。</p>
+<p>次に <strong>学習を開始</strong> をクリックします。アプリケーションは、画像フォルダーの名前を付けたプロジェクトを作成します（<code>good</code> や <code>ok</code> のような一般的なフォルダー名の場合は親フォルダーの名前を使い、同じ名前がすでにある場合は <code>_2</code>、<code>_3</code>、… を付けます）。フォルダーはコピーも変更もせず、元の場所のまま参照します。続いて画像を検証し、分割を固定し、ワーカーを起動して、<strong>学習</strong> ページを開きます。学習が完了すると <strong>結果</strong> ページが開き、1 行の判定が表示されます。同じ判定は、ホーム画面の <strong>結果を表示</strong> と <strong>新しい画像をテスト</strong> の横にも表示されます。結果ページのグラフの横にある <strong>画像で確認</strong> では、最終テスト画像をモデルがどう判定したかを確認でき、学習済みのモデルで新しい画像をテストすることもできます。ページを移動する必要はありません（<a href="#ja-画像での確認と新しい画像のテスト">画像での確認と新しい画像のテスト</a>を参照）。</p>
 <p>データセットに問題（画像が少なすぎる、ファイルが破損している）がある場合は、学習を開始せず、問題のあるファイル名を示して報告します。画像フォルダー内にある Windows の管理ファイル（<code>Thumbs.db</code>、<code>desktop.ini</code>）は無視します。それ以外の画像でないファイルは、これまでどおり報告します。</p>
 <p>かんたん学習は、詳細ページで編集するのと同じプロジェクト設定を入力するだけです。<strong>詳細設定を開く</strong> を押すと、詳細モードに切り替わり、学習設定ページが開きます。そこで選んだモデルは、ホーム画面に <strong>カスタム設定</strong> として表示され、ホーム画面から学習を開始してもそのまま使われます。</p>
 <h2 id="ja-かんたんモードと詳細モードおよびテーマと言語">かんたんモードと詳細モードおよびテーマと言語</h2>
@@ -500,7 +502,7 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <p>かんたん学習は、プロジェクトを自動で作成します。プロジェクトに関するそのほかの操作は、すべて <strong>ホーム / プロジェクト</strong> の右側にあります。</p>
 <ul>
 <li><strong>現在のプロジェクト</strong> – 開いているプロジェクトの名前と色付きのステータスバッジ（<code>未学習</code>、<code>完了</code>、<code>再学習が必要です</code>、<code>キャンセル済み</code>、<code>失敗</code>）、モデル、正常 / 不良の画像数（<code>OK n | NG n</code>）、最終オープンと作成の日時（ローカル時刻）、フォルダーが表示されます。<strong>プロジェクトを保存</strong> は現在の状態を保存します。<strong>フォルダーを開く</strong> はフォルダーをエクスプローラーで表示します。</li>
-<li><strong>最新の結果</strong> – 最新の実行の判定が平易な文で表示されます。<strong>結果を表示</strong> と <strong>新しい画像をテスト</strong> もここにあります。</li>
+<li><strong>最新の結果</strong> – 最新の実行の判定が平易な文で表示されます。<strong>結果を表示</strong> と <strong>新しい画像をテスト</strong> もここにあります。<strong>新しい画像をテスト</strong> を押すと、新しい画像をテストできる状態で結果ページが開きます。</li>
 <li><strong>プロジェクト</strong> – この PC のすべてのプロジェクトが、新しい順に 1 行ずつ表示されます。各行には、名前、モデル、画像数、最終オープン日時、フォルダー、ステータスバッジが表示されます。行の <strong>開く</strong> をクリックする（または行をダブルクリックする）と、プロジェクトが切り替わります。開いているプロジェクトは枠で囲まれ、<strong>開いています</strong> と表示されます。<strong>プロジェクトを検索</strong> に入力すると、名前またはフォルダーで絞り込めます。
 <ul>
 <li><strong>新規プロジェクト</strong> は、<code>Documents\AnomalibProjects\&lt;ProjectName&gt;</code> に空のプロジェクトを作成します。</li>
@@ -511,7 +513,7 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 </ul>
 <p>一覧は、プロジェクトフォルダー（<code>Documents\AnomalibProjects</code>）と、ほかの場所から開いたプロジェクトから作成されます。後者は、Windows ユーザーごとに <code>%LOCALAPPDATA%\AnomalibTrainer\recent_projects.json</code> に記憶されます。一覧の作成では各 <code>project.json</code> を読み取るだけで、プロジェクトを変更することはありません。</p>
 <h2 id="ja-cpu-と-gpu-の選択および対応グラフィックカード">CPU と GPU の選択および対応グラフィックカード</h2>
-<p>学習は、NVIDIA GPU または CPU で実行できます。ホーム画面の <strong>実行デバイス</strong>（かんたんモード）、または学習設定ページの <strong>デバイス</strong>（詳細モード）で選びます。どちらも同じプロジェクト設定を変更します。学習ページには、その実行が実際に使用しているプロセッサーが表示されます。推論ページでの画像のテストには、学習済みの実行とともに保存されたデバイス設定が使用されます。</p>
+<p>学習は、NVIDIA GPU または CPU で実行できます。ホーム画面の <strong>実行デバイス</strong>（かんたんモード）、または学習設定ページの <strong>デバイス</strong>（詳細モード）で選びます。どちらも同じプロジェクト設定を変更します。学習ページには、その実行が実際に使用しているプロセッサーが表示されます。画像のテスト（結果ページの <strong>画像で確認</strong> または推論ページ）には、学習済みの実行とともに保存されたデバイス設定が使用されます。</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -680,7 +682,7 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <p>実行スナップショットをステージングする前に、モデル入力用の決定的な画像タイルが、プロジェクトの <code>prepared_data_cache</code> ディレクトリにキャッシュされます。変更不可の各エントリーは、元画像の SHA-256 と、解決済み前処理プランの SHA-256 をキーとし、タイルのチェックサムと想定される RGB 寸法を記録します。無効なエントリーや破損したエントリーは、使用前に破棄して再構築します。各実行は、キャッシュのヒット数、ミス数、再構築数を指標とマニフェストに記録します。実行スナップショットは、再現性のため、独立したコピーファイルのままです。ストレージを空けるには、学習ジョブが動作していないときに <code>prepared_data_cache</code> を削除してください。次回の実行時に再構築されます。</p>
 <h2 id="ja-結果の見方">結果の見方</h2>
 <p>結果ページを開くと、1 行の判定のすぐ下に <strong>グラフ</strong> タブが表示されます。</p>
-<figure><img src="images/ja/results.png" alt="結果ページ: スコアのヒストグラム、結果タイル、検出曲線" width="1600" height="900" tabindex="0" title="クリックで拡大"><figcaption>結果ページ: スコアのヒストグラム、結果タイル、検出曲線</figcaption></figure>
+<figure><img src="images/ja/results.png" alt="結果ページ: 左にグラフ、右に画像で確認" width="1600" height="900" tabindex="0" title="クリックで拡大"><figcaption>結果ページ: 左にグラフ、右に画像で確認</figcaption></figure>
 <ul>
 <li><strong>最終テストのスコア分布</strong> – 最終テスト画像の異常スコアのヒストグラムです。正常画像は青緑、不良画像は赤で表示され、判定しきい値は破線で示されます。破線より右はすべて NG と判定されます。2 つの色が重ならないほど、モデルはよく分離できています。破線より右にある正常のバーは誤検出、左にある不良のバーは見逃しです。バーにマウスカーソルを合わせると、スコア範囲と枚数が表示されます。</li>
 <li><strong>最終テストの結果</strong> – 4 つのタイルです。正常画像の合格、不良検出、誤検出、見逃しを、それぞれ <code>count / total</code> の形式で表示します。チェックマークは、その数値がこれ以上良くならない値であることを示します。×印は、実際の問題を示します。</li>
@@ -699,6 +701,15 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <li>フィルターできる結果行、CSV/JSON 出力、結果フォルダーへのアクセス。<strong>画像を見る</strong> を押すと、最終テスト画像を対象に<a href="#ja-画像エクスプローラー">画像エクスプローラー</a>が開きます。<strong>モデル比較</strong> を押すと、<a href="#ja-モデルの比較">比較ページ</a>が開きます。</li>
 </ul>
 <p>AUROC と F1 は、順位付けのための補助的な指標です。NG の流出は、常に最も重大な品質不良として扱われます。</p>
+<h3 id="ja-画像での確認と新しい画像のテスト">画像での確認と新しい画像のテスト</h3>
+<p>グラフの横にある <strong>画像で確認</strong> には、学習済みのモデルが各画像をどう判定したかが表示されます。結果ページから移動せずに、結果を確認し、新しい部品でモデルを試せます。</p>
+<ul>
+<li><strong>最終テスト画像</strong> – その実行のテストに使った画像です。誤り（誤検出と見逃し）が先頭に並び、そのあとに残りの画像が異常スコアの高い順に並びます。各サムネイルには、モデルの判定（OK または NG）と、正解ラベルと一致したかどうかを示す ✓ または ✕ が表示されます。</li>
+<li><strong>元画像</strong>、<strong>ヒートマップ</strong>、<strong>オーバーレイ</strong> – 大きな画像の表示内容を切り替えます。選んだ表示は、別の画像を選んでもそのまま使われます。画像の下には、判定、スコア、しきい値が表示され、最終テスト画像では <strong>正解</strong> かどうかも表示されます。</li>
+<li><strong>画像をテスト...</strong> と <strong>フォルダーをテスト...</strong> – 学習済みのモデルで新しい画像を判定します。画像やフォルダーを、この表示の上にドロップすることもできます。一覧は <strong>新しい画像</strong> に切り替わり、モデルが判定するたびに画像が追加されます。ボタンの下の行には進み具合が表示され、終わると OK と NG の枚数が表示されます。最初の画像の前に、モデルの読み込みに数秒かかります（開発用 PC で約 10 秒）。<strong>テストを中止</strong> でテストを止められます。</li>
+</ul>
+<figure><img src="images/ja/viewer.png" alt="新しい画像のフォルダーをテストした後の画像で確認" width="522" height="752" tabindex="0" title="クリックで拡大"><figcaption>新しい画像のフォルダーをテストした後の画像で確認</figcaption></figure>
+<p>新しい画像には正解ラベルがないため、表示されるのはモデルの判定だけで、正誤は表示されません。判定には、表示中の実行のモデル、しきい値、検査領域、前処理が使われ、結果は推論ページでのテストと同じく、実行フォルダーの <code>inference\YYYY-MM-DD_hh-mm-ss</code> に保存されます。新しい画像は、別の実行が表示されるまで一覧に残ります。モデルの学習中、学習後に検査領域を変更した場合、実行フォルダーが不完全な場合は、テストを開始できません。その理由はボタンの下に表示されます。学習を開始すると、実行中のテストは中止されます。推論ページは、テスト結果の出力（CSV、NG 画像）、しきい値のプレビュー、ベンチマークのために引き続き使えます。</p>
 <h2 id="ja-画像エクスプローラー">画像エクスプローラー</h2>
 <p><strong>画像エクスプローラー</strong> ページは、開いているプロジェクトのすべての画像をサムネイルで表示します。</p>
 <figure><img src="images/ja/explorer.png" alt="画像エクスプローラー: OK/NG バッジ付きのサムネイルと、オーバーレイ表示の選択画像" width="1600" height="900" tabindex="0" title="クリックで拡大"><figcaption>画像エクスプローラー: OK/NG バッジ付きのサムネイルと、オーバーレイ表示の選択画像</figcaption></figure>
@@ -921,6 +932,7 @@ python scripts\compare_inference_benchmarks.py C:\benchmarks\base-fp32.json C:\b
 <li><code>scripts/setup.ps1</code>、<code>scripts/run.ps1</code>、<code>scripts/create_shortcut.ps1</code>、<code>scripts/common.ps1</code>: 3 つの <code>.bat</code> ファイルの背後にあるインストーラー、起動、ショートカットの各スクリプト</li>
 <li><code>app/core/result_charts.py</code> と <code>app/ui/charts.py</code>: 結果グラフの元になる数値と、グラフのウィジェット</li>
 <li><code>app/core/image_explorer.py</code> と <code>app/ui/pages/explorer_page.py</code>: 画像エクスプローラー</li>
+<li><code>app/core/result_viewer.py</code> と <code>app/ui/result_viewer.py</code>: 結果ページの画像で確認。モデルの実行は <code>MainWindow</code> が専用の <code>InferenceController</code> で行います</li>
 <li><code>app/core/model_comparison.py</code> と <code>app/ui/pages/compare_page.py</code>: モデルの一覧、公平性チェック、モデル比較ページ</li>
 </ul>
 <p>モジュール全体のマップは、<code>docs/ARCHITECTURE_MAP.md</code> を参照してください。</p>
@@ -980,7 +992,7 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 </tbody>
 </table></div>
 <p>Below the three steps, <strong>Run on</strong> chooses the processor: <strong>Automatic (recommended)</strong> uses the NVIDIA GPU when one is usable and the CPU otherwise, <strong>GPU</strong> always uses the GPU (training stops with an error if it cannot), and <strong>CPU</strong> always uses the CPU. The line under the choice shows what was found on this PC and, when a GPU is present but cannot be used, why (see <a href="#en-cpu-or-gpu-and-supported-graphics-cards">CPU or GPU, and supported graphics cards</a>).</p>
-<p>Then click <strong>Start Training</strong>. The application creates a project named after the image folder (a generic folder name such as <code>good</code> or <code>ok</code> uses its parent folder's name; <code>_2</code>, <code>_3</code>, … is appended when the name is taken), references the folders in place without copying or modifying them, validates the images, freezes the split, starts the worker and opens the <strong>Training</strong> page. When training completes, the <strong>Results</strong> page opens with a one-line verdict, and the same verdict appears on the Home page next to <strong>View Results</strong> and <strong>Test New Images</strong>.</p>
+<p>Then click <strong>Start Training</strong>. The application creates a project named after the image folder (a generic folder name such as <code>good</code> or <code>ok</code> uses its parent folder's name; <code>_2</code>, <code>_3</code>, … is appended when the name is taken), references the folders in place without copying or modifying them, validates the images, freezes the split, starts the worker and opens the <strong>Training</strong> page. When training completes, the <strong>Results</strong> page opens with a one-line verdict, and the same verdict appears on the Home page next to <strong>View Results</strong> and <strong>Test New Images</strong>. Beside the graphs on the Results page, <strong>Check Images</strong> shows how the model judged each final-test image and tests new images with the trained model, without leaving the page (see <a href="#en-checking-images-and-testing-new-ones">Checking images and testing new ones</a>).</p>
 <p>A dataset problem (too few images, a corrupt file) is reported with the offending file name instead of starting a run. Windows housekeeping files (<code>Thumbs.db</code>, <code>desktop.ini</code>) inside an image folder are ignored; any other non-image file is still reported.</p>
 <p>Quick Train only fills in the same project settings the detailed pages edit. <strong>Open Advanced Settings</strong> switches to Advanced mode on the Training Configuration page; a model chosen there appears on the Home page as <strong>Custom settings</strong> and is kept when training is started from Home.</p>
 <h2 id="en-simple-and-advanced-mode-theme-and-language">Simple and Advanced mode, theme and language</h2>
@@ -1241,7 +1253,7 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 <p>Quick Train creates a project automatically. Everything else about projects is on the right side of <strong>Home / Projects</strong>:</p>
 <ul>
 <li><strong>Current Project</strong> – the open project's name with a coloured status badge (<code>Not trained</code>, <code>Completed</code>, <code>Retraining required</code>, <code>Cancelled</code>, <code>Failed</code>), its model, its good/defect image counts (<code>OK n | NG n</code>), when it was last opened and created (local time), and its folder. <strong>Save Project</strong> saves its current state; <strong>Open Folder</strong> shows the folder in File Explorer.</li>
-<li><strong>Latest Result</strong> – the plain-language verdict of the newest run, with <strong>View Results</strong> and <strong>Test New Images</strong>.</li>
+<li><strong>Latest Result</strong> – the plain-language verdict of the newest run, with <strong>View Results</strong> and <strong>Test New Images</strong>. <strong>Test New Images</strong> opens the Results page ready to test new images.</li>
 <li><strong>Projects</strong> – every project on this PC, newest first, one row each: name, model, image counts, last-opened time, folder and status badge. Click <strong>Open</strong> on a row (or double-click it) to switch projects; the open project is outlined and marked <strong>Open now</strong>. Type in <strong>Search projects</strong> to filter by name or folder.
 <ul>
 <li><strong>New Project</strong> creates an empty project under <code>Documents\AnomalibProjects\&lt;ProjectName&gt;</code>.</li>
@@ -1252,7 +1264,7 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 </ul>
 <p>The list is built from the projects folder (<code>Documents\AnomalibProjects</code>) plus the projects opened from other locations, which are remembered per Windows user in <code>%LOCALAPPDATA%\AnomalibTrainer\recent_projects.json</code>. Listing projects only reads each <code>project.json</code>; it never changes a project.</p>
 <h2 id="en-cpu-or-gpu-and-supported-graphics-cards">CPU or GPU, and supported graphics cards</h2>
-<p>Training can run on an NVIDIA GPU or on the CPU. Choose it with <strong>Run on</strong> on the Home page (Simple mode) or <strong>Device</strong> on the Training Configuration page (Advanced mode); both edit the same project setting. The Training page shows the processor the run actually uses. Testing images on the Inference page uses the device setting stored with the trained run.</p>
+<p>Training can run on an NVIDIA GPU or on the CPU. Choose it with <strong>Run on</strong> on the Home page (Simple mode) or <strong>Device</strong> on the Training Configuration page (Advanced mode); both edit the same project setting. The Training page shows the processor the run actually uses. Testing images (with <strong>Check Images</strong> on the Results page or on the Inference page) uses the device setting stored with the trained run.</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -1421,7 +1433,7 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 <p>Before staging a run snapshot, deterministic model-ready image tiles are cached under the project <code>prepared_data_cache</code> directory. Each immutable entry is keyed by source SHA-256 and the resolved preprocessing-plan SHA-256, and records tile checksums and expected RGB dimensions. Invalid or corrupt entries are discarded and rebuilt before use; each run records cache hit, miss, and rebuild counts in its metrics and manifest. Run snapshots remain independent copied files for reproducibility. Delete <code>prepared_data_cache</code> while no training job is active to reclaim its storage; it will be rebuilt on the next run.</p>
 <h2 id="en-reading-the-results">Reading the results</h2>
 <p>The Results page opens on the <strong>Graphs</strong> tab, directly under the one-line verdict:</p>
-<figure><img src="images/en/results.png" alt="Results page: score histogram, outcome tiles and detection curve" width="1600" height="900" tabindex="0" title="Click to enlarge"><figcaption>Results page: score histogram, outcome tiles and detection curve</figcaption></figure>
+<figure><img src="images/en/results.png" alt="Results page: the graphs on the left, Check Images on the right" width="1600" height="900" tabindex="0" title="Click to enlarge"><figcaption>Results page: the graphs on the left, Check Images on the right</figcaption></figure>
 <ul>
 <li><strong>Final-Test Scores</strong> – a histogram of the anomaly scores of the final-test images, good images in teal and defect images in red, with the decision threshold as a dashed line. Everything right of the line is judged NG. The model separates well when the two colours do not overlap; a good bar right of the line is a false alarm and a defect bar left of it is a missed defect. Hover a bar for its score range and counts.</li>
 <li><strong>Final-Test Outcome</strong> – four tiles: good images passed, defects detected, false alarms and missed defects, each as <code>count / total</code>. A tick means that number is as good as it can be; a cross marks a real problem.</li>
@@ -1440,6 +1452,15 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 <li>filterable result rows plus CSV/JSON export and result-folder access. <strong>Explore Images</strong> opens the <a href="#en-image-explorer">Image Explorer</a> on the final-test images, and <strong>Compare Models</strong> opens the <a href="#en-comparing-models">comparison page</a>.</li>
 </ul>
 <p>AUROC and F1 are supplementary ranking metrics. An escaped NG is always treated as the primary quality failure.</p>
+<h3 id="en-checking-images-and-testing-new-ones">Checking images and testing new ones</h3>
+<p><strong>Check Images</strong>, beside the graphs, shows what the trained model said about each image, so the result can be checked and the model tried on new parts without leaving the Results page.</p>
+<ul>
+<li><strong>Final-test images</strong> – the images the run was tested with. Mistakes (false alarms and missed defects) come first, then the other images from the highest anomaly score down. Each thumbnail shows the model's decision (OK or NG) and a ✓ or ✕ for whether it matched the ground truth.</li>
+<li><strong>Original</strong>, <strong>Heat map</strong>, <strong>Overlay</strong> – what the large picture shows. The chosen view is kept when another image is selected. Below the picture are the decision, the score and the threshold, and for a final-test image whether it was <strong>Correct</strong>.</li>
+<li><strong>Test an Image...</strong> and <strong>Test a Folder...</strong> – run the trained model on new images. An image or a folder can also be dropped on the viewer. The list switches to <strong>New images</strong> and fills as the model judges each image; the line under the buttons shows the progress and ends with the number of OK and NG images. Loading the model takes some seconds before the first image (about 10 seconds on the development PC). <strong>Stop Test</strong> stops a test.</li>
+</ul>
+<figure><img src="images/en/viewer.png" alt="Check Images after testing a folder of new images" width="522" height="752" tabindex="0" title="Click to enlarge"><figcaption>Check Images after testing a folder of new images</figcaption></figure>
+<p>New images have no ground truth, so only the model's decision is shown, never right or wrong. They are judged with the model, threshold, inspection region and preprocessing of the displayed run, and the results are saved in the run folder under <code>inference\YYYY-MM-DD_hh-mm-ss</code>, as a test on the Inference page is. They stay in the list until another run is displayed. A test is refused while a model is being trained, when the inspection region was changed after training, or when the run folder is incomplete; the reason is shown under the buttons. Starting a training run stops a running test. The Inference page is still there for exporting test results (CSV, NG images), the threshold preview and the benchmark.</p>
 <h2 id="en-image-explorer">Image Explorer</h2>
 <p>The <strong>Image Explorer</strong> page shows every image of the open project as a thumbnail.</p>
 <figure><img src="images/en/explorer.png" alt="Image Explorer: thumbnails with OK/NG badges and the selected image as an overlay" width="1600" height="900" tabindex="0" title="Click to enlarge"><figcaption>Image Explorer: thumbnails with OK/NG badges and the selected image as an overlay</figcaption></figure>
@@ -1662,6 +1683,7 @@ python scripts\compare_inference_benchmarks.py C:\benchmarks\base-fp32.json C:\b
 <li><code>scripts/setup.ps1</code>, <code>scripts/run.ps1</code>, <code>scripts/create_shortcut.ps1</code>, <code>scripts/common.ps1</code>: installer, starter and shortcut scripts behind the three <code>.bat</code> files</li>
 <li><code>app/core/result_charts.py</code> and <code>app/ui/charts.py</code>: the numbers behind the result graphs and the chart widgets</li>
 <li><code>app/core/image_explorer.py</code> and <code>app/ui/pages/explorer_page.py</code>: the Image Explorer</li>
+<li><code>app/core/result_viewer.py</code> and <code>app/ui/result_viewer.py</code>: Check Images on the Results page; <code>MainWindow</code> runs the model for it with its own <code>InferenceController</code></li>
 <li><code>app/core/model_comparison.py</code> and <code>app/ui/pages/compare_page.py</code>: the model list, fairness check and page for comparing models</li>
 </ul>
 <p>See <code>docs/ARCHITECTURE_MAP.md</code> for the full module map.</p>

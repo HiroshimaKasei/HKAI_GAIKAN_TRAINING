@@ -642,6 +642,16 @@ QLabel#CheckBanner[state="error"] {
     border-left: 3px solid #f0857d;
     color: #efa59d;
 }
+QLabel#ViewerStatus {
+    color: #c4c8cc;
+    padding: 0 4px;
+}
+QLabel#ViewerStatus[state="warning"] {
+    color: #ecd9ae;
+}
+QLabel#ViewerStatus[state="error"] {
+    color: #efa59d;
+}
 QWidget#LoadingPage {
     background: #202020;
     border: 1px solid #555555;

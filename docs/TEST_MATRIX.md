@@ -43,7 +43,9 @@ Test long paths with Japanese characters and spaces, long error strings, no proj
 
 ### UI-only gate
 
-`python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_results_page.py tests/test_inference_page.py tests/test_inspection_region_page.py tests/test_ui_localization.py tests/test_quick_train.py tests/test_projects_and_hardware.py tests/test_workflow_sections.py tests/test_application_entrypoint.py tests/test_ui_layout_matrix.py tests/test_result_graphs.py tests/test_image_explorer.py tests/test_model_comparison.py tests/test_updater_and_launcher.py tests/test_dataset_page.py`
+`python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_results_page.py tests/test_inference_page.py tests/test_inspection_region_page.py tests/test_ui_localization.py tests/test_quick_train.py tests/test_projects_and_hardware.py tests/test_workflow_sections.py tests/test_application_entrypoint.py tests/test_ui_layout_matrix.py tests/test_result_graphs.py tests/test_image_explorer.py tests/test_model_comparison.py tests/test_updater_and_launcher.py tests/test_dataset_page.py tests/test_result_viewer.py`
+
+`tests/test_result_viewer.py` covers the order of the final-test images (mistakes first), right/wrong only with a ground truth, the order of a running test ahead of earlier tests, what can be dropped, the viewer on the Results page (views, decision, counts, a run folder that is missing), a test from start to finish, stopped and failed tests, new images kept per run, translation, the two-column or stacked arrangement, Home **Test New Images**, and the refusals of `MainWindow._start_viewer_test`.
 
 `tests/test_dataset_page.py` covers the per-folder listing (folders kept apart, masks matched by name, read-only, cancellable), the tabs (one per folder plus Check, keyboard, what each tab says, equal widths), the explorer of the shown folder with every empty state, the Check tab (errors, warnings, no problems, split figures, split error, clearing), Japanese and back, tab painting in both themes, the window listing folders on a worker thread without writing `project.json`, the check being forgotten for another project, and every tab at 1920×1000, 1280×720 and 853×480 in both languages with long paths (no horizontal scrolling, every action reachable).
 
@@ -160,6 +162,21 @@ Category: `UI` (start-up). Preprocessing contract changed: NO. Deployment artifa
 | Real launcher (`python -m app.launcher --no-update`, closed automatically) after the change | loading page shown after 0.75 s, main window open after 11.4 s; the page's own 45 ms timer fired 192 times in between; longest pause 1.26 s (building the main window); a screenshot taken by a timer 3 s into the import shows the running spinner and "Loading the AI libraries..." |
 
 Not verified: a slow PC or a hard disk where building the main window alone could exceed the five seconds after which Windows greys a window out; the first start after an installation or update, when Python compiles its cache and imports take longer (the import still runs off the UI thread); a start with the update check enabled was not timed again (that step already ran on a worker thread).
+
+## Recorded evidence for 0.5.0 (2026-12-21, Check Images on the Results page)
+
+Category: `UI-only` (layout and workflow). The model is run by the existing inference worker without change; preprocessing contract, thresholds, score semantics and deployment artifacts changed: NO.
+
+| Command | Result |
+| --- | --- |
+| `python -m pytest -q` | 533 passed, 7 skipped (the opt-in smoke tests) |
+| UI gate of `AGENTS.md` section 8 (thirteen files, now with `tests/test_result_viewer.py`) | 193 passed |
+| `python -m pytest -q tests/test_result_viewer.py` | 15 passed |
+| `python -m pytest -q tests/test_documentation.py` | 7 passed (both READMEs have the new section and pictures; manual rebuilt) |
+| Real window, real worker (demo project with synthetic images, SuperADD DINOv3 Small+ run, RTX 5060), started three times | 5 new images (3 good, 2 defect) judged in 14 to 20 s, of which 11 to 15 s loading the model; both defects NG (scores 0.2255 and 0.2414), the good images OK (about 0.005), threshold 0.1381; results listed in folder order as they arrived; status "Test finished: OK 3 / NG 2"; heat map and overlay available for each new image |
+| Layout with real fonts | 1920x1009 and 1600x900: graphs and viewer side by side, Test buttons in view without scrolling; 1280x760: viewer below the graphs; no horizontal overflow at any of them; English and Japanese; dark and light theme |
+
+Not verified: Windows display scaling at 125 % and 150 % on a real screen (only the automated layout matrix); dropping a file from Explorer by hand (the drop is tested with synthetic drop events) and the file dialogs by hand; a folder with hundreds of images in the viewer's strip; a CPU-only PC (loading and judging will be slower); testing while the Inference page runs its own test (the viewer refuses, the Inference page does not check the viewer).
 
 ## Recorded evidence for 0.4.2 (2026-12-18, documentation in Japanese and English)
 

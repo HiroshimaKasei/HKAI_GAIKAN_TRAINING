@@ -189,6 +189,10 @@ class MainWindow(QMainWindow):
         self.model_registry = ModelRegistry()
         self.training_controller = TrainingController(self)
         self.inference_controller = InferenceController(self)
+        # The viewer on the Results page tests images with its own worker, so that it never
+        # disturbs what the Inference page is showing.
+        self.viewer_test_controller = InferenceController(self)
+        self._viewer_test_error = ""
         self.benchmark_controller = BenchmarkController(self)
         self.result_parser = ResultParser()
         self.export_service = ExportService()
@@ -548,7 +552,7 @@ class MainWindow(QMainWindow):
         self.home_page.quick_start_button.clicked.connect(self._start_quick_training)
         self.home_page.advanced_settings_button.clicked.connect(self._open_advanced_settings)
         self.home_page.view_results_button.clicked.connect(lambda: self._show_page("Results"))
-        self.home_page.test_images_button.clicked.connect(lambda: self._show_page("Inference"))
+        self.home_page.test_images_button.clicked.connect(self._show_results_for_new_images)
 
         for role_name, widgets in self.dataset_page.role_widgets.items():
             role = DatasetRole(role_name)
@@ -621,6 +625,17 @@ class MainWindow(QMainWindow):
         self.inference_controller.completed.connect(self._inference_completed)
         self.inference_controller.failed.connect(self._inference_failed)
         self.inference_controller.running_changed.connect(self.inference_page.set_running)
+        viewer = self.results_page.viewer
+        viewer.test_image_requested.connect(self._choose_viewer_test_image)
+        viewer.test_folder_requested.connect(self._choose_viewer_test_folder)
+        viewer.path_dropped.connect(self._start_viewer_test)
+        viewer.cancel_requested.connect(self.viewer_test_controller.cancel)
+        self.viewer_test_controller.progress_changed.connect(viewer.set_test_progress)
+        self.viewer_test_controller.prediction_emitted.connect(viewer.add_tested_prediction)
+        self.viewer_test_controller.completed.connect(lambda _directory: viewer.finish_test())
+        self.viewer_test_controller.failed.connect(self._viewer_test_failed)
+        self.viewer_test_controller.log_message.connect(self._viewer_test_log)
+        self.viewer_test_controller.running_changed.connect(self._viewer_test_running_changed)
         self.inference_page.benchmark_select_run_button.clicked.connect(self._choose_benchmark_run)
         self.inference_page.benchmark_select_image_button.clicked.connect(self._choose_benchmark_image)
         self.inference_page.benchmark_select_folder_button.clicked.connect(self._choose_benchmark_folder)
@@ -1100,6 +1115,8 @@ class MainWindow(QMainWindow):
         self._quiet_tasks.clear()
         self.explorer_page.stop()
         self.dataset_page.stop()
+        self.viewer_test_controller.cancel()
+        self.results_page.viewer.stop()
 
     def _refresh_explorer(self, force: bool = False) -> None:
         """List the project's images with the displayed run's split and results, off the UI thread."""
@@ -1145,6 +1162,97 @@ class MainWindow(QMainWindow):
         """Open the Image Explorer on the images the displayed run was tested with."""
         self.explorer_page.set_filters(split=SPLIT_FINAL_TEST if self.results_page.current_run else ANY_SPLIT)
         self._show_page("Image Explorer")
+
+    # ------------------------------------------------ viewer on the Results page
+
+    def _show_results_for_new_images(self) -> None:
+        """Open the Results page with its viewer ready for new images (Home: Test New Images)."""
+        self.results_page.show_new_images()
+        self._show_page("Results")
+        self.page_scroll_areas["Results"].ensureWidgetVisible(self.results_page.viewer.test_image_button)
+
+    def _viewer_test_directory(self) -> str:
+        """Return where the file dialog of the viewer opens: next to the last tested image."""
+        last = getattr(self, "_viewer_test_input", None)
+        if last is not None:
+            folder = last if last.is_dir() else last.parent
+            if folder.is_dir():
+                return str(folder)
+        return str(self._default_dialog_directory())
+
+    def _choose_viewer_test_image(self) -> None:
+        selected, _ = QFileDialog.getOpenFileName(
+            self,
+            self.ui_translator.text("Select an Image to Test"),
+            self._viewer_test_directory(),
+            f"{self.ui_translator.text('Images')} (*.bmp *.jpeg *.jpg *.png *.tif *.tiff)",
+        )
+        if selected:
+            self._start_viewer_test(Path(selected))
+
+    def _choose_viewer_test_folder(self) -> None:
+        selected = QFileDialog.getExistingDirectory(
+            self, self.ui_translator.text("Select a Folder of Images to Test"), self._viewer_test_directory()
+        )
+        if selected:
+            self._start_viewer_test(Path(selected))
+
+    def _viewer_test_problem(self, run_directory: Path) -> str:
+        """Return why the displayed run cannot test images now, or an empty string.
+
+        Only what is quick to check is checked here.  The worker verifies the checkpoint, the
+        threshold and the preprocessing itself and refuses to run when any of them is wrong.
+        """
+        if self.training_controller.is_busy():
+            return "Wait until training has finished, then test images."
+        if self.viewer_test_controller.is_busy() or self.inference_controller.is_busy():
+            return "The model is already testing images. Wait until it has finished."
+        try:
+            run_region = read_verified_inspection_region(run_directory)
+        except (OSError, ValueError, TypeError):
+            return "This run is incomplete, so it cannot test images. Train the model again."
+        if self.current_project is not None and inspection_region_hash(run_region) != inspection_region_hash(
+            self.current_project.inspection_region
+        ):
+            return "The inspection region changed after this model was trained. Train the model again to test images."
+        return ""
+
+    def _start_viewer_test(self, input_path: Path) -> None:
+        """Judge ``input_path`` (an image or a folder) with the run shown on the Results page."""
+        viewer = self.results_page.viewer
+        run_directory = self.results_page.current_run_directory
+        if run_directory is None or not viewer.can_test():
+            return
+        problem = self._viewer_test_problem(run_directory)
+        if problem:
+            viewer.show_blocked(problem)
+            return
+        self._viewer_test_input = Path(input_path)
+        self._viewer_test_error = ""
+        viewer.begin_test()
+        # Keep the progress and the Stop button in view while the model works.
+        self.page_scroll_areas["Results"].ensureWidgetVisible(viewer.status_label, 10, 10)
+        try:
+            self.viewer_test_controller.start(run_directory, Path(input_path))
+        except Exception as exc:  # noqa: BLE001 - shown in the viewer instead of a dialog
+            viewer.fail_test(str(exc))
+            viewer.set_running(False)
+
+    def _viewer_test_log(self, level: str, message: str) -> None:
+        if level == "error" and message.strip():
+            self._viewer_test_error = message.strip().splitlines()[-1]
+
+    def _viewer_test_failed(self, message: str, _details: str) -> None:
+        self.results_page.viewer.fail_test(message)
+
+    def _viewer_test_running_changed(self, running: bool) -> None:
+        viewer = self.results_page.viewer
+        viewer.set_running(running)
+        if not running and viewer.test_state() == "failed" and self._viewer_test_error and not viewer.status_text().endswith(
+            self._viewer_test_error
+        ):
+            # The worker ended without saying why: show the last error line of its log.
+            viewer.fail_test(self._viewer_test_error)
 
     def _refresh_compare_page(self, force: bool = False) -> None:
         """Read the summaries of the project's completed runs, off the UI thread."""
@@ -1408,7 +1516,7 @@ class MainWindow(QMainWindow):
             self.dataset_page.retranslate()
             self.explorer_page.retranslate()
             self.compare_page.retranslate()
-            self.results_page.update()
+            self.results_page.retranslate()
         self._set_active_page(self.navigation.currentRow())
 
     def _run_background(self, title, operation, on_success, on_failure=None):
@@ -2167,6 +2275,9 @@ class MainWindow(QMainWindow):
             f"OK: {project.dataset.folders[DatasetRole.OK_TRAIN].image_count}, "
             f"NG: {project.dataset.folders[DatasetRole.NG_TEST].image_count}"
         )
+        # A new model is about to be trained: a test of new images with the previous one ends here,
+        # so that two models never share the GPU.
+        self.viewer_test_controller.cancel()
         try:
             self.training_controller.start(snapshot)
         except RuntimeError as exc:
