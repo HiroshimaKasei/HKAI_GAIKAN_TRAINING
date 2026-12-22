@@ -102,3 +102,22 @@ def test_loading_on_the_cpu_still_refuses_unsafe_content(tmp_path: Path, monkeyp
 
     with pytest.raises(pickle.UnpicklingError, match="[Ww]eights.only"):
         _predict(checkpoint, tmp_path, monkeypatch)
+
+
+def test_padim_statistics_in_portions_are_bit_for_bit_those_of_anomalib(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The portions only save memory: no trained number may change (this file loads the real Anomalib)."""
+    from anomalib.models.components.stats.multi_variate_gaussian import MultiVariateGaussian
+
+    from app.core import padim_statistics
+
+    monkeypatch.setattr(padim_statistics, "PORTION", 7)
+    torch.manual_seed(3)
+    embedding = torch.randn(9, 20, 5, 6)
+    original, portioned = MultiVariateGaussian(), MultiVariateGaussian()
+    original.fit(embedding)
+    padim_statistics.save_memory(type("Padim", (), {"model": type("Model", (), {"gaussian": portioned})()})())
+    portioned.fit(embedding)
+
+    assert torch.equal(original.mean, portioned.mean)
+    assert torch.equal(original.inv_covariance, portioned.inv_covariance)
+    assert original.state_dict().keys() == portioned.state_dict().keys()

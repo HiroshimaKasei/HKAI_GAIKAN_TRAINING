@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 import warnings
 
+from app.core.padim_statistics import save_memory
 from app.core.hardware import cuda_architecture_supported
 from app.core.model_registry import ModelDefinition, ModelExecutionMode, ModelRegistry
 from app.models.dataset_config import DatasetConfig, DatasetRole, SUPPORTED_IMAGE_EXTENSIONS
@@ -437,11 +438,13 @@ class AnomalibService:
         _config: TrainingConfig,
         preprocessing_plan: ResolvedPreprocessingPlan | None,
     ) -> Any:
-        return self._instantiate_model(
-            model_class,
-            definition,
-            preprocessing_plan,
-            {"backbone": "resnet18", "layers": ["layer1", "layer2", "layer3"], "pre_trained": True},
+        return save_memory(
+            self._instantiate_model(
+                model_class,
+                definition,
+                preprocessing_plan,
+                {"backbone": "resnet18", "layers": ["layer1", "layer2", "layer3"], "pre_trained": True},
+            )
         )
 
     def _create_dinomaly_model(

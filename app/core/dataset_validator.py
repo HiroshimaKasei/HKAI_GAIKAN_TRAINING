@@ -10,6 +10,7 @@ from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
 
+from app.core.mask_store import matching_masks
 from app.models.inspection_region import InspectionRegionConfig
 from app.models.dataset_config import SUPPORTED_IMAGE_EXTENSIONS, DatasetConfig, DatasetRole
 
@@ -399,7 +400,8 @@ class DatasetValidator:
 
         matched_masks: set[Path] = set()
         for ng_file in ng_files:
-            matches = [mask_file for mask_file in mask_files if ng_file.stem in mask_file.stem]
+            # The same exact names as in training: "part_1" must not match the mask of "part_10".
+            matches = matching_masks(ng_file, mask_files)
             if not matches:
                 report.warnings.append(
                     ValidationIssue(

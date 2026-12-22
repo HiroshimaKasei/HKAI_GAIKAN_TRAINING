@@ -12,6 +12,7 @@ from time import perf_counter
 from typing import Any
 
 from app.core.environment_info import collect_environment_info
+from app.core.memory_advice import training_failure_message
 from app.core.decision_score import resolve_decision_score
 from app.core.dataset_manifest import build_dataset_manifest, build_effective_split, stage_effective_split, write_dataset_manifest
 from app.core.dataset_validator import DatasetValidator
@@ -766,12 +767,13 @@ def run(project_file: Path) -> int:
         emit({"type": "progress", "current": 8, "total": len(STAGES)})
         emit({"type": "completed", "result_dir": str(run_dir)})
         return 0
-    except Exception:
+    except Exception as error:
         LOGGER.exception("Training failed")
+        plan = locals().get("preprocessing_plan")
         emit(
             {
                 "type": "error",
-                "message": "Training failed",
+                "message": training_failure_message(error, tuple(plan.rectified_size) if plan is not None else None),
                 "details": traceback.format_exc(),
             }
         )

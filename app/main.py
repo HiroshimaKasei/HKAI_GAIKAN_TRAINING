@@ -194,6 +194,7 @@ def main(application: object | None = None, loading: object | None = None) -> in
         loading.finish(window)
     # Looks for a usable GPU in a separate short-lived process; the window does not wait for it.
     window.start_hardware_probe()
+    window.enable_cameras()
     return app.exec()
 
 

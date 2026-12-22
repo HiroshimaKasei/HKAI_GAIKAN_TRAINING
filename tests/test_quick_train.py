@@ -228,7 +228,7 @@ def test_simple_mode_shows_only_the_pages_needed_to_train(application, window: M
         for index, (title, _page) in enumerate(window.PAGE_DEFINITIONS)
         if not window.navigation.item(index).isHidden()
     ]
-    assert visible == ["Home / Projects", "Training", "Results", "Image Explorer", "Compare Models", "Inference"]
+    assert visible == ["Home / Projects", "Camera", "Training", "Results", "Image Explorer", "Compare Models", "Inference"]
     assert window.results_page.revision_group.isHidden()
     assert not window.inference_page.section_tabs.isTabVisible(1)
     assert not window.inference_page.section_tabs.isTabVisible(2)
@@ -239,7 +239,8 @@ def test_simple_mode_shows_only_the_pages_needed_to_train(application, window: M
     assert not window.results_page.revision_group.isHidden()
     assert window.inference_page.section_tabs.isTabVisible(2)
 
-    window.navigation.setCurrentRow(3)
+    titles = [title for title, _page in window.PAGE_DEFINITIONS]
+    window.navigation.setCurrentRow(titles.index("Preprocess Images"))
     window.mode_buttons[False].click()
 
     # A page that Simple mode hides cannot stay selected.
@@ -251,7 +252,7 @@ def test_open_advanced_settings_reveals_the_dataset_page(application, window: Ma
     window.home_page.advanced_settings_button.click()
 
     assert window.advanced_mode
-    assert window.navigation.currentRow() == 1
+    assert window.PAGE_DEFINITIONS[window.navigation.currentRow()][0] == "Dataset"
     assert window.mode_buttons[True].isChecked()
 
 

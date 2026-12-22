@@ -290,6 +290,7 @@ class DatasetPage(QWidget):
     """Choose the image folders, look at their images and check the dataset."""
 
     refresh_requested = Signal()
+    paint_requested = Signal(object)  # path of an NG image, or None: start with the first one without a mask
 
     ROLES = tuple((tab.title, tab.key) for tab in FOLDER_TABS)
     PREVIEW_BOUND = QSize(1600, 1600)
@@ -460,6 +461,9 @@ class DatasetPage(QWidget):
         self.detail_form.addRow("Image size", self.size_label)
         self.detail_form.addRow("Mask", self.mask_label)
         detail_layout.addLayout(self.detail_form)
+        self.paint_button = QPushButton("Paint Defect Area")
+        self.paint_button.clicked.connect(self._request_painting)
+        detail_layout.addWidget(self.paint_button, alignment=Qt.AlignmentFlag.AlignLeft)
         detail.setMinimumWidth(220)
         self.splitter.addWidget(detail)
         self.splitter.setStretchFactor(0, 3)
@@ -500,6 +504,10 @@ class DatasetPage(QWidget):
         path_row.addWidget(path_label, stretch=1)
         path_row.addWidget(import_button)
         path_row.addWidget(browse_button)
+        if tab.key == "masks":
+            self.paint_masks_button = QPushButton("Paint Masks")
+            self.paint_masks_button.clicked.connect(lambda: self.paint_requested.emit(None))
+            path_row.addWidget(self.paint_masks_button)
         layout.addLayout(path_row)
 
         tiles = ActionLayout()
@@ -858,6 +866,12 @@ class DatasetPage(QWidget):
         self.splitter.setVisible(not reason)
         has_mask_row = self._tabs[self._current_key].badge == NG
         self.detail_form.setRowVisible(self.mask_label, has_mask_row)
+        self.paint_button.setVisible(has_mask_row)
+        self.paint_masks_button.setEnabled(self._project_open)
+
+    def _request_painting(self) -> None:
+        if self._current_image is not None:
+            self.paint_requested.emit(self._current_image.path)
 
     def _current_changed(self, current: QModelIndex, _previous: QModelIndex) -> None:
         self._current_image = self.model.image_at(current.row()) if current.isValid() else None
@@ -866,6 +880,7 @@ class DatasetPage(QWidget):
     def _show_details(self, reload_preview: bool = True) -> None:
         text = self._translate
         image = self._current_image
+        self.paint_button.setEnabled(image is not None)
         if image is None:
             self.file_label.setText(self.NO_FOLDER)
             self.size_label.setText(self.NO_FOLDER)

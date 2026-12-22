@@ -113,6 +113,9 @@ def test_application_entrypoint_starts_main_window_maximized(tmp_path: Path, mon
         def start_hardware_probe(self) -> None:
             self.hardware_probe_started_after_show = self.maximized
 
+        def enable_cameras(self) -> None:
+            self.cameras_enabled = True
+
         def setWindowIcon(self, icon: object) -> None:
             self.icon = icon
 
@@ -159,6 +162,8 @@ def test_application_entrypoint_starts_main_window_maximized(tmp_path: Path, mon
     project_listeners[0](["C:/projects/B"])
     assert saved_projects == [["C:/projects/B"]]
     assert FakeWindow.instance.hardware_probe_started_after_show
+    # Only the real program may look for cameras.
+    assert FakeWindow.instance.cameras_enabled
     # The loading page follows the start-up and is closed once the window is on screen.
     assert loading_events == [
         # The step says what it is doing, in the page's language, so it never looks stuck.

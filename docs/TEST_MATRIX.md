@@ -43,7 +43,11 @@ Test long paths with Japanese characters and spaces, long error strings, no proj
 
 ### UI-only gate
 
-`python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_results_page.py tests/test_inference_page.py tests/test_inspection_region_page.py tests/test_ui_localization.py tests/test_quick_train.py tests/test_projects_and_hardware.py tests/test_workflow_sections.py tests/test_application_entrypoint.py tests/test_ui_layout_matrix.py tests/test_result_graphs.py tests/test_image_explorer.py tests/test_model_comparison.py tests/test_updater_and_launcher.py tests/test_dataset_page.py tests/test_result_viewer.py tests/test_speed_test.py`
+`python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_results_page.py tests/test_inference_page.py tests/test_inspection_region_page.py tests/test_ui_localization.py tests/test_quick_train.py tests/test_projects_and_hardware.py tests/test_workflow_sections.py tests/test_application_entrypoint.py tests/test_ui_layout_matrix.py tests/test_result_graphs.py tests/test_image_explorer.py tests/test_model_comparison.py tests/test_updater_and_launcher.py tests/test_dataset_page.py tests/test_result_viewer.py tests/test_speed_test.py tests/test_camera.py tests/test_masks.py`
+
+`tests/test_camera.py` covers the picture formats of generic cameras (colours, orientation, row padding), their controls through a stand-in behind the real Windows interface, limits and steps of settings, storing and restoring settings, the camera thread (pictures, captures, refused values, a lost camera, everything on one thread), saving without loss or overwriting, capture metadata, and the page from an empty program to a project with OK and NG images. It uses a simulated camera and never opens one of the PC.
+
+`tests/test_masks.py` covers which mask belongs to which image, saving, backup of imported masks, what Anomalib is given, the location check (hits, misses, inspection region, ties), the painter (tools in picture pixels, zoom, undo, saving when leaving, failing to save), and the message when memory runs out.
 
 `tests/test_speed_test.py` covers the speed test with an artificial clock (arrivals on a fixed grid, skipping instead of falling behind, the chosen duration, cancelling), every verdict and its recommended rate, stored results (round trip, damaged, foreign and inconsistent files), the graph never hiding a late image, one frame being preprocessed and normalized exactly once, tiled frames against the worker's own tile handling, the tab (question, progress, answers, stopped, failed, other graphics card), mutual exclusion with training, image tests and the benchmark, and the real worker process reporting why it cannot run.
 
@@ -164,6 +168,36 @@ Category: `UI` (start-up). Preprocessing contract changed: NO. Deployment artifa
 | Real launcher (`python -m app.launcher --no-update`, closed automatically) after the change | loading page shown after 0.75 s, main window open after 11.4 s; the page's own 45 ms timer fired 192 times in between; longest pause 1.26 s (building the main window); a screenshot taken by a timer 3 s into the import shows the running spinner and "Loading the AI libraries..." |
 
 Not verified: a slow PC or a hard disk where building the main window alone could exceed the five seconds after which Windows greys a window out; the first start after an installation or update, when Python compiles its cache and imports take longer (the import still runs off the UI thread); a start with the update check enabled was not timed again (that step already ran on a worker thread).
+
+## Recorded evidence for 0.7.0 (2026-12-22, Camera page and defect masks)
+
+Category: `UI-only` for camera and painter; `training-behavior` for masks given to Anomalib and for the memory of PaDiM (results unchanged, see below); two new packages. Preprocessing contract, thresholds, score semantics and deployment artifacts changed: NO. No protected module was edited.
+
+Development PC: RTX 5060 8 GB, 32 GB memory, The Imaging Source DFK 33UX178 (USB3), OBS Virtual Camera 30.2.
+
+| Check | Result |
+| --- | --- |
+| Whole test suite in parallel groups, timing-sensitive files alone | 621 passed, 7 skipped (the opt-in smoke tests) |
+| Imaging Source camera in the real window | connected in 0.9 s; live at the camera's own 5 FPS; 6 OK and 3 NG pictures of 3072x2048 saved without loss; exposure changed, difference pointed out, earlier settings put back; picture size changed; real-size view. Longest pause of the window: 0.12 s. The camera was put back afterwards, every value identical |
+| Real camera to finished training | 14 OK and 4 NG pictures at 1536x1024 (full view, half size) in 7 s, **Train with These Images**, Standard: completed 44 s later, results shown. The verdict FAIL is right: the pictures all showed the same scene without a defect |
+| Memory runs out in a real training (GPU share limited to about 1 GB) | the new message with the picture size, instead of "Training failed" |
+| Generic camera (virtual camera fed with a known picture) | YUY2, NV12 and I420: right colours and orientation, moving picture, closed and opened again |
+| Painting with the mouse in the real window, then training (demo project, PaDiM) | masks for all 14 NG images: given to Anomalib, training completed, right place 7 of 7, pixel AUROC 0.999. Masks for 9 of 14: training completed, right place 4 of 4; after painting the other 5, without training again: 7 of 7 |
+| The same partial masks before the fix | Anomalib's folder dataset stops with `ValueError: NumPy boolean array indexing assignment` |
+| PaDiM statistics in portions | inverse matrices and all 13 final-test scores of a retrained run identical to the run before; equal to Anomalib's own result bit for bit |
+
+Which picture size can be trained (50 OK and 6 NG pictures made from real camera pictures, one training at a time, about 16 GB of memory free):
+
+| Pictures | Standard (SuperADD Small+) | Quick check (PaDiM) |
+| --- | --- | --- |
+| 768 x 512 | not measured | 36 s (before 0.7.0: stopped by the tester when 1.5 GB of memory were left) |
+| 1024 x 682 | not measured | 44 s |
+| 1536 x 1024 | 143 s, 3 of 3 defects detected | needs more than the PC has |
+| 3072 x 2048 | enough memory (22.9 GB used at most), but not finished after 575 s, when the measurement was ended | fails, memory runs out |
+
+PatchCore was still working after 90 s at 768 x 512 and after 110 s at 1024 x 682, when the measurement ended; it did not run out of memory there.
+
+Not verified: a real USB webcam (none was connected; its controls were only tested with a stand-in); unplugging a camera while it is live; other Imaging Source models, GigE cameras and monochrome cameras; the installer on another PC; the executable build with the new packages; Windows display scaling on a real screen; High accuracy (SuperADD Base) with large pictures.
 
 ## Recorded evidence for 0.6.0 (2026-12-22, Speed Test)
 

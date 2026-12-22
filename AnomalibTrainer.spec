@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
 datas = [("app/ui/assets/aigaikan_training.ico", "app/ui/assets")]
 for package_name in ("matplotlib", "PySide6", "torchvision"):
@@ -9,8 +9,14 @@ for package_name in ("matplotlib", "PySide6", "torchvision"):
     except Exception:
         pass
 
+# The Imaging Source library is a set of DLLs that Python code loads by name.
+try:
+    binaries = collect_dynamic_libs("imagingcontrol4")
+except Exception:
+    binaries = []
+
 hiddenimports = collect_submodules("app")
-for package_name in ("anomalib", "torch", "torchvision", "PySide6"):
+for package_name in ("anomalib", "torch", "torchvision", "PySide6", "imagingcontrol4", "comtypes"):
     try:
         hiddenimports += collect_submodules(package_name)
     except Exception:
@@ -19,7 +25,7 @@ for package_name in ("anomalib", "torch", "torchvision", "PySide6"):
 a = Analysis(
     ["app/main.py"],
     pathex=[],
-    binaries=[],
+    binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],

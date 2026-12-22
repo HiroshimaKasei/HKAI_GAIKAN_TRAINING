@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import random
 import shutil
 from collections.abc import Iterable, Mapping
@@ -12,10 +13,13 @@ from pathlib import Path
 
 from PIL import Image
 
+from app.core.mask_store import matching_masks
 from app.core.preprocessing_pipeline import PreprocessingPipeline
 from app.core.prepared_data_cache import PreparedDataCache
 from app.models.dataset_config import DatasetConfig, DatasetRole, SUPPORTED_IMAGE_EXTENSIONS
 from app.models.preprocessing_config import PreprocessingTile
+
+LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -438,7 +442,7 @@ def _stage_preprocessed_masks(
         grouped.setdefault(staged_image.source_path, []).append(staged_image)
     mapping: dict[Path, Path] = {}
     for source_path, images in grouped.items():
-        matches = _matching_masks(source_path, source_masks)
+        matches = matching_masks(source_path, source_masks)
         if not matches:
             continue
         mask_path = _require_one_matching_mask(source_path, matches)
@@ -452,7 +456,21 @@ def _stage_preprocessed_masks(
             staged_mask_path = (destination / staged_image.staged_path.name).resolve()
             Image.fromarray(prepared_masks[tile.index]).save(staged_mask_path)
             mapping[mask_path] = staged_mask_path
-    return mapping
+    return _complete_masks_only(mapping, len(grouped), destination)
+
+
+def _complete_masks_only(mapping: dict[Path, Path], image_count: int, destination: Path) -> dict[Path, Path]:
+    """Hand masks to Anomalib only when every NG image of the group has one.
+
+    Anomalib pairs images and masks one to one and stops training when some are missing. An empty
+    mask in their place would tell it that the image has no defect, which is wrong. The masks that
+    exist are still used to check the location of the defects (``app.core.mask_evaluation``).
+    """
+    if not mapping or len(mapping) == image_count:
+        return mapping
+    LOGGER.warning("%d of %d NG images have a mask: Anomalib gets none of them.", len(mapping), image_count)
+    shutil.rmtree(destination, ignore_errors=True)
+    return {}
 
 
 def _stage_matching_masks(
@@ -469,7 +487,7 @@ def _stage_matching_masks(
     ]
     mapping: dict[Path, Path] = {}
     for ng_source, staged_ng_path in staged_ng_paths.items():
-        matches = _matching_masks(ng_source, source_masks)
+        matches = matching_masks(ng_source, source_masks)
         if not matches:
             continue
         mask_path = _require_one_matching_mask(ng_source, matches)
@@ -478,13 +496,7 @@ def _stage_matching_masks(
         staged_mask_path = destination / staged_ng_path.name
         shutil.copy2(mask_path, staged_mask_path)
         mapping[mask_path] = staged_mask_path
-    return mapping
-
-
-def _matching_masks(source_path: Path, masks: Iterable[Path]) -> list[Path]:
-    """Return exact documented mask names: ``image.ext`` or ``image_mask.ext`` only."""
-    allowed_stems = {source_path.stem.casefold(), f"{source_path.stem}_mask".casefold()}
-    return [mask for mask in masks if mask.stem.casefold() in allowed_stems]
+    return _complete_masks_only(mapping, len(staged_ng_paths), destination)
 
 
 def _require_one_matching_mask(source_path: Path, matches: list[Path]) -> Path:

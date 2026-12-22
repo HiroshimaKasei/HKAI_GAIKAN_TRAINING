@@ -7,3 +7,5 @@ pytest==9.2.0
 PyInstaller==6.22.3
 anomalib==2.9.1
 opencv-python-headless==5.1.0.95
+imagingcontrol4==1.6.0.3579
+comtypes==1.5.0

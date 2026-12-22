@@ -57,6 +57,11 @@ Quick Train adds no second training path: from step 2 onward it is the workflow 
 
 `shortcut → pythonw -m app.launcher → LoadingPage → updater.check_and_update (thread) → [restart on UPDATED | setup.ps1 -UpdatePackages when requirements changed] → app.main.main(application, loading) → MainWindow → loading.finish()`. Every non-update outcome continues to the installed version. `python -m app.main` skips the launcher steps.
 
+## Collecting images
+
+- **Camera page:** `CameraPage` owns a `CameraWorker` (QThread). The page sends wishes (`search`, `open`, `set_format`, `set_setting`, `capture`, `restore`) and gets signals back; a picture for the screen is made on the camera's thread and only one is under way at a time. A capture takes the next arriving picture, `_SaveTask` writes it on a pool thread, then `picture_saved` lets `MainWindow._camera_image_changed` update the project's folder and count (`project.json` is written when it gets quiet). `camera.json` in the project keeps the settings of the newest picture.
+- **Defect masks:** `MainWindow._open_mask_editor` opens `MaskEditorDialog` for the NG images of the project with a `MaskStore`; each saved mask calls `_mask_was_painted`, which gives the project its mask folder. `_refresh_location_result` runs `evaluate_location` in the background whenever `ResultsPage.predictions_changed` or a mask changes; it reads the stored `continuous_anomaly_map` files and the run's inspection region, no model.
+
 ## Looking at results
 
 - **Graphs tab (Results):** `ResultsPage._refresh_graphs` feeds the displayed predictions and threshold (run or selected threshold revision) to `result_charts` and the chart widgets. Nothing is recomputed by a model.

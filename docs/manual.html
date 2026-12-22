@@ -108,7 +108,7 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <header class="top">
   <img src="images/logo.png" alt="">
   <span class="name">AIGAIKAN Trainer</span>
-  <span class="sub"><span data-l="ja" lang="ja">操作マニュアル</span><span data-l="en" lang="en">User manual</span> &nbsp;v0.6.0</span>
+  <span class="sub"><span data-l="ja" lang="ja">操作マニュアル</span><span data-l="en" lang="en">User manual</span> &nbsp;v0.7.0</span>
   <span class="spacer"></span>
   <span class="switch" role="group" aria-label="言語 / Language"><button type="button" data-set-lang="ja" lang="ja">日本語</button><button type="button" data-set-lang="en" lang="en">English</button></span>
   <button type="button" class="theme" id="theme" title="明るい表示 / 暗い表示を切り替える / Switch between light and dark display" aria-label="明るい表示 / 暗い表示を切り替える / Switch between light and dark display">◐</button>
@@ -126,8 +126,10 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <li class="level-2"><a href="#ja-ソースからの実行">ソースからの実行</a></li>
 <li class="level-2"><a href="#ja-プロジェクトの管理">プロジェクトの管理</a></li>
 <li class="level-2"><a href="#ja-cpu-と-gpu-の選択および対応グラフィックカード">CPU と GPU の選択および対応グラフィックカード</a></li>
+<li class="level-2"><a href="#ja-カメラで画像を撮影する">カメラで画像を撮影する</a></li>
 <li class="level-2"><a href="#ja-データセットページ">データセットページ</a></li>
 <li class="level-2"><a href="#ja-データセットフォルダーの意味">データセットフォルダーの意味</a></li>
+<li class="level-3"><a href="#ja-不良マスクを塗る">不良マスクを塗る</a></li>
 <li class="level-2"><a href="#ja-固定検査領域">固定検査領域</a></li>
 <li class="level-2"><a href="#ja-画像前処理">画像前処理</a></li>
 <li class="level-2"><a href="#ja-学習">学習</a></li>
@@ -146,6 +148,8 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <li class="level-2"><a href="#ja-インストーラーの作成">インストーラーの作成</a></li>
 <li class="level-2"><a href="#ja-オフラインインストール">オフラインインストール</a></li>
 <li class="level-2"><a href="#ja-よくあるエラー">よくあるエラー</a></li>
+<li class="level-3"><a href="#ja-カメラが見つからないまたは開けない">カメラが見つからない、または開けない</a></li>
+<li class="level-3"><a href="#ja-大きな画像の学習でメモリーが足りない">大きな画像の学習でメモリーが足りない</a></li>
 <li class="level-3"><a href="#ja-cuda-のメモリー不足">CUDA のメモリー不足</a></li>
 <li class="level-3"><a href="#ja-gpu-があるのに学習が-cpu-で実行される">GPU があるのに学習が CPU で実行される</a></li>
 <li class="level-3"><a href="#ja-gpu-アーキテクチャーが非対応">GPU アーキテクチャーが非対応</a></li>
@@ -168,8 +172,10 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <li class="level-2"><a href="#en-running-from-source">Running from source</a></li>
 <li class="level-2"><a href="#en-managing-projects">Managing projects</a></li>
 <li class="level-2"><a href="#en-cpu-or-gpu-and-supported-graphics-cards">CPU or GPU, and supported graphics cards</a></li>
+<li class="level-2"><a href="#en-taking-images-with-a-camera">Taking images with a camera</a></li>
 <li class="level-2"><a href="#en-dataset-page">Dataset page</a></li>
 <li class="level-2"><a href="#en-dataset-folder-meanings">Dataset folder meanings</a></li>
+<li class="level-3"><a href="#en-painting-defect-masks">Painting defect masks</a></li>
 <li class="level-2"><a href="#en-fixed-inspection-region">Fixed inspection region</a></li>
 <li class="level-2"><a href="#en-preprocess-images">Preprocess Images</a></li>
 <li class="level-2"><a href="#en-training">Training</a></li>
@@ -188,6 +194,8 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <li class="level-2"><a href="#en-creating-the-installer">Creating the installer</a></li>
 <li class="level-2"><a href="#en-offline-installation">Offline installation</a></li>
 <li class="level-2"><a href="#en-common-errors">Common errors</a></li>
+<li class="level-3"><a href="#en-the-camera-is-not-found-or-cannot-be-opened">The camera is not found or cannot be opened</a></li>
+<li class="level-3"><a href="#en-there-is-not-enough-memory-to-train-with-large-pictures">There is not enough memory to train with large pictures</a></li>
 <li class="level-3"><a href="#en-cuda-out-of-memory">CUDA out of memory</a></li>
 <li class="level-3"><a href="#en-the-gpu-is-present-but-training-runs-on-the-cpu">The GPU is present but training runs on the CPU</a></li>
 <li class="level-3"><a href="#en-gpu-architecture-is-unsupported">GPU architecture is unsupported</a></li>
@@ -208,7 +216,7 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <p><strong>ホーム / プロジェクト</strong> ページを開くと、3 ステップのかんたん学習パネルが表示されます。ほかに設定するものはありません。</p>
 <figure><img src="images/ja/home.png" alt="3 ステップのかんたん学習パネルがあるホーム画面" width="1600" height="900" tabindex="0" title="クリックで拡大"><figcaption>3 ステップのかんたん学習パネルがあるホーム画面</figcaption></figure>
 <ol>
-<li><strong>正常画像</strong> – <strong>フォルダーを選択</strong> をクリックし、欠陥のない正常品の画像フォルダーを選びます。4 枚以上が必要で、50 枚以上を推奨します。フォルダー内の画像はバックグラウンドで数えられ、枚数がパスの下に表示されます。</li>
+<li><strong>正常画像</strong> – <strong>フォルダーを選択</strong> をクリックし、欠陥のない正常品の画像フォルダーを選びます。<a href="#ja-カメラで画像を撮影する">カメラ</a>で撮影することもできます。4 枚以上が必要で、50 枚以上を推奨します。フォルダー内の画像はバックグラウンドで数えられ、枚数がパスの下に表示されます。</li>
 <li><strong>不良画像（任意）</strong> – 実際の不良画像がある場合は、そのフォルダーを選びます。不良画像がモデルの学習に使われることはありません。検出性能の測定と、より適切な判定しきい値の設定に使います。不良画像がない場合、結果は <code>NOT VERIFIED</code> と報告されます。</li>
 <li><strong>モデル</strong> – <strong>標準（推奨）</strong> のままにするか、別のプリセットを選びます。</li>
 </ol>
@@ -249,7 +257,7 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <h2 id="ja-かんたんモードと詳細モードおよびテーマと言語">かんたんモードと詳細モードおよびテーマと言語</h2>
 <p>アプリケーションのヘッダーに、ワンクリックで切り替えられるスイッチが 3 つあります。</p>
 <ul>
-<li><strong>かんたん / 詳細</strong> – かんたん（既定）では、ホーム / プロジェクト、学習、結果、画像エクスプローラー、モデル比較、推論の各ページを表示し、デプロイ判定改訂グループと、しきい値のプレビュータブおよびベンチマークタブを非表示にします。詳細では、10 ページすべてとすべての設定を表示します。切り替えても、プロジェクトのデータは変わりません。</li>
+<li><strong>かんたん / 詳細</strong> – かんたん（既定）では、ホーム / プロジェクト、カメラ撮影、学習、結果、画像エクスプローラー、モデル比較、推論の各ページを表示し、デプロイ判定改訂グループと、しきい値のプレビュータブおよびベンチマークタブを非表示にします。詳細では、11 ページすべてとすべての設定を表示します。切り替えても、プロジェクトのデータは変わりません。</li>
 <li><strong>☀ / ☾ の記号</strong> – アプリケーション全体の配色テーマを切り替える 1 つのボタンです。ダイアログと（Windows では）タイトルバーにも反映されます。ダークテーマのときは太陽、ライトテーマのときは月が表示されます。ツールチップには、クリックすると切り替わるテーマの名前が表示されます。</li>
 <li><strong>EN / 日本語</strong> – 表示言語をすぐに切り替えます。プロジェクトのデータ、モデルの識別子、ファイルの内容は翻訳されません。</li>
 </ul>
@@ -298,6 +306,10 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <td>5.1.0.95</td>
 </tr>
 <tr>
+<td>imagingcontrol4 / comtypes</td>
+<td>1.6.0.3579 / 1.5.0（カメラのみ）</td>
+</tr>
+<tr>
 <td>matplotlib</td>
 <td>3.11.2</td>
 </tr>
@@ -344,7 +356,7 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 </tr>
 <tr>
 <td>インストールの検証</td>
-<td>すべてのパッケージをインポートし、GPU が実際に使用できることを確認します</td>
+<td>すべてのパッケージをインポートし、GPU が実際に使用できることを確認し、見つかったカメラを表示します</td>
 </tr>
 <tr>
 <td>事前学習済みの重みのダウンロード</td>
@@ -559,6 +571,48 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 </table></div>
 <p>このため、1 回のインストールで RTX 30、40、50 シリーズに対応します。実機で実際に実行したのは RTX 5060 です。ほかの行は、インストールされる PyTorch ビルドが報告する GPU アーキテクチャー（<code>sm_75</code>、<code>sm_80</code>、<code>sm_86</code>、<code>sm_90</code>、<code>sm_100</code>、<code>sm_120</code>）と、同じアーキテクチャー世代の後発の GPU でもビルドが動作するという NVIDIA の規則に基づいています。古い PC で最も起こりやすい問題は、<strong>NVIDIA ドライバーが古い</strong> ことです。CUDA 13.0 ビルドには、ドライバー 580 以降が必要です。ドライバーが古すぎる場合、アプリケーションはホーム画面にその旨を表示し、ドライバーが更新されるまで CPU で学習します。<code>scripts\setup.ps1</code> も、インストールの前に同じ警告を表示します。</p>
 <p>CPU での学習はどのモデルでも動作しますが、大幅に遅くなります。GPU のない PC では、<strong>クイック確認</strong>（PaDiM）が実用的な選択です。SuperADD の FP16 精度には GPU が必要です。</p>
+<h2 id="ja-カメラで画像を撮影する">カメラで画像を撮影する</h2>
+<p><strong>カメラ撮影</strong> ページでは、ほかのプログラムを使わずに、OK 画像と NG 画像をプロジェクトに保存できます。The Imaging Source のカメラと、Windows がプログラムに提供するすべてのカメラ（USB ウェブカメラ、キャプチャーカード、仮想カメラ）に対応しています。</p>
+<figure><img src="images/ja/camera.png" alt="カメラ撮影ページ: ライブ表示、2 つの保存ボタン、カメラ設定" width="1600" height="900" tabindex="0" title="クリックで拡大"><figcaption>カメラ撮影ページ: ライブ表示、2 つの保存ボタン、カメラ設定</figcaption></figure>
+<ol>
+<li><strong>カメラ撮影</strong> を開きます。前回使ったカメラ、または最初に見つかったカメラに接続し、ライブ表示を始めます。別のカメラは <strong>カメラ</strong> で選べます。あとから接続したカメラは <strong>カメラを再検索</strong> で探します。</li>
+<li>プロジェクトを開いていない場合は、部品名を入力して <strong>プロジェクトを作成</strong> をクリックします。</li>
+<li>画像サイズと、必要に応じて露光時間とゲインを設定します。画像をクリックするとその場所が実寸で表示され、ピントを確認できます。もう一度クリックすると全体に戻ります。</li>
+<li>良品をカメラの下に置き、<strong>OK として保存</strong> または <strong>F8</strong> キーを押します。不良品の場合は <strong>NG として保存</strong> または <strong>F9</strong> キーを押します。画像の枚数はボタンの下に表示されます。</li>
+<li><strong>この画像で学習する</strong> を押すと、両方のフォルダーが入力済みの状態でホーム画面が開きます。正常画像は 4 枚以上必要で、50 枚以上を推奨します。</li>
+</ol>
+<p>最近撮影した画像は、ボタンの下に並びます。<strong>画像を削除</strong> は、選択した画像を Windows のごみ箱に移動します。<strong>不良箇所を塗る</strong> は、<a href="#ja-不良マスクを塗る">マスクを塗る画面</a>を開きます。画像は、プロジェクトの正常画像（学習）と不良画像（テスト）のフォルダーに、元のサイズのまま劣化なし（PNG）で保存され、名前には時刻が入ります。プロジェクトが別の場所のフォルダーを使っている場合は、そのフォルダーに追加されます。</p>
+<p><strong>カメラ設定。</strong> 接続しただけでカメラの設定が変わることはありません。変更するまで、カメラの現在の値がそのまま使われます。重要な設定（露光、ゲイン、ホワイトバランス、明るさ、フレームレート）は常に表示されます。<strong>その他の設定</strong> には、カメラが備えるほかのすべての設定が検索欄付きで表示され、<strong>上級者向けの設定も表示</strong> を選ぶと、めったに使わない設定も加わります。最後に撮影した画像の設定は、プロジェクトとともに保存されます。あとで設定が違っていると、どの設定が違うかが表示され、<strong>以前の設定に戻す</strong> で元に戻せます。OK 画像と NG 画像を違う設定で撮影すると、モデルが不良ではなく明るさの違いを学習してしまうためです。同じ理由で、自動機能（露光、ゲイン、ホワイトバランス）がオンの間は注意が表示されます。</p>
+<p><strong>撮影のしかた。</strong> 画像ごとに別の部品を使うか、少なくとも部品を置き直してください。ほとんど同じ画像ばかりだと、テスト結果が実際より良く見えてしまいます。カメラ、照明、設定は、OK 画像と NG 画像で同じにしてください。</p>
+<p><strong>画像サイズの選び方。</strong> 学習には、撮影したサイズの画像がそのまま使われます。画素数が多いほど小さな不良が見えますが、必要なメモリーと時間が増えます。不良がはっきり見える範囲で、最も小さいサイズを選んでください。画像が大きい場合は、適したサイズの例が表示されます。8 GB のグラフィックカードと 32 GB のメモリーを搭載した PC で、正常画像 50 枚と不良画像 6 枚を使って測定した結果です。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>画像サイズ</th>
+<th>標準</th>
+<th>クイック確認</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1024 x 682</td>
+<td>未測定</td>
+<td>44 秒</td>
+</tr>
+<tr>
+<td>1536 x 1024</td>
+<td>2.5 分</td>
+<td>メモリー不足</td>
+</tr>
+<tr>
+<td>3072 x 2048</td>
+<td>9 分後も未完了</td>
+<td>メモリー不足</td>
+</tr>
+</tbody>
+</table></div>
+<p>多くの Imaging Source カメラには、全体を半分のサイズで撮影する設定（<strong>全体・半分の解像度</strong>）があり、写る範囲は変わりません。メモリーが足りなくなると、その旨のメッセージが表示されて学習が停止します。</p>
+<p><strong>Imaging Source のカメラ</strong> には、PC ごとに 1 回、メーカーのドライバー <em>IC4 GenTL Driver for USB3Vision Devices</em> のインストールが必要です。IC Capture は必要ありません。同じカメラを IC Capture と同時に使うことはできません。別のページを開くと、カメラはすぐに解放されます。</p>
 <h2 id="ja-データセットページ">データセットページ</h2>
 <p>データセットページ（詳細モード）には、画像グループごとのタブと <strong>チェック</strong> タブがあります。</p>
 <div class="table-wrap"><table>
@@ -607,7 +661,7 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <ol>
 <li>フォルダーの用途を説明する文を読みます。</li>
 <li><strong>フォルダーを選択</strong> をクリックします。画像をプロジェクトにコピーするか、元の場所のまま使用するかは、カードの上にある <strong>取り込み方法</strong> で決まります。</li>
-<li>カードの下のエクスプローラーで画像を確認します。左側にサムネイルが、右側に選択した画像が大きく表示され、ファイル名とサイズも表示されます。不良のタブでは、その画像のマスクが見つかったかどうかも詳細に表示されます。検索ボックスに入力すると、ファイルを探せます。<strong>更新</strong> を押すと、フォルダーを読み込み直します。</li>
+<li>カードの下のエクスプローラーで画像を確認します。左側にサムネイルが、右側に選択した画像が大きく表示され、ファイル名とサイズも表示されます。不良のタブでは、その画像のマスクが見つかったかどうかも詳細に表示され、<strong>不良箇所を塗る</strong> でマスクを塗れます。検索ボックスに入力すると、ファイルを探せます。<strong>更新</strong> を押すと、フォルダーを読み込み直します。</li>
 </ol>
 <p><strong>データセットを検証</strong> は、すべてのフォルダーをチェックし、<strong>チェック</strong> タブを開きます。このタブには、エラーと警告の件数、学習、しきい値校正、最終テストのそれぞれに使われる画像の枚数を示す 1 つの文と、問題の一覧が表示されます。チェックタブ自体には、<code>問題なし</code>、<code>3 件の警告</code>、<code>2 件のエラー</code> のいずれかが表示されます。<strong>データセット選択をクリア</strong> は、プロジェクトからすべてのフォルダー選択を解除します（画像ファイルは削除されません）。</p>
 <figure><img src="images/ja/dataset_check.png" alt="データセットページ: データセットを検証した後のチェックタブ" width="1600" height="900" tabindex="0" title="クリックで拡大"><figcaption>データセットページ: データセットを検証した後のチェックタブ</figcaption></figure>
@@ -616,9 +670,18 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <li><code>ok_train</code>: モデルの学習に使用する正常画像です（必須）。</li>
 <li><code>ok_validation</code> と <code>ng_validation</code>: 明示的に指定する校正用の画像です（任意）。ない場合、アプリケーションは、利用可能なホールドアウト画像から決定的な校正用の区分を作成します。</li>
 <li><code>ok_test</code> と <code>ng_test</code>: 最終テスト用のホールドアウト画像です。<code>ok_test</code> がない場合、アプリケーションは、学習の前に <code>ok_train</code> から決定的に正常画像を取り分けます。正常品のみで運用する場合、<code>ng_test</code> は任意です。</li>
-<li><code>masks</code>: 異常画像のピクセル単位のマスクです（任意）。マスクフォルダーがない場合や選択していない場合でも、学習が妨げられることはありません。ピクセル単位の指標が利用できなくなるだけです。</li>
+<li><code>masks</code>: 異常画像のピクセル単位のマスクです（任意）。マスクフォルダーがない場合や選択していない場合、一部の画像にしかマスクがない場合でも、学習が妨げられることはありません。</li>
 </ul>
 <p>アプリケーションは、選択したすべての元画像のハッシュを計算し、学習、校正、最終テストの各区分にまたがる重複を拒否します。各実行は、決定的に作成した分割をそのまま <code>dataset_snapshot</code> にコピーします。元のフォルダーを移動、名前変更、変更することはありません。</p>
+<h3 id="ja-不良マスクを塗る">不良マスクを塗る</h3>
+<p>マスクは、不良がどこにあるかを示します。マスクは取り込む（<strong>不良マスク</strong> タブ）ことも、塗ることもできます。塗る画面は、カメラ撮影ページ、画像エクスプローラー、データセットページの不良のタブにある <strong>不良箇所を塗る</strong>、または <strong>不良マスク</strong> タブの <strong>マスクを塗る</strong> で開きます。</p>
+<figure><img src="images/ja/mask_painter.png" alt="NG 画像の不良箇所を塗る" width="1240" height="780" tabindex="0" title="クリックで拡大"><figcaption>NG 画像の不良箇所を塗る</figcaption></figure>
+<ul>
+<li><strong>ブラシ</strong>（B）は左ボタンで塗り、<strong>囲んで塗りつぶし</strong>（O）は線で囲んだ範囲を塗り、<strong>消しゴム</strong>（E）は消します。ホイールで拡大・縮小、右ボタンで画像の移動、Ctrl + ホイールでブラシの太さの変更ができます。</li>
+<li><strong>次へ</strong> で次の NG 画像に進みます。画像を切り替えると自動で保存されます。一覧のチェックマークは、マスクのある画像を示します。<strong>すべて消す</strong> は、その画像のマスクを削除します。</li>
+<li>マスクは、プロジェクトのマスクフォルダーに <code>&lt;画像名&gt;_mask.png</code> として保存されます。画像と同じサイズで、黒地に不良部分が白です。取り込んだマスクは、変更の前にプロジェクトの <code>mask_backups</code> フォルダーにコピーされます。</li>
+</ul>
+<p><strong>マスクの役割。</strong> モデルは正常画像だけから学習するため、マスクによって学習の内容は変わりません。マスクで分かるのは、モデルが正しい場所を見ているかどうかです。結果ページの最終テスト結果の下に <strong>正しい場所を検出: 塗った不良 7 件中 7 件</strong> のように表示されます。これは、ヒートマップの最も強い点が、塗った範囲の中、または画像サイズの 2 % 以内にあることを意味します。文の上にマウスを置くと、ピクセル AUROC が表示されます。マスクは学習の後に塗ることもでき、学習し直さなくても結果がすぐに表示されます。マスクのない NG 画像はこの件数に含まれず、その枚数が表示されます。</p>
 <h2 id="ja-固定検査領域">固定検査領域</h2>
 <p>検査領域ページでは、カメラの元の解像度上に、4 点で指定する固定の透視四角形を 1 つ定義できます。ピクセル単位の角は、左上、右上、右下、左下の順に正規化されます。補正後の自然な幅と高さは、四角形の辺の長さから決まります。アプリケーションが、この領域をアプリケーション側で決めた固定サイズにリサイズすることはありません。</p>
 <p>有効にすると、学習、校正、最終テスト、推論、再評価、デプロイ一致性確認のすべての画像が、同じ契約に従います。</p>
@@ -688,6 +751,7 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <ul>
 <li><strong>最終テストのスコア分布</strong> – 最終テスト画像の異常スコアのヒストグラムです。正常画像は青緑、不良画像は赤で表示され、判定しきい値は破線で示されます。破線より右はすべて NG と判定されます。2 つの色が重ならないほど、モデルはよく分離できています。破線より右にある正常のバーは誤検出、左にある不良のバーは見逃しです。バーにマウスカーソルを合わせると、スコア範囲と枚数が表示されます。</li>
 <li><strong>最終テストの結果</strong> – 4 つのタイルです。正常画像の合格、不良検出、誤検出、見逃しを、それぞれ <code>count / total</code> の形式で表示します。チェックマークは、その数値がこれ以上良くならない値であることを示します。×印は、実際の問題を示します。</li>
+<li><strong>正しい場所を検出</strong> – <a href="#ja-不良マスクを塗る">不良マスク</a>のある最終テストの NG 画像のうち、ヒートマップの最も強い点が、塗った不良の上にある件数です。</li>
 <li><strong>検出曲線（ROC）</strong> – 取り得るすべてのしきい値について、誤検出率に対する検出率を示します。AUROC（1.0 = 完全に分離、0.5 = 偶然と同程度）と、現在のしきい値を示す点も表示します。</li>
 </ul>
 <p>グラフは、実行（または選択したしきい値改訂）とともに保存された予測から描画されます。再評価は行いません。最終テストに不良画像がない場合、不良のタイルは空のままになり、ROC 曲線の代わりに説明が表示され、不良検出が未測定であることがページに表示されます。</p>
@@ -926,6 +990,18 @@ python scripts\compare_inference_benchmarks.py C:\benchmarks\base-fp32.json C:\b
 </code></pre>
 <p>インターネットに接続できない PC の場合は、同じインストールを行った接続可能な PC でこれを実行し、キャッシュフォルダーを対象の PC の同じ場所にコピーします。オフラインの PC は自動更新もできず、インストール済みのバージョンで起動します。</p>
 <h2 id="ja-よくあるエラー">よくあるエラー</h2>
+<h3 id="ja-カメラが見つからないまたは開けない">カメラが見つからない、または開けない</h3>
+<ul>
+<li>IC Capture など、カメラを使用しているすべてのプログラムを閉じてから、<strong>カメラを再検索</strong> をクリックします</li>
+<li>Imaging Source: メーカーの <em>IC4 GenTL Driver for USB3Vision Devices</em> をインストールし、カメラを接続し直します</li>
+<li>仮想カメラ（OBS など）は、そのプログラムが画像を送っている間だけ使えます</li>
+<li>カメラは接続されているのに画像が表示されない場合は、<strong>その他の設定</strong> で <strong>トリガーモード</strong> をオフにします</li>
+</ul>
+<h3 id="ja-大きな画像の学習でメモリーが足りない">大きな画像の学習でメモリーが足りない</h3>
+<ul>
+<li><a href="#ja-カメラで画像を撮影する">カメラで画像を撮影する</a>の表を参照し、画像サイズを小さくするか、<strong>標準</strong> モデルを使います</li>
+<li><a href="#ja-固定検査領域">検査領域</a>を小さくしても、必要なメモリーが減ります</li>
+</ul>
 <h3 id="ja-cuda-のメモリー不足">CUDA のメモリー不足</h3>
 <ul>
 <li>PaDiM または Dinomaly のバッチサイズを小さくします</li>
@@ -981,6 +1057,8 @@ python scripts\compare_inference_benchmarks.py C:\benchmarks\base-fp32.json C:\b
 <li><code>scripts/setup.ps1</code>、<code>scripts/run.ps1</code>、<code>scripts/create_shortcut.ps1</code>、<code>scripts/common.ps1</code>: 3 つの <code>.bat</code> ファイルの背後にあるインストーラー、起動、ショートカットの各スクリプト</li>
 <li><code>app/core/result_charts.py</code> と <code>app/ui/charts.py</code>: 結果グラフの元になる数値と、グラフのウィジェット</li>
 <li><code>app/core/image_explorer.py</code> と <code>app/ui/pages/explorer_page.py</code>: 画像エクスプローラー</li>
+<li><code>app/camera/</code>: 画像を集めるためのカメラ（<code>imaging_source.py</code>、<code>directshow.py</code>、スレッド <code>worker.py</code>、保存 <code>capture.py</code>）。<code>app/ui/pages/camera_page.py</code>: カメラ撮影ページ</li>
+<li><code>app/core/mask_store.py</code>、<code>app/core/mask_evaluation.py</code>、<code>app/ui/mask_editor.py</code>: 不良マスクの保存と塗る画面、モデルが正しい場所を見ているかの確認</li>
 <li><code>app/core/result_viewer.py</code> と <code>app/ui/result_viewer.py</code>: 結果ページの画像で確認。モデルの実行は <code>MainWindow</code> が専用の <code>InferenceController</code> で行います</li>
 <li><code>app/core/speed_test.py</code>、<code>app/core/frame_inference.py</code>、<code>app/workers/speed_test_worker.py</code>、<code>app/ui/speed_test_panel.py</code>: 結果ページの速度テスト（規則と時計、メモリー上での 1 枚の判定、ワーカープロセス、タブ）</li>
 <li><code>app/core/model_comparison.py</code> と <code>app/ui/pages/compare_page.py</code>: モデルの一覧、公平性チェック、モデル比較ページ</li>
@@ -1007,7 +1085,7 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 <p>The <strong>Home / Projects</strong> page opens on a three-step Quick Train panel. Nothing else has to be configured.</p>
 <figure><img src="images/en/home.png" alt="The Home page with the three-step Quick Train panel" width="1600" height="900" tabindex="0" title="Click to enlarge"><figcaption>The Home page with the three-step Quick Train panel</figcaption></figure>
 <ol>
-<li><strong>Good images</strong> – click <strong>Select Folder</strong> and choose a folder of normal, defect-free images. At least 4 are required; 50 or more are recommended. The folder is counted in the background and the count is shown under the path.</li>
+<li><strong>Good images</strong> – click <strong>Select Folder</strong> and choose a folder of normal, defect-free images, or take them with the <a href="#en-taking-images-with-a-camera">camera</a>. At least 4 are required; 50 or more are recommended. The folder is counted in the background and the count is shown under the path.</li>
 <li><strong>Defect images (optional)</strong> – choose a folder of real defect images when you have them. They are never used to fit the model; they let the application measure detection and choose a better decision threshold. Without them the result is reported as <code>NOT VERIFIED</code>.</li>
 <li><strong>Model</strong> – keep <strong>Standard (recommended)</strong>, or pick another preset:</li>
 </ol>
@@ -1048,7 +1126,7 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 <h2 id="en-simple-and-advanced-mode-theme-and-language">Simple and Advanced mode, theme and language</h2>
 <p>Three one-click switches sit in the application header:</p>
 <ul>
-<li><strong>Simple / Advanced</strong> – Simple (the default) shows Home / Projects, Training, Results, Image Explorer, Compare Models and Inference, and hides the Deployment Decision Revision group and the Threshold Preview and Benchmark tabs. Advanced shows all ten pages and every setting. Switching never changes project data.</li>
+<li><strong>Simple / Advanced</strong> – Simple (the default) shows Home / Projects, Camera, Training, Results, Image Explorer, Compare Models and Inference, and hides the Deployment Decision Revision group and the Threshold Preview and Benchmark tabs. Advanced shows all eleven pages and every setting. Switching never changes project data.</li>
 <li><strong>☀ / ☾ symbol</strong> – one button that switches the colour theme of the whole application, including dialogs and (on Windows) title bars. It shows a sun while the dark theme is active and a moon while the light theme is active; the tooltip names the theme a click switches to.</li>
 <li><strong>EN / 日本語</strong> – switches the display language immediately. Project data, model identifiers and file contents are not translated.</li>
 </ul>
@@ -1097,6 +1175,10 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 <td>5.1.0.95</td>
 </tr>
 <tr>
+<td>imagingcontrol4 / comtypes</td>
+<td>1.6.0.3579 / 1.5.0 (cameras only)</td>
+</tr>
+<tr>
 <td>matplotlib</td>
 <td>3.11.2</td>
 </tr>
@@ -1143,7 +1225,7 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 </tr>
 <tr>
 <td>Verifies the installation</td>
-<td>imports every package and checks that the GPU can really be used</td>
+<td>imports every package, checks that the GPU can really be used and says which cameras were found</td>
 </tr>
 <tr>
 <td>Downloads pretrained weights</td>
@@ -1358,6 +1440,48 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 </table></div>
 <p>One installation therefore covers the RTX 30-, 40- and 50-series. What has actually been run on hardware is the RTX 5060; the other rows follow from the GPU architectures the installed PyTorch build reports (<code>sm_75</code>, <code>sm_80</code>, <code>sm_86</code>, <code>sm_90</code>, <code>sm_100</code>, <code>sm_120</code>) and NVIDIA's rule that a build runs on later GPUs of the same architecture generation. The most likely problem on an older PC is an <strong>old NVIDIA driver</strong>: the CUDA 13.0 build needs driver 580 or newer. When the driver is too old the application says so on the Home page and trains on the CPU until the driver is updated; <code>scripts\setup.ps1</code> prints the same warning before installing.</p>
 <p>CPU training works for every model but is much slower; <strong>Quick check</strong> (PaDiM) is the practical choice on a PC without a GPU. SuperADD FP16 precision requires a GPU.</p>
+<h2 id="en-taking-images-with-a-camera">Taking images with a camera</h2>
+<p>The <strong>Camera</strong> page fills a project with OK and NG images without another program. It works with cameras of The Imaging Source and with every camera Windows offers to programs (USB webcams, capture cards, virtual cameras).</p>
+<figure><img src="images/en/camera.png" alt="Camera page: live picture, the two save buttons and the camera settings" width="1600" height="900" tabindex="0" title="Click to enlarge"><figcaption>Camera page: live picture, the two save buttons and the camera settings</figcaption></figure>
+<ol>
+<li>Open <strong>Camera</strong>. The page connects to the camera used last, or to the first one it finds, and shows the live picture. Another one can be chosen under <strong>Connected camera</strong>; <strong>Search Again</strong> looks for cameras plugged in later.</li>
+<li>Without an open project, type the name of the part and click <strong>Create Project</strong>.</li>
+<li>Set the picture size, and exposure and gain if necessary. Click the picture to see that spot in real size and check the focus; click again to see everything.</li>
+<li>Put a good part under the camera and press <strong>Save as OK</strong> or the <strong>F8</strong> key. For a defective part press <strong>Save as NG</strong> or <strong>F9</strong>. The number of images is counted under the buttons.</li>
+<li><strong>Train with These Images</strong> opens the Home page with both folders already filled in. At least 4 good images are needed; 50 or more are recommended.</li>
+</ol>
+<p>The last pictures are listed under the buttons. <strong>Delete Picture</strong> moves the selected one to the Windows recycle bin; <strong>Paint Defect Area</strong> opens it for <a href="#en-painting-defect-masks">painting</a>. Pictures are saved in full size without loss (PNG) in the project's folders for good training images and defect test images, with the time in the name. When the project uses a folder of yours in its place, the new pictures are added there.</p>
+<p><strong>Camera settings.</strong> Connecting never changes the camera: the values it already has stay until you change one. The important ones (exposure, gain, white balance, brightness, frame rate) are always visible; <strong>More Settings</strong> lists everything else the camera offers, with a search field, and <strong>Show expert settings</strong> adds the rarely needed ones. The settings of the newest picture are stored with the project. When they differ later, the page says which ones, and <strong>Use the Earlier Settings</strong> puts them back: OK and NG pictures taken with different settings teach the model the difference in brightness instead of the defect. For the same reason the page warns while an automatic function (exposure, gain, white balance) is on.</p>
+<p><strong>Which pictures.</strong> Use another part for every picture, or at least place the part again: almost identical pictures make the test result look better than it is. Keep camera, light and settings the same for OK and NG.</p>
+<p><strong>Which picture size.</strong> Training uses the pictures in the size they were taken. More pixels show smaller defects but need more memory and time. Choose the smallest size in which the defect is still clearly visible; the page suggests one when the pictures are large. Measured with 50 good and 6 defect images on a PC with an 8 GB graphics card and 32 GB of memory:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Picture size</th>
+<th>Standard</th>
+<th>Quick check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1024 x 682</td>
+<td>not measured</td>
+<td>44 seconds</td>
+</tr>
+<tr>
+<td>1536 x 1024</td>
+<td>2.5 minutes</td>
+<td>not enough memory</td>
+</tr>
+<tr>
+<td>3072 x 2048</td>
+<td>not finished after 9 minutes</td>
+<td>not enough memory</td>
+</tr>
+</tbody>
+</table></div>
+<p>Many Imaging Source cameras offer the full view in half the size (<strong>full view, half size</strong>), which keeps everything in the picture. When memory runs out, the training stops with a message that says so.</p>
+<p><strong>Imaging Source cameras</strong> need the manufacturer's driver once per PC: <em>IC4 GenTL Driver for USB3Vision Devices</em>. IC Capture itself is not needed, and must not use the same camera at the same time. The camera is released as soon as another page is opened.</p>
 <h2 id="en-dataset-page">Dataset page</h2>
 <p>The Dataset page (Advanced mode) has one tab per group of images and a <strong>Check</strong> tab:</p>
 <div class="table-wrap"><table>
@@ -1406,7 +1530,7 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 <ol>
 <li>Read the sentence that says what the folder is used for.</li>
 <li>Click <strong>Select Folder</strong>. <strong>Import Mode</strong> above the card decides whether the images are copied into the project or used where they are.</li>
-<li>Look at the images in the explorer under the card: thumbnails on the left, the selected image large on the right with its file name and size. On the defect tabs the detail also says whether a mask was found for the image. Type in the search box to find a file; <strong>Refresh</strong> reads the folder again.</li>
+<li>Look at the images in the explorer under the card: thumbnails on the left, the selected image large on the right with its file name and size. On the defect tabs the detail also says whether a mask was found for the image, and <strong>Paint Defect Area</strong> opens it for painting. Type in the search box to find a file; <strong>Refresh</strong> reads the folder again.</li>
 </ol>
 <p><strong>Validate Dataset</strong> checks all folders and opens the <strong>Check</strong> tab: one sentence with the number of errors and warnings, how many images go to training, to threshold calibration and to the final test, and the list of problems. The Check tab itself shows <code>No problems</code>, <code>3 warning(s)</code> or <code>2 error(s)</code>. <strong>Clear Dataset Selection</strong> removes every folder choice from the project (the image files are not deleted).</p>
 <figure><img src="images/en/dataset_check.png" alt="Dataset page: the Check tab after Validate Dataset" width="1600" height="900" tabindex="0" title="Click to enlarge"><figcaption>Dataset page: the Check tab after Validate Dataset</figcaption></figure>
@@ -1415,9 +1539,18 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 <li><code>ok_train</code>: required normal images used to train the model.</li>
 <li><code>ok_validation</code> and <code>ng_validation</code>: optional explicit calibration images. When absent, the application derives a deterministic calibration partition from the available held-out images.</li>
 <li><code>ok_test</code> and <code>ng_test</code>: final held-out test images. If <code>ok_test</code> is absent, the application reserves a deterministic normal holdout from <code>ok_train</code> before training. <code>ng_test</code> is optional for normal-only operation.</li>
-<li><code>masks</code>: optional pixel-level masks for anomalous images. A missing or unselected mask folder never blocks training; pixel-level metrics are simply unavailable.</li>
+<li><code>masks</code>: optional pixel-level masks for anomalous images. A missing or unselected mask folder never blocks training, and neither does a folder with masks for only some of the images.</li>
 </ul>
 <p>The application hashes every selected source image and rejects duplicates across training, calibration, and final-test partitions. Each run copies its exact deterministic split into <code>dataset_snapshot</code>; source folders are never moved, renamed, or modified.</p>
+<h3 id="en-painting-defect-masks">Painting defect masks</h3>
+<p>A mask marks where the defect is. Masks can be imported (the <strong>Defect masks</strong> tab) or painted: <strong>Paint Defect Area</strong> on the Camera page, the Image Explorer and the defect tabs of the Dataset page, or <strong>Paint Masks</strong> on the <strong>Defect masks</strong> tab.</p>
+<figure><img src="images/en/mask_painter.png" alt="Painting the defect area of an NG image" width="1240" height="780" tabindex="0" title="Click to enlarge"><figcaption>Painting the defect area of an NG image</figcaption></figure>
+<ul>
+<li><strong>Brush</strong> (B) paints with the left mouse button, <strong>Outline and Fill</strong> (O) fills the area you draw a line around, <strong>Eraser</strong> (E) removes. The wheel zooms, the right button moves the picture, Ctrl + wheel changes the brush size.</li>
+<li><strong>Next</strong> goes to the next NG image. Every picture is saved when you leave it; a tick in the list marks the pictures that have a mask. <strong>Clear All</strong> removes the mask of a picture.</li>
+<li>Masks are stored as <code>&lt;image name&gt;_mask.png</code> in the project's mask folder, black with a white defect, in the size of the image. An imported mask is copied to the project's <code>mask_backups</code> folder before it is changed.</li>
+</ul>
+<p><strong>What masks are for.</strong> The models learn from good images only, so masks do not change the training. They answer another question: does the model look at the right place? The Results page shows <strong>Right place found: 7 of 7 painted defects</strong> under the final-test outcome: the strongest point of the heat map lies on the painted area, or at most 2 % of the picture beside it. Hover over the sentence for the pixel AUROC. Masks can be painted after training too; the result appears at once, without training again. NG images without a mask are left out of this count and named.</p>
 <h2 id="en-fixed-inspection-region">Fixed inspection region</h2>
 <p>The Inspection Region page can define one fixed four-point perspective quadrilateral on the original camera resolution. Its pixel corners are canonicalized as top-left, top-right, bottom-right, bottom-left; the natural rectified width and height come from the quadrilateral edge lengths. The application does not resize this region to an application-defined fixed size.</p>
 <p>When enabled, every training, calibration, final-test, inference, reevaluation, and deployment-parity image follows the same contract:</p>
@@ -1487,6 +1620,7 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 <ul>
 <li><strong>Final-Test Scores</strong> – a histogram of the anomaly scores of the final-test images, good images in teal and defect images in red, with the decision threshold as a dashed line. Everything right of the line is judged NG. The model separates well when the two colours do not overlap; a good bar right of the line is a false alarm and a defect bar left of it is a missed defect. Hover a bar for its score range and counts.</li>
 <li><strong>Final-Test Outcome</strong> – four tiles: good images passed, defects detected, false alarms and missed defects, each as <code>count / total</code>. A tick means that number is as good as it can be; a cross marks a real problem.</li>
+<li><strong>Right place found</strong> – for final-test NG images with a <a href="#en-painting-defect-masks">defect mask</a>: on how many of them the strongest point of the heat map lies on the painted defect.</li>
 <li><strong>Detection Curve (ROC)</strong> – detection rate against false-alarm rate over every possible threshold, with AUROC (1.0 = fully separated, 0.5 = chance) and a dot at the current threshold.</li>
 </ul>
 <p>The graphs are drawn from the predictions stored with the run (or with the selected threshold revision); nothing is re-evaluated. Without defect images in the final test the defect tiles stay empty, the ROC curve is replaced by an explanation, and the page says that defect detection is not measured.</p>
@@ -1725,6 +1859,18 @@ python scripts\compare_inference_benchmarks.py C:\benchmarks\base-fp32.json C:\b
 </code></pre>
 <p>For a PC without internet access, run this on a connected PC with the same installation and copy the cache folder to the same location on the target PC. A PC that is offline also cannot update itself; it starts the installed version.</p>
 <h2 id="en-common-errors">Common errors</h2>
+<h3 id="en-the-camera-is-not-found-or-cannot-be-opened">The camera is not found or cannot be opened</h3>
+<ul>
+<li>close IC Capture and every other program that uses the camera, then click <strong>Search Again</strong></li>
+<li>Imaging Source: install <em>IC4 GenTL Driver for USB3Vision Devices</em> from the manufacturer and plug the camera in again</li>
+<li>a virtual camera (for example OBS) offers a picture only while its program sends one</li>
+<li>no picture although the camera is connected: set <strong>Trigger Mode</strong> to Off under <strong>More Settings</strong></li>
+</ul>
+<h3 id="en-there-is-not-enough-memory-to-train-with-large-pictures">There is not enough memory to train with large pictures</h3>
+<ul>
+<li>see the table in <a href="#en-taking-images-with-a-camera">Taking images with a camera</a>: choose a smaller picture size, or the <strong>Standard</strong> model</li>
+<li>a smaller <a href="#en-fixed-inspection-region">inspection region</a> needs less memory as well</li>
+</ul>
 <h3 id="en-cuda-out-of-memory">CUDA out of memory</h3>
 <ul>
 <li>reduce batch size for PaDiM or Dinomaly</li>
@@ -1780,6 +1926,8 @@ python scripts\compare_inference_benchmarks.py C:\benchmarks\base-fp32.json C:\b
 <li><code>scripts/setup.ps1</code>, <code>scripts/run.ps1</code>, <code>scripts/create_shortcut.ps1</code>, <code>scripts/common.ps1</code>: installer, starter and shortcut scripts behind the three <code>.bat</code> files</li>
 <li><code>app/core/result_charts.py</code> and <code>app/ui/charts.py</code>: the numbers behind the result graphs and the chart widgets</li>
 <li><code>app/core/image_explorer.py</code> and <code>app/ui/pages/explorer_page.py</code>: the Image Explorer</li>
+<li><code>app/camera/</code>: cameras for collecting images (<code>imaging_source.py</code>, <code>directshow.py</code>, the thread <code>worker.py</code>, saving in <code>capture.py</code>); <code>app/ui/pages/camera_page.py</code>: the Camera page</li>
+<li><code>app/core/mask_store.py</code>, <code>app/core/mask_evaluation.py</code> and <code>app/ui/mask_editor.py</code>: storing and painting defect masks, and checking that the model looks at the right place</li>
 <li><code>app/core/result_viewer.py</code> and <code>app/ui/result_viewer.py</code>: Check Images on the Results page; <code>MainWindow</code> runs the model for it with its own <code>InferenceController</code></li>
 <li><code>app/core/speed_test.py</code>, <code>app/core/frame_inference.py</code>, <code>app/workers/speed_test_worker.py</code> and <code>app/ui/speed_test_panel.py</code>: Speed Test on the Results page (rules and clock, judging one frame in memory, the worker process, the tab)</li>
 <li><code>app/core/model_comparison.py</code> and <code>app/ui/pages/compare_page.py</code>: the model list, fairness check and page for comparing models</li>

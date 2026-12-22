@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 )
 
 
+from app.core.mask_evaluation import LocationResult
 from app.core.speed_test import latest_result
 from app.core.result_charts import area_under_curve, outcome_counts, roc_points, score_histogram
 from app.ui.action_layout import ActionLayout
@@ -178,10 +179,12 @@ class ResultsPage(QWidget):
     threshold_revision_requested = Signal(str, float, bool, float)
     decision_preview_requested = Signal(float)
     explore_images_requested = Signal()
+    predictions_changed = Signal()  # another run or threshold revision is displayed
     ui_text_changed = Signal()
 
     def __init__(self) -> None:
         super().__init__()
+        self._translate = lambda text: text
         root = QVBoxLayout(self)
         root.setContentsMargins(28, 24, 28, 28)
         root.setSpacing(16)
@@ -443,8 +446,14 @@ class ResultsPage(QWidget):
         self.outcome_note_label.setObjectName("ModelSupport")
         self.outcome_note_label.setWordWrap(True)
         self.outcome_note_label.setVisible(False)
+        self._location: LocationResult | None = None
+        self.location_label = QLabel("")
+        self.location_label.setObjectName("CheckBanner")
+        self.location_label.setWordWrap(True)
+        self.location_label.setVisible(False)
         outcome_layout.addWidget(self.outcome_tiles)
         outcome_layout.addWidget(self.outcome_note_label)
+        outcome_layout.addWidget(self.location_label)
         side.addWidget(outcome_group, stretch=1)
 
         roc_group = QGroupBox("Detection Curve (ROC)")
@@ -465,6 +474,7 @@ class ResultsPage(QWidget):
 
     def set_translator(self, translate) -> None:
         """Use ``translate`` for the words the graphs and the viewer draw themselves."""
+        self._translate = translate
         for chart in self.findChildren(ChartWidget):
             chart.set_translator(translate)
         self.viewer.set_translator(translate)
@@ -474,6 +484,7 @@ class ResultsPage(QWidget):
         """Render again the texts built from numbers after the language was switched."""
         self.viewer.retranslate()
         self.speed_test.retranslate()
+        self._show_location()
         self.update()
 
     def _refresh_viewer(self) -> None:
@@ -484,6 +495,40 @@ class ResultsPage(QWidget):
             self._predictions,
             testable=self.current_run_directory is not None,
         )
+
+    def set_location_result(self, result: LocationResult | None) -> None:
+        """Show whether the model points at the painted defects; ``None`` while it is not known."""
+        self._location = result
+        self._show_location()
+
+    def location_text(self) -> str:
+        return self.location_label.text()
+
+    def _show_location(self) -> None:
+        result, text = self._location, self._translate
+        if result is None or not result.defects:
+            self.location_label.setVisible(False)
+            return
+        state, tooltip = "", ""
+        if not result.masked:
+            message = text("Paint the defect areas to see whether the model finds the right place.")
+        else:
+            message = text("Right place found: {hits} of {masked} painted defects.").format(hits=result.hits, masked=result.masked)
+            if result.masked < result.defects:
+                message += " " + text("{count} NG images have no mask.").format(count=result.defects - result.masked)
+            if result.hits < result.masked:
+                state = "warning"
+                message += " " + text("Look at these in Check Images: {names}").format(names=", ".join(result.missed[:4]) + (" ..." if len(result.missed) > 4 else ""))
+            tooltip = text("The strongest point of the heat map lies on the painted area, or at most 2 % of the picture beside it.")
+            if result.pixel_auroc is not None:
+                tooltip += f"\nPixel AUROC {result.pixel_auroc:.3f}"
+        self.location_label.setText(message)
+        self.location_label.setToolTip(tooltip)
+        if self.location_label.property("state") != state:
+            self.location_label.setProperty("state", state)
+            self.location_label.style().unpolish(self.location_label)
+            self.location_label.style().polish(self.location_label)
+        self.location_label.setVisible(True)
 
     def _refresh_speed_test(self) -> None:
         """Show the newest speed test stored with the displayed run (one small file)."""
@@ -555,6 +600,7 @@ class ResultsPage(QWidget):
         self._refresh_graphs()
         self._refresh_viewer()
         self._refresh_speed_test()
+        self.predictions_changed.emit()
         self.no_ng_warning_label.setVisible(False)
         for label in self.metric_labels.values():
             label.setText("Not available")
@@ -693,6 +739,7 @@ class ResultsPage(QWidget):
         self._refresh_graphs()
         self._refresh_viewer()
         self._refresh_speed_test()
+        self.predictions_changed.emit()
         self.ui_text_changed.emit()
 
     def _populate_threshold_revisions(self, run: TrainingRun) -> None:
@@ -780,6 +827,7 @@ class ResultsPage(QWidget):
         self._apply_prediction_filter()
         self._refresh_graphs()
         self._refresh_viewer()
+        self.predictions_changed.emit()
         self.ui_text_changed.emit()
 
     def operator_note(self) -> str:

@@ -29,6 +29,14 @@
 
 Still open: model export runs on the UI thread, and the Home page's **New Project** / bottom **Create Project** actions overlap with Quick Train. The Inference page has no device choice of its own; it uses the device stored with the run.
 
+## Implemented in 0.7.0
+
+- **From part to picture in one press.** The Camera page has two large buttons, OK (teal) and NG (red), with keys (F8, F9) for a hand that holds the part. Each press is answered in the live picture itself. Folder names, file names and formats are never asked.
+- **Important first, everything available.** About ten settings are always visible, in the same order for every camera; all others are one click away and can be searched. The wheel scrolls the list and never changes a value by accident.
+- **Say what spoils a dataset while it can still be avoided:** settings that differ from the earlier pictures, automatic functions that are on, pictures too large for a model.
+- **Nothing to save, nothing to lose.** The mask painter has no save button: leaving a picture saves it, and when that fails it stays on the picture.
+- **A mask answers a question an operator has** ("does it look at the right place?") instead of only producing a metric.
+
 ## Implemented in 0.6.0
 
 - **One question, one button, one answer.** The Speed Test tab asks whether the model is fast enough on this PC. Everything the application already knows (model, images, processor) is not asked again; warm-up, reserve and percentile settings stay in the engineers' Benchmark tab. The answer is a sentence with a mark and a colour, then four numbers, then the graph.

@@ -220,6 +220,32 @@ QPushButton#PrimaryButton:disabled {
     border-color: #3a3a3a;
     color: #777777;
 }
+QScrollArea#CameraSettingsScroll, QWidget#CameraSettingsPanel, QWidget#CameraSettingsArea, QWidget#CameraSettingsArea > QWidget#CameraSettingRow {
+    background: transparent;
+    border: none;
+}
+QPushButton#CaptureOkButton, QPushButton#CaptureNgButton {
+    background: #1b423f;
+    border: 2px solid #1fa99d;
+    border-radius: 8px;
+    color: #f2f4f5;
+    font-size: 17px;
+    font-weight: 700;
+    min-height: 44px;
+    padding: 4px 4px;
+}
+QPushButton#CaptureNgButton {
+    background: #503332;
+    border-color: #e5534b;
+}
+QPushButton#CaptureOkButton:hover, QPushButton#CaptureNgButton:hover {
+    border-color: #f2f4f5;
+}
+QPushButton#CaptureOkButton:disabled, QPushButton#CaptureNgButton:disabled {
+    background: #272727;
+    border-color: #3a3a3a;
+    color: #777777;
+}
 QPushButton#AlertButton {
     background: #352524;
     border-color: #906261;
@@ -746,6 +772,7 @@ QPushButton#PrimaryButton:disabled, QPushButton#StartButton:disabled {
 _LIGHT_BY_DARK = {
     "#171717": "#e8ecef",  # image placeholder background
     "#1b1b1b": "#fbfcfd",  # navigation, inputs, lists
+    "#1b423f": "#d8f0ed",  # save-as-OK button
     "#1fa99d": "#0c8f86",  # chart series: good images
     "#202020": "#f4f6f8",  # window background
     "#26353e": "#e9f4f8",  # information background, pressed button, selected card

@@ -324,6 +324,7 @@ class ExplorerPage(QWidget):
     """Browse project images by ground truth, by how a run used them, and by result."""
 
     refresh_requested = Signal()
+    paint_requested = Signal(object)  # path of a defect image
     ui_text_changed = Signal()
 
     PREVIEW_BOUND = QSize(1600, 1600)
@@ -467,6 +468,9 @@ class ExplorerPage(QWidget):
         self.open_folder_button.setEnabled(False)
         button_row = QHBoxLayout()
         button_row.addWidget(self.open_folder_button)
+        self.paint_button = QPushButton("Paint Defect Area")
+        self.paint_button.setEnabled(False)
+        button_row.addWidget(self.paint_button)
         button_row.addStretch(1)
         detail_layout.addLayout(button_row)
         detail.setMinimumWidth(380)
@@ -481,6 +485,7 @@ class ExplorerPage(QWidget):
         self.search_edit.textChanged.connect(self._apply_filters)
         self.refresh_button.clicked.connect(self.refresh_requested)
         self.open_folder_button.clicked.connect(self._open_folder)
+        self.paint_button.clicked.connect(lambda: self._current is not None and self.paint_requested.emit(self._current.path))
         self.image_list.selectionModel().currentChanged.connect(self._current_changed)
         self.set_view(VIEW_ORIGINAL)
         self._apply_filters()
@@ -641,6 +646,7 @@ class ExplorerPage(QWidget):
             self._set_badge(self.ground_truth_label, "-", "")
             self._set_badge(self.outcome_label, "-", "")
             self.open_folder_button.setEnabled(False)
+            self.paint_button.setEnabled(False)
             self._show_preview()
             return
         if self._view not in available:
@@ -669,6 +675,7 @@ class ExplorerPage(QWidget):
         state = {OUTCOME_CORRECT: "ok", OUTCOME_FALSE_ALARM: "error", OUTCOME_MISSED: "error"}.get(outcome, "")
         self._set_badge(self.outcome_label, text(OUTCOME_TITLES[outcome]), state)
         self.open_folder_button.setEnabled(image.path.parent.is_dir())
+        self.paint_button.setEnabled(image.is_defect)
         if reload_preview:
             self._show_preview()
 

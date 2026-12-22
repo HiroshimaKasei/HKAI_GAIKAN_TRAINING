@@ -1,6 +1,31 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
+
+### Camera page: take OK and NG images in the application
+
+- new **Camera** page, also in Simple mode, right after Home. Live picture, **Save as OK** (F8) and **Save as NG** (F9), the number of images taken and the last pictures; **Train with These Images** leads to Quick Train with both folders filled in. Without a project it asks for the name of the part and creates one
+- cameras of The Imaging Source through the manufacturer's library (IC Imaging Control 4): picture size, exposure, gain, white balance and every other setting the camera offers, with a search and an expert level
+- generic cameras (USB webcams, capture cards, virtual cameras) through DirectShow: every picture format and every control the driver offers
+- connecting never changes a camera. The settings of the newest picture are stored with the project (`camera.json`); the page points out settings that differ from the earlier pictures and can put them back, and warns about automatic functions that are on and about pictures too large to train quickly
+- pictures are saved in full size without loss and never overwritten; a folder that uses `capture_metadata.csv` gets a row for each new picture
+- the camera is held only while the page is on screen
+
+### Paint defect masks
+
+- **Paint Defect Area** (Camera page, Image Explorer, defect tabs of the Dataset page) and **Paint Masks** (Defect masks tab) open a painter for all NG images: brush, outline and fill, eraser, zoom, undo. Every picture is saved when it is left. Imported masks can be changed; the original is kept in `mask_backups`
+- the Results page says whether the model looks at the right place: **Right place found: 7 of 7 painted defects**. It compares the stored heat maps with the masks, so masks can be painted after training, without training again. Masks change neither the training nor the threshold
+
+### Fixed
+
+- masks for only some of the NG images stopped training with an error from Anomalib. They are now accepted; Anomalib gets masks only for groups in which every NG image has one
+- the dataset check matched masks by part of the name, so `part_1` could be given the mask of `part_10`. It now uses the same exact names as training
+- **Quick check** (PaDiM) needed far more memory than necessary: pictures of 768 x 512 used up the 16 GB that were free. Its statistics are now computed in portions; the trained model and all scores are identical, bit for bit
+- when training fails because memory ran out, the message says so and what to do, instead of only "Training failed"
+
+### New packages
+
+- `imagingcontrol4` 1.6.0.3579 (The Imaging Source, under the manufacturer's licence) and `comtypes` 1.5.0. They are installed by the update at the next start. Imaging Source cameras also need the manufacturer's driver once per PC
 
 ### Models trained on a GPU open on a PC without one
 

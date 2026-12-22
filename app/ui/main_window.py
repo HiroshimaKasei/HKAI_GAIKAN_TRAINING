@@ -50,6 +50,8 @@ from app.core.image_explorer import (
     read_manifest_roles,
 )
 from app.core.inference_controller import InferenceController
+from app.core.mask_evaluation import evaluate_location
+from app.core.mask_store import MaskStore, list_masks
 from app.core.speed_test import SpeedTestRequest, SpeedTestResult
 from app.core.speed_test_controller import SpeedTestController
 from app.core.model_comparison import (
@@ -71,7 +73,7 @@ from app.core.project_library import (
 )
 from app.core.project_manager import ProjectManager
 from app.core.result_parser import ResultParser
-from app.core.inspection_region import inspection_region_hash
+from app.core.inspection_region import InspectionRegionProcessor, inspection_region_hash
 from app.core.run_artifacts import (
     read_canonical_checkpoint,
     read_persisted_threshold,
@@ -102,6 +104,8 @@ from app.services.export_service import ExportService
 from app.services.threshold_revision_service import ThresholdRevisionService
 from app.ui.pages.compare_page import ComparePage
 from app.ui.pages.config_page import ConfigPage
+from app.ui.mask_editor import MaskEditorDialog
+from app.ui.pages.camera_page import CameraPage
 from app.ui.pages.dataset_page import DatasetPage
 from app.ui.pages.explorer_page import ANY_SPLIT, ExplorerPage
 from app.ui.pages.home_page import CUSTOM_PRESET_KEY, HomePage
@@ -147,6 +151,7 @@ class MainWindow(QMainWindow):
 
     PAGE_DEFINITIONS = (
         ("Home / Projects", HomePage),
+        ("Camera", CameraPage),
         ("Dataset", DatasetPage),
         ("Inspection Region", InspectionRegionPage),
         ("Preprocess Images", PreprocessImagesPage),
@@ -159,7 +164,7 @@ class MainWindow(QMainWindow):
     )
     # Pages shown in Simple mode. The remaining pages hold detailed settings.
     SIMPLE_MODE_PAGES = frozenset(
-        {"Home / Projects", "Training", "Results", "Image Explorer", "Compare Models", "Inference"}
+        {"Home / Projects", "Camera", "Training", "Results", "Image Explorer", "Compare Models", "Inference"}
     )
 
     ui_preferences_changed = Signal(object)
@@ -338,6 +343,13 @@ class MainWindow(QMainWindow):
         self.results_page = cast(ResultsPage, self.page_instances["Results"])
         self.inference_page = cast(InferencePage, self.page_instances["Inference"])
         self.explorer_page = cast(ExplorerPage, self.page_instances["Image Explorer"])
+        self.camera_page = cast(CameraPage, self.page_instances["Camera"])
+        self.camera_page.set_translator(self.ui_translator.text)
+        # Several pictures a second can be saved: the project file follows when it gets quiet.
+        self._camera_save_timer = QTimer(self)
+        self._camera_save_timer.setSingleShot(True)
+        self._camera_save_timer.setInterval(1500)
+        self._camera_save_timer.timeout.connect(self._store_camera_images)
         self.compare_page = cast(ComparePage, self.page_instances["Compare Models"])
         self.results_page.set_translator(self.ui_translator.text)
         self.explorer_page.set_translator(self.ui_translator.text)
@@ -596,8 +608,16 @@ class MainWindow(QMainWindow):
         self.results_page.export_json_button.clicked.connect(self._export_results_json)
         self.results_page.open_folder_button.clicked.connect(self._open_results_folder)
         self.results_page.compare_button.clicked.connect(lambda: self._show_page("Compare Models"))
+        self.results_page.predictions_changed.connect(self._refresh_location_result)
         self.results_page.explore_images_requested.connect(self._explore_final_test_images)
         self.explorer_page.refresh_requested.connect(lambda: self._refresh_explorer(force=True))
+        self.explorer_page.paint_requested.connect(self._open_mask_editor)
+        self.dataset_page.paint_requested.connect(self._open_mask_editor)
+        self.camera_page.paint_requested.connect(self._open_mask_editor)
+        self.camera_page.create_project_requested.connect(self._create_camera_project)
+        self.camera_page.picture_saved.connect(lambda kind, _path: self._camera_image_changed(kind, 1))
+        self.camera_page.picture_deleted.connect(lambda kind, _path: self._camera_image_changed(kind, -1))
+        self.camera_page.train_requested.connect(self._show_training_choices)
         self.compare_page.refresh_requested.connect(lambda: self._refresh_compare_page(force=True))
         self.compare_page.train_models_requested.connect(self._start_model_comparison)
         self.compare_page.cancel_queue_requested.connect(self._stop_model_comparison_after_current)
@@ -1131,7 +1151,131 @@ class MainWindow(QMainWindow):
         self.dataset_page.stop()
         self.viewer_test_controller.cancel()
         self.speed_test_controller.cancel()
+        self.camera_page.stop()
+        if self._camera_save_timer.isActive():
+            self._camera_save_timer.stop()
+            self._store_camera_images()
         self.results_page.viewer.stop()
+
+    # ----------------------------------------------------- camera and masks
+
+    CAMERA_ROLES = {"ok": DatasetRole.OK_TRAIN, "ng": DatasetRole.NG_TEST}
+
+    def enable_cameras(self) -> None:
+        """Let the Camera page look for cameras when it is shown.
+
+        ``app/main.py`` calls this; a window made by a test never opens a camera of the PC.
+        """
+        self.camera_page.cameras_enabled = True
+
+    def _camera_folder(self, project: ProjectConfig, role: DatasetRole) -> Path:
+        """Return the folder new pictures go to: the project's folder for this role."""
+        return project.dataset.folders[role].resolved_path() or project.root_path / "dataset" / role.value
+
+    def _refresh_camera_page(self) -> None:
+        project = self.current_project
+        if project is None:
+            self.camera_page.set_project(None)
+            return
+        folders = {kind: self._camera_folder(project, role) for kind, role in self.CAMERA_ROLES.items()}
+        counts = {kind: self._known_image_count(project.dataset.folders[role]) for kind, role in self.CAMERA_ROLES.items()}
+        self.camera_page.set_project(project.root_path, project.name, folders, counts)
+
+    def _create_camera_project(self, name: str) -> None:
+        try:
+            project = self.project_manager.create_project(name)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, self.ui_translator.text("Could Not Create Project"), str(exc))
+            return
+        self._set_current_project(project)
+
+    def _camera_image_changed(self, kind: str, difference: int) -> None:
+        """A picture was added to the project or deleted: keep its folder and its count up to date."""
+        project = self.current_project
+        if project is None:
+            return
+        role = self.CAMERA_ROLES[kind]
+        folder = project.dataset.folders[role]
+        if not folder.path:
+            folder.path = str(self._camera_folder(project, role))
+            folder.import_mode = FolderImportMode.REFERENCE
+        folder.image_count = max(self.camera_page.counts()[kind], 0)
+        self._validated_training_count = None
+        self._camera_save_timer.start()
+
+    def _store_camera_images(self) -> None:
+        if self.current_project is None:
+            return
+        self._save_project(show_dialog=False)
+        self._refresh_dataset_page()
+        self._refresh_quick_train_panel()
+        self._refresh_project_summary()
+        self._explorer_source = None
+
+    def _show_training_choices(self) -> None:
+        """Go to the Quick Train panel, which already shows the folders the camera filled."""
+        if self._camera_save_timer.isActive():
+            self._camera_save_timer.stop()
+            self._store_camera_images()
+        self._show_page("Home / Projects")
+
+    def _masks_folder(self, project: ProjectConfig) -> Path:
+        return project.dataset.folders[DatasetRole.MASKS].resolved_path() or project.root_path / "dataset" / "masks"
+
+    def _open_mask_editor(self, start: Path | None = None) -> None:
+        """Paint the defect areas of the project's NG images, beginning with ``start``."""
+        project = self.current_project
+        if project is None:
+            return
+        images: list[Path] = []
+        for role in (DatasetRole.NG_TEST, DatasetRole.NG_VALIDATION):
+            images += [path for path in list_masks(project.dataset.folders[role].resolved_path()) if path not in images]
+        if self._camera_save_timer.isActive():  # pictures just taken are part of the project already
+            self._camera_save_timer.stop()
+            self._store_camera_images()
+        store = MaskStore(self._masks_folder(project), project.root_path / "mask_backups")
+        dialog = MaskEditorDialog(images, store, self.ui_translator.text, start=start, parent=self)
+        dialog.mask_saved.connect(lambda _image: self._mask_was_painted(project))
+        dialog.exec()
+        self._dataset_images_source = None
+        self._explorer_source = None
+        self._refresh_dataset_page()
+        self._refresh_visible_data_page()
+        self._refresh_location_result()
+
+    def _mask_was_painted(self, project: ProjectConfig) -> None:
+        """The first painted mask gives the project its mask folder."""
+        folder = project.dataset.folders[DatasetRole.MASKS]
+        path = self._masks_folder(project)
+        folder.image_count = len(list_masks(path))
+        if not folder.path:
+            folder.path = str(path)
+            folder.import_mode = FolderImportMode.REFERENCE
+        if project is self.current_project:
+            self._save_project(show_dialog=False)
+
+    def _refresh_location_result(self) -> None:
+        """Compare the displayed run's heat maps with the project's masks, off the UI thread."""
+        page, project = self.results_page, self.current_project
+        run_directory = page.current_run_directory
+        page.set_location_result(None)
+        if project is None or run_directory is None:
+            return
+        predictions = page.displayed_predictions()
+        folder = self._masks_folder(project)
+
+        def operation(cancelled, _progress):
+            processor = InspectionRegionProcessor(read_verified_inspection_region(run_directory))
+            result = evaluate_location(predictions, folder, processor.apply_mask, cancelled)
+            if cancelled():
+                raise OperationCancelled()
+            return result
+
+        self._run_quietly(
+            "defect_location",
+            operation,
+            lambda result: page.current_run_directory == run_directory and page.set_location_result(result),
+        )
 
     def _refresh_explorer(self, force: bool = False) -> None:
         """List the project's images with the displayed run's split and results, off the UI thread."""
@@ -1512,6 +1656,7 @@ class MainWindow(QMainWindow):
         project = self.current_project
         self.project_indicator.setText("NO PROJECT OPEN" if project is None else project.name.upper())
         self._refresh_dataset_page()
+        self._refresh_camera_page()
         self._refresh_quick_train_panel()
         self._refresh_project_summary()
         self._refresh_inspection_region_page()
@@ -1529,6 +1674,8 @@ class MainWindow(QMainWindow):
         title = self.PAGE_DEFINITIONS[row][0] if 0 <= row < len(self.PAGE_DEFINITIONS) else ""
         if title == "Image Explorer":
             self._refresh_explorer()
+        elif title == "Camera":
+            self._refresh_camera_page()
         elif title == "Dataset":
             self._refresh_dataset_images()
         elif title == "Compare Models":
@@ -1570,6 +1717,7 @@ class MainWindow(QMainWindow):
         if hasattr(self, "compare_page"):
             self.dataset_page.retranslate()
             self.explorer_page.retranslate()
+            self.camera_page.retranslate()
             self.compare_page.retranslate()
             self.results_page.retranslate()
         self._set_active_page(self.navigation.currentRow())
@@ -2494,7 +2642,7 @@ class MainWindow(QMainWindow):
                                              if self.current_project is not None else message)
             QTimer.singleShot(0, self._train_next_comparison_model)
             return
-        QMessageBox.warning(self, "Training Failed", message)
+        QMessageBox.warning(self, self.ui_translator.text("Training Failed"), self.ui_translator.text(message))
 
     def _load_default_inference_run(self, project: ProjectConfig | None) -> None:
         """Select the newest saved training run when opening a project."""

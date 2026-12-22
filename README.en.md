@@ -16,7 +16,7 @@ The **Home / Projects** page opens on a three-step Quick Train panel. Nothing el
 
 ![The Home page with the three-step Quick Train panel](docs/images/en/home.png)
 
-1. **Good images** – click **Select Folder** and choose a folder of normal, defect-free images. At least 4 are required; 50 or more are recommended. The folder is counted in the background and the count is shown under the path.
+1. **Good images** – click **Select Folder** and choose a folder of normal, defect-free images, or take them with the [camera](#taking-images-with-a-camera). At least 4 are required; 50 or more are recommended. The folder is counted in the background and the count is shown under the path.
 2. **Defect images (optional)** – choose a folder of real defect images when you have them. They are never used to fit the model; they let the application measure detection and choose a better decision threshold. Without them the result is reported as `NOT VERIFIED`.
 3. **Model** – keep **Standard (recommended)**, or pick another preset:
 
@@ -38,7 +38,7 @@ Quick Train only fills in the same project settings the detailed pages edit. **O
 
 Three one-click switches sit in the application header:
 
-- **Simple / Advanced** – Simple (the default) shows Home / Projects, Training, Results, Image Explorer, Compare Models and Inference, and hides the Deployment Decision Revision group and the Threshold Preview and Benchmark tabs. Advanced shows all ten pages and every setting. Switching never changes project data.
+- **Simple / Advanced** – Simple (the default) shows Home / Projects, Camera, Training, Results, Image Explorer, Compare Models and Inference, and hides the Deployment Decision Revision group and the Threshold Preview and Benchmark tabs. Advanced shows all eleven pages and every setting. Switching never changes project data.
 - **☀ / ☾ symbol** – one button that switches the colour theme of the whole application, including dialogs and (on Windows) title bars. It shows a sun while the dark theme is active and a moon while the light theme is active; the tooltip names the theme a click switches to.
 - **EN / 日本語** – switches the display language immediately. Project data, model identifiers and file contents are not translated.
 
@@ -68,6 +68,7 @@ Pinned runtime, as installed by `requirements/`:
 | PySide6 | 6.7.2 |
 | numpy / pandas / Pillow | 2.4.6 / 3.1.2 / 13.0.0 |
 | opencv-python-headless | 5.1.0.95 |
+| imagingcontrol4 / comtypes | 1.6.0.3579 / 1.5.0 (cameras only) |
 | matplotlib | 3.11.2 |
 
 The application refuses to train with any other Anomalib version. This combination was verified on Windows 11 with an NVIDIA GeForce RTX 5060 (see `docs/TEST_MATRIX.md`); the CPU and CUDA 12.6 builds install from the same pins but have not been run on hardware.
@@ -91,7 +92,7 @@ The installer explains each step in its window and ends with `INSTALLATION COMPL
 | Prepares Python | creates the `anomalib-trainer` Conda environment, or a `.venv` folder from Python 3.11 when Conda is not installed |
 | Chooses the PyTorch build | GPU build when an NVIDIA GPU is present (CUDA 13.0, or CUDA 12.6 for GTX 900/1000-series cards), CPU build otherwise; warns when the NVIDIA driver is too old (580 for CUDA 13.0, 525 for CUDA 12.6) |
 | Installs the packages | the exact versions pinned in `requirements/` (several GB the first time) |
-| Verifies the installation | imports every package and checks that the GPU can really be used |
+| Verifies the installation | imports every package, checks that the GPU can really be used and says which cameras were found |
 | Downloads pretrained weights | for the Standard (recommended) and Quick check models, so the first training does not wait for a download |
 | Records the installation | `.aigaikan\install_state.json` (which Python is used, which packages were installed) |
 | Creates the shortcuts | **AIGAIKAN Trainer** on the desktop and in the Start menu, and checks that the desktop shortcut is really there |
@@ -197,6 +198,36 @@ One installation therefore covers the RTX 30-, 40- and 50-series. What has actua
 
 CPU training works for every model but is much slower; **Quick check** (PaDiM) is the practical choice on a PC without a GPU. SuperADD FP16 precision requires a GPU.
 
+## Taking images with a camera
+
+The **Camera** page fills a project with OK and NG images without another program. It works with cameras of The Imaging Source and with every camera Windows offers to programs (USB webcams, capture cards, virtual cameras).
+
+![Camera page: live picture, the two save buttons and the camera settings](docs/images/en/camera.png)
+
+1. Open **Camera**. The page connects to the camera used last, or to the first one it finds, and shows the live picture. Another one can be chosen under **Connected camera**; **Search Again** looks for cameras plugged in later.
+2. Without an open project, type the name of the part and click **Create Project**.
+3. Set the picture size, and exposure and gain if necessary. Click the picture to see that spot in real size and check the focus; click again to see everything.
+4. Put a good part under the camera and press **Save as OK** or the **F8** key. For a defective part press **Save as NG** or **F9**. The number of images is counted under the buttons.
+5. **Train with These Images** opens the Home page with both folders already filled in. At least 4 good images are needed; 50 or more are recommended.
+
+The last pictures are listed under the buttons. **Delete Picture** moves the selected one to the Windows recycle bin; **Paint Defect Area** opens it for [painting](#painting-defect-masks). Pictures are saved in full size without loss (PNG) in the project's folders for good training images and defect test images, with the time in the name. When the project uses a folder of yours in its place, the new pictures are added there.
+
+**Camera settings.** Connecting never changes the camera: the values it already has stay until you change one. The important ones (exposure, gain, white balance, brightness, frame rate) are always visible; **More Settings** lists everything else the camera offers, with a search field, and **Show expert settings** adds the rarely needed ones. The settings of the newest picture are stored with the project. When they differ later, the page says which ones, and **Use the Earlier Settings** puts them back: OK and NG pictures taken with different settings teach the model the difference in brightness instead of the defect. For the same reason the page warns while an automatic function (exposure, gain, white balance) is on.
+
+**Which pictures.** Use another part for every picture, or at least place the part again: almost identical pictures make the test result look better than it is. Keep camera, light and settings the same for OK and NG.
+
+**Which picture size.** Training uses the pictures in the size they were taken. More pixels show smaller defects but need more memory and time. Choose the smallest size in which the defect is still clearly visible; the page suggests one when the pictures are large. Measured with 50 good and 6 defect images on a PC with an 8 GB graphics card and 32 GB of memory:
+
+| Picture size | Standard | Quick check |
+| --- | --- | --- |
+| 1024 x 682 | not measured | 44 seconds |
+| 1536 x 1024 | 2.5 minutes | not enough memory |
+| 3072 x 2048 | not finished after 9 minutes | not enough memory |
+
+Many Imaging Source cameras offer the full view in half the size (**full view, half size**), which keeps everything in the picture. When memory runs out, the training stops with a message that says so.
+
+**Imaging Source cameras** need the manufacturer's driver once per PC: *IC4 GenTL Driver for USB3Vision Devices*. IC Capture itself is not needed, and must not use the same camera at the same time. The camera is released as soon as another page is opened.
+
 ## Dataset page
 
 The Dataset page (Advanced mode) has one tab per group of images and a **Check** tab:
@@ -216,7 +247,7 @@ Every tab shows an OK or NG mark and what its folder holds (`60 images`, or `Opt
 
 1. Read the sentence that says what the folder is used for.
 2. Click **Select Folder**. **Import Mode** above the card decides whether the images are copied into the project or used where they are.
-3. Look at the images in the explorer under the card: thumbnails on the left, the selected image large on the right with its file name and size. On the defect tabs the detail also says whether a mask was found for the image. Type in the search box to find a file; **Refresh** reads the folder again.
+3. Look at the images in the explorer under the card: thumbnails on the left, the selected image large on the right with its file name and size. On the defect tabs the detail also says whether a mask was found for the image, and **Paint Defect Area** opens it for painting. Type in the search box to find a file; **Refresh** reads the folder again.
 
 **Validate Dataset** checks all folders and opens the **Check** tab: one sentence with the number of errors and warnings, how many images go to training, to threshold calibration and to the final test, and the list of problems. The Check tab itself shows `No problems`, `3 warning(s)` or `2 error(s)`. **Clear Dataset Selection** removes every folder choice from the project (the image files are not deleted).
 
@@ -227,9 +258,21 @@ Every tab shows an OK or NG mark and what its folder holds (`60 images`, or `Opt
 - `ok_train`: required normal images used to train the model.
 - `ok_validation` and `ng_validation`: optional explicit calibration images. When absent, the application derives a deterministic calibration partition from the available held-out images.
 - `ok_test` and `ng_test`: final held-out test images. If `ok_test` is absent, the application reserves a deterministic normal holdout from `ok_train` before training. `ng_test` is optional for normal-only operation.
-- `masks`: optional pixel-level masks for anomalous images. A missing or unselected mask folder never blocks training; pixel-level metrics are simply unavailable.
+- `masks`: optional pixel-level masks for anomalous images. A missing or unselected mask folder never blocks training, and neither does a folder with masks for only some of the images.
 
 The application hashes every selected source image and rejects duplicates across training, calibration, and final-test partitions. Each run copies its exact deterministic split into `dataset_snapshot`; source folders are never moved, renamed, or modified.
+
+### Painting defect masks
+
+A mask marks where the defect is. Masks can be imported (the **Defect masks** tab) or painted: **Paint Defect Area** on the Camera page, the Image Explorer and the defect tabs of the Dataset page, or **Paint Masks** on the **Defect masks** tab.
+
+![Painting the defect area of an NG image](docs/images/en/mask_painter.png)
+
+- **Brush** (B) paints with the left mouse button, **Outline and Fill** (O) fills the area you draw a line around, **Eraser** (E) removes. The wheel zooms, the right button moves the picture, Ctrl + wheel changes the brush size.
+- **Next** goes to the next NG image. Every picture is saved when you leave it; a tick in the list marks the pictures that have a mask. **Clear All** removes the mask of a picture.
+- Masks are stored as `<image name>_mask.png` in the project's mask folder, black with a white defect, in the size of the image. An imported mask is copied to the project's `mask_backups` folder before it is changed.
+
+**What masks are for.** The models learn from good images only, so masks do not change the training. They answer another question: does the model look at the right place? The Results page shows **Right place found: 7 of 7 painted defects** under the final-test outcome: the strongest point of the heat map lies on the painted area, or at most 2 % of the picture beside it. Hover over the sentence for the pixel AUROC. Masks can be painted after training too; the result appears at once, without training again. NG images without a mask are left out of this count and named.
 
 ## Fixed inspection region
 
@@ -333,6 +376,7 @@ The Results page opens on the **Graphs** tab, directly under the one-line verdic
 
 - **Final-Test Scores** – a histogram of the anomaly scores of the final-test images, good images in teal and defect images in red, with the decision threshold as a dashed line. Everything right of the line is judged NG. The model separates well when the two colours do not overlap; a good bar right of the line is a false alarm and a defect bar left of it is a missed defect. Hover a bar for its score range and counts.
 - **Final-Test Outcome** – four tiles: good images passed, defects detected, false alarms and missed defects, each as `count / total`. A tick means that number is as good as it can be; a cross marks a real problem.
+- **Right place found** – for final-test NG images with a [defect mask](#painting-defect-masks): on how many of them the strongest point of the heat map lies on the painted defect.
 - **Detection Curve (ROC)** – detection rate against false-alarm rate over every possible threshold, with AUROC (1.0 = fully separated, 0.5 = chance) and a dot at the current threshold.
 
 The graphs are drawn from the predictions stored with the run (or with the selected threshold revision); nothing is re-evaluated. Without defect images in the final test the defect tiles stay empty, the ROC curve is replaced by an explanation, and the page says that defect detection is not measured.
@@ -599,6 +643,18 @@ For a PC without internet access, run this on a connected PC with the same insta
 
 ## Common errors
 
+### The camera is not found or cannot be opened
+
+- close IC Capture and every other program that uses the camera, then click **Search Again**
+- Imaging Source: install *IC4 GenTL Driver for USB3Vision Devices* from the manufacturer and plug the camera in again
+- a virtual camera (for example OBS) offers a picture only while its program sends one
+- no picture although the camera is connected: set **Trigger Mode** to Off under **More Settings**
+
+### There is not enough memory to train with large pictures
+
+- see the table in [Taking images with a camera](#taking-images-with-a-camera): choose a smaller picture size, or the **Standard** model
+- a smaller [inspection region](#fixed-inspection-region) needs less memory as well
+
 ### CUDA out of memory
 
 - reduce batch size for PaDiM or Dinomaly
@@ -655,6 +711,8 @@ The **Run on** card on the Home page states the reason. The usual ones:
 - `scripts/setup.ps1`, `scripts/run.ps1`, `scripts/create_shortcut.ps1`, `scripts/common.ps1`: installer, starter and shortcut scripts behind the three `.bat` files
 - `app/core/result_charts.py` and `app/ui/charts.py`: the numbers behind the result graphs and the chart widgets
 - `app/core/image_explorer.py` and `app/ui/pages/explorer_page.py`: the Image Explorer
+- `app/camera/`: cameras for collecting images (`imaging_source.py`, `directshow.py`, the thread `worker.py`, saving in `capture.py`); `app/ui/pages/camera_page.py`: the Camera page
+- `app/core/mask_store.py`, `app/core/mask_evaluation.py` and `app/ui/mask_editor.py`: storing and painting defect masks, and checking that the model looks at the right place
 - `app/core/result_viewer.py` and `app/ui/result_viewer.py`: Check Images on the Results page; `MainWindow` runs the model for it with its own `InferenceController`
 - `app/core/speed_test.py`, `app/core/frame_inference.py`, `app/workers/speed_test_worker.py` and `app/ui/speed_test_panel.py`: Speed Test on the Results page (rules and clock, judging one frame in memory, the worker process, the tab)
 - `app/core/model_comparison.py` and `app/ui/pages/compare_page.py`: the model list, fairness check and page for comparing models

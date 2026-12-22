@@ -14,15 +14,21 @@ def test_workflow_buttons_follow_project_state(tmp_path):
     assert not window.back_button.isEnabled()
     window._set_current_project(manager.create_project('workflow'))
     assert window.continue_button.text()=='Continue'
-    # Simple mode steps straight from Home to Training; the settings pages stay hidden.
+    # Simple mode steps from Home over Camera to Training; the settings pages stay hidden.
+    page=lambda: window.PAGE_DEFINITIONS[window.navigation.currentRow()][0]
     assert not window.advanced_mode
     window.continue_button.click()
-    assert window.navigation.currentRow()==5
+    assert page()=='Camera'
+    window.continue_button.click()
+    assert page()=='Training'
+    window.back_button.click()
     window.back_button.click()
     assert window.navigation.currentRow()==0
     window.set_advanced_mode(True)
     window.continue_button.click()
-    assert window.navigation.currentRow()==1
+    window.continue_button.click()
+    assert page()=='Dataset'
+    window.back_button.click()
     window.back_button.click()
     assert window.navigation.currentRow()==0
     window.navigation.setCurrentRow(window.navigation.count()-1)

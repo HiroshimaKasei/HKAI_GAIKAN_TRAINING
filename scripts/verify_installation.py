@@ -8,6 +8,7 @@ import sys
 import warnings
 from argparse import ArgumentParser
 from pathlib import Path
+from threading import Thread
 
 
 # Run from the repository root (python scripts/verify_installation.py) or as a module.
@@ -21,6 +22,23 @@ from app.services.anomalib_service import REQUIRED_ANOMALIB_VERSION  # noqa: E40
 def check_import(name: str) -> None:
     module = importlib.import_module(name)
     print(f"{name}: {getattr(module, '__version__', 'ok')}")
+
+
+def _report_cameras() -> None:
+    """Say which kinds of cameras can be used; a missing one never stops the installation."""
+    from app.camera import directshow, imaging_source
+
+    def search() -> None:
+        for title, module in (("Imaging Source cameras", imaging_source), ("Generic cameras", directshow)):
+            try:
+                print(f"{title}: ready, {len(module.list_cameras())} connected")
+            except Exception as error:  # noqa: BLE001 - only the Camera page needs it
+                print(f"{title}: not available. {error}")
+
+    # Like the application, on a thread of its own: Qt has set up the main thread in another way.
+    thread = Thread(target=search)
+    thread.start()
+    thread.join(timeout=60)
 
 
 def _verify_cuda_support() -> None:
@@ -64,6 +82,7 @@ def main(require_cuda: bool = False) -> int:
     target = Path.home() / "Documents" / "AnomalibProjects"
     target.mkdir(parents=True, exist_ok=True)
     print(f"Project directory OK: {target}")
+    _report_cameras()
     if require_cuda:
         _verify_cuda_support()
     return 0
