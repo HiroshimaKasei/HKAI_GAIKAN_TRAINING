@@ -31,7 +31,7 @@ Repository: `stefanoKS/aigaikan_training` main commit `2d714dbaec28aac21b509f49a
 - `app/services/anomalib_service.py`: Anomalib models, datamodules, engine.
 - `app/core/model_registry.py`: validated/experimental/export statuses per model.
 - `app/core/quality_metrics.py`: image-level final-test metrics and acceptance status.
-- `app/services/export_service.py`, `app/core/deployment_package.py`: verified portable deployment contracts.
+- `app/services/export_service.py`, `app/core/deployment_package.py`: verified portable deployment contracts. `app/core/deployment_runtime.py`: the GPU precision setting and library versions a package brings along.
 - `app/core/inference_benchmark.py`: single-model benchmarking; not a four-camera trigger-system benchmark.
 
 ## Documentation

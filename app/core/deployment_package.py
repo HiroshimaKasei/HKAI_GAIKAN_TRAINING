@@ -15,6 +15,7 @@ import cv2
 import numpy as np
 
 from app.core.decision_score import DecisionScore, require_matching_score_semantic, resolve_decision_score
+from app.core.deployment_runtime import declared_precision, matmul_precision, validate_runtime_section
 from app.core.preprocessing_pipeline import PreprocessingPipeline
 from app.core.threshold_contract import PixelThresholdOperatingPoint
 from app.models.image_preprocessing import ImagePreprocessingConfig
@@ -106,7 +107,9 @@ class DeploymentPackage:
         """Adapt raw Mono8/RGB pixels, then apply the frozen preprocessing and decision contract."""
         source_rgb = adapt_raw_input(raw_uint8_frame, _section(self.metadata, "input"))
         prepared, _rectified = self.pipeline.prepare_array_with_rectified(source_rgb)
-        outputs = tuple(self.inferencer.predict(item.image_rgb) for item in prepared)
+        # The scores were validated with this GPU setting; the package brings it along (since 0.7.1).
+        with matmul_precision(declared_precision(self.metadata)):
+            outputs = tuple(self.inferencer.predict(item.image_rgb) for item in prepared)
         maps = tuple(_anomaly_map(output) for output in outputs)
         reconstructed = self.pipeline.reconstruct_anomaly_maps(maps)
         model = _section(self.metadata, "model")
@@ -167,6 +170,7 @@ def validate_deployment_json(
     missing = _REQUIRED_SECTIONS.difference(metadata)
     if missing:
         raise ValueError(f"deployment.json is missing required sections: {', '.join(sorted(missing))}")
+    validate_runtime_section(metadata)
     _validate_two_file_directory(model_path.parent)
     deployment = _section(metadata, "deployment")
     expected_hash = str(deployment.get("model_sha256", ""))

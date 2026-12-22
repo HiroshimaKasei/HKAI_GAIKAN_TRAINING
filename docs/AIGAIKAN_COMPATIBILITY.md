@@ -31,6 +31,21 @@ The JSON binds the model hash, algorithm identity, input dtype/layout/color orde
 
 Production `DeploymentPackage.predict(raw_uint8_frame)` converts declared Mono8 to RGB, executes saved ROI/image preprocessing, model transform and model inference, reconstructs anomaly map, and compares the exported native score with the exported threshold. For a SuperADD run, retaining the **native top-quantile score** is essential; replacing with anomaly-map max or mean changes its decision meaning.
 
+### Optional section `runtime` (since trainer 0.7.1, contract version stays 1)
+
+```json
+"runtime": {
+  "float32_matmul_precision": "high",
+  "library_versions": {"anomalib": "2.9.1", "torch": "2.14.1+cu130", "torchvision": "0.29.1+cu130", "timm": "1.0.32", "numpy": "2.4.6", "opencv": "5.1.0.95"}
+}
+```
+
+- **Why:** the trainer predicts on the GPU with `torch.set_float32_matmul_precision("high")`. The package did not say so. Measured on an RTX 5060 with one SuperADD Small+ package and 13 images: score error 0.0 with `high`, 3.1e-4 with PyTorch's default `highest` (allowed: 1e-4), same decisions. `model.pt` also refers to classes of timm and torchvision, whose versions were not recorded.
+- **Meaning:** `float32_matmul_precision` is a requirement; it is the value under which the parity validation of the export passed. `library_versions` are the installed versions that wrote `model.pt`; `model.anomalib_version` remains the constant the trainer requires.
+- **Compatibility:** additive. Older packages have no such section and stay valid, and nothing is assumed for them. Readers that do not know it ignore it (checked with the reader of the new inspection application). A section that is present but malformed is refused.
+- **Reader duty:** apply the precision while the model runs. It is a setting of the whole process: a program that runs several cameras in threads sets it once at its start, and must not load two packages that need different values.
+- `app/core/deployment_runtime.py` holds the rules and belongs to the shared contract.
+
 ## Current model compatibility matrix
 
 | Model | Training support | Trainer Torch parity | Current AIGaikan package route | Status |

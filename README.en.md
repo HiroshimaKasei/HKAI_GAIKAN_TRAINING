@@ -535,6 +535,8 @@ deployment/
 
 The raw input boundary is explicit: a `numpy.uint8` Mono8 frame uses `HW` layout and is converted with `cv2.COLOR_GRAY2RGB`; color uses `HWC` with exactly three channels in declared `RGB` order. The canonical internal representation before ROI/preprocessing is always RGB `uint8` in [0, 255]. The loader never infers BGR/RGB from array shape, normalizes raw input outside the saved contract, or accepts floating tensors from a camera caller.
 
+Since version 0.7.1 the section `runtime` of `deployment.json` records what else the model depends on: the PyTorch setting `float32_matmul_precision` that was active when the export was checked, and the versions of anomalib, torch, torchvision, timm, numpy and opencv that wrote `model.pt`. The loader runs the model with this setting and then restores the setting of the program. Without it a SuperADD package gave scores that differed by 0.0003 on the same GPU. Packages exported earlier do not have this section and stay valid; for them a program must set `torch.set_float32_matmul_precision("high")` itself when it runs a SuperADD model on a GPU, or the model is exported again. The versions are information: the loader does not refuse a package because of them.
+
 The required runtime flow is:
 
 ```text

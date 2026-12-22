@@ -328,6 +328,91 @@ def test_superadd_saved_policy_revision_changes_only_the_decision_threshold(tmp_
     assert sha256_file(source / "model.pt") == sha256_file(revised / "model.pt")
 
 
+def _with_runtime(directory: Path, runtime: object) -> Path:
+    path = directory / "deployment.json"
+    metadata = json.loads(path.read_text(encoding="utf-8"))
+    metadata["runtime"] = runtime
+    path.write_text(json.dumps(metadata), encoding="utf-8")
+    return directory
+
+
+@pytest.fixture()
+def process_precision():
+    """A program that never touched the setting, as an inspection program is after its start."""
+    before = torch.get_float32_matmul_precision()
+    torch.set_float32_matmul_precision("highest")
+    yield
+    torch.set_float32_matmul_precision(before)
+
+
+class _PrecisionRecorder:
+    def __init__(self, *, fails: bool = False) -> None:
+        self.seen: list[str] = []
+        self.fails = fails
+
+    def predict(self, _image: np.ndarray) -> dict[str, object]:
+        self.seen.append(torch.get_float32_matmul_precision())
+        if self.fails:
+            raise RuntimeError("model failed")
+        return {"pred_score": 0.4, "anomaly_map": np.full((3, 4), 0.4, dtype=np.float32)}
+
+
+def test_package_runs_with_the_precision_it_was_validated_with(tmp_path: Path, process_precision) -> None:
+    """Without it a SuperADD package missed its own scores by 0.0003 in every program but the trainer."""
+    directory = _with_runtime(_package(tmp_path), {"float32_matmul_precision": "high", "library_versions": {"torch": "2.14.1+cu130"}})
+    recorder = _PrecisionRecorder()
+    DeploymentPackage.load(directory, lambda _model: recorder).predict(np.zeros((3, 4), dtype=np.uint8))
+    assert recorder.seen == ["high"]
+    assert torch.get_float32_matmul_precision() == "highest"  # the program's own setting is back
+
+    failing = _PrecisionRecorder(fails=True)
+    with pytest.raises(RuntimeError, match="model failed"):
+        DeploymentPackage.load(directory, lambda _model: failing).predict(np.zeros((3, 4), dtype=np.uint8))
+    assert failing.seen == ["high"] and torch.get_float32_matmul_precision() == "highest"
+
+
+def test_package_from_before_the_runtime_record_stays_valid_and_nothing_is_assumed(tmp_path: Path, process_precision) -> None:
+    recorder = _PrecisionRecorder()
+    package = DeploymentPackage.load(_package(tmp_path), lambda _model: recorder)
+    assert package.predict(np.zeros((3, 4), dtype=np.uint8)).is_ng is False
+    assert recorder.seen == ["highest"]
+
+
+@pytest.mark.parametrize(
+    ("runtime", "message"),
+    [
+        ("high", "must be an object"),
+        ({"library_versions": {"torch": "2.14.1"}}, "highest, high or medium"),
+        ({"float32_matmul_precision": "fast", "library_versions": {"torch": "2.14.1"}}, "highest, high or medium"),
+        ({"float32_matmul_precision": "high"}, "library_versions"),
+        ({"float32_matmul_precision": "high", "library_versions": {"timm": ""}}, "must be texts"),
+    ],
+)
+def test_a_runtime_record_that_cannot_be_understood_is_refused(tmp_path: Path, runtime: object, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        DeploymentPackage.load(_with_runtime(_package(tmp_path), runtime), lambda _model: object())
+
+
+def test_runtime_record_names_what_is_installed(monkeypatch) -> None:
+    from importlib.metadata import PackageNotFoundError
+
+    from app.core import deployment_runtime
+
+    record = deployment_runtime.describe_runtime()
+    deployment_runtime.validate_runtime_section({"runtime": record})
+    assert record["float32_matmul_precision"] == torch.get_float32_matmul_precision()
+    assert set(record["library_versions"]) == {"anomalib", "torch", "torchvision", "timm", "numpy", "opencv"}
+    assert record["library_versions"]["torch"] == str(torch.__version__)
+
+    def missing(name: str) -> str:
+        raise PackageNotFoundError(name)
+
+    # A package that cannot say what it needs is not exported.
+    monkeypatch.setattr(deployment_runtime, "version", missing)
+    with pytest.raises(ValueError, match="could not be read"):
+        deployment_runtime.describe_runtime()
+
+
 def test_two_file_package_rejects_superadd_memory_bank_metadata_mismatch(tmp_path: Path) -> None:
     directory = _package(tmp_path, model_id="super_add")
     metadata_path = directory / "deployment.json"

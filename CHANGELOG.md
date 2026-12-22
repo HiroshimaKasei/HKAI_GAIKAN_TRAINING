@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.1
+
+### Exported models bring their GPU setting and library versions along
+
+- `deployment.json` has a new, optional section `runtime`: the PyTorch precision setting under which the export was checked, and the versions of anomalib, torch, torchvision, timm, numpy and opencv that wrote `model.pt`
+- **fix:** another program that opened an exported SuperADD model on the GPU got scores that differed by 0.0003 from the trainer, three times the allowed difference, because the trainer uses a precision setting the package did not mention. The package loader now applies the recorded setting while the model runs and restores the program's own setting afterwards; the scores are then identical
+- packages exported earlier stay valid and are read as before. Export a model again to give it the record; `model.pt` itself does not change
+- contract version, thresholds, score meaning, preprocessing and the AIGAIKAN target gates are unchanged
+
 ## 0.7.0
 
 ### Camera page: take OK and NG images in the application

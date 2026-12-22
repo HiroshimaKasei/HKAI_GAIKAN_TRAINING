@@ -76,7 +76,7 @@ Primary goals: understandable operator/engineer workflow, reproducible model dev
 
 ## 7. Protected interfaces
 
-`app/core/preprocessing_pipeline.py`, `app/models/preprocessing_config.py`, `app/models/image_preprocessing.py`, `app/core/inspection_region.py`, `app/core/decision_score.py`, `app/core/prediction_contract.py`, `app/core/threshold_contract.py`, `app/core/deployment_package.py`, `app/core/superadd_deployment.py` are deployment-sensitive. Eight preprocessing/decision modules were identical at reviewed commits; treat any edit as cross-repository contract work. See `docs/AIGAIKAN_COMPATIBILITY.md`.
+`app/core/preprocessing_pipeline.py`, `app/models/preprocessing_config.py`, `app/models/image_preprocessing.py`, `app/core/inspection_region.py`, `app/core/decision_score.py`, `app/core/prediction_contract.py`, `app/core/threshold_contract.py`, `app/core/deployment_package.py`, `app/core/deployment_runtime.py`, `app/core/superadd_deployment.py` are deployment-sensitive. Eight preprocessing/decision modules were identical at reviewed commits; treat any edit as cross-repository contract work. See `docs/AIGAIKAN_COMPATIBILITY.md`.
 
 ## 7a. Installation, launcher and self-update
 

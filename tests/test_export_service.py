@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 import torch
 
+from app.core.deployment_runtime import describe_runtime
 from app.core.dataset_manifest import sha256_file
 from app.core.deployment_package import DeploymentPrediction
 from app.core.inspection_region import InspectionRegionProcessor, inspection_region_hash, write_inspection_region
@@ -254,6 +255,7 @@ def test_export_model_builds_validated_efficientad_two_file_package(tmp_path: Pa
     assert deployment["decision"]["comparator"] == ">="
     assert deployment["decision"]["operator_note"] == "inference page adjustment"
     assert deployment["validation"]["status"] == "PASS"
+    assert deployment["runtime"] == describe_runtime()
 
     revised_package = ExportService().create_deployment_policy_revision(
         report.package_directory,
@@ -268,6 +270,8 @@ def test_export_model_builds_validated_efficientad_two_file_package(tmp_path: Pa
     assert revised_deployment["deployment"]["model_sha256"] == deployment["deployment"]["model_sha256"]
     assert revised_deployment["validation"]["decision_threshold"] == deployment["validation"]["decision_threshold"] == 0.05
     assert revised_deployment["model"]["profile"]["preprocessing"] == "anomalib-native"
+    # The same model.pt still needs the libraries it was written with.
+    assert revised_deployment["runtime"] == deployment["runtime"]
 
 
 def test_export_service_allows_an_explicit_per_format_tolerance_override() -> None:

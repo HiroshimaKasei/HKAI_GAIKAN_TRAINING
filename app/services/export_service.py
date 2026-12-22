@@ -29,6 +29,7 @@ from app.core.deployment_package import (
     superadd_memory_bank_metadata,
     validate_deployment_json,
 )
+from app.core.deployment_runtime import RUNTIME_SECTION, describe_runtime
 from app.core.superadd_deployment import SuperADDDeploymentAdapter, SuperADDDeploymentInferencer
 from app.core.training_progress import legacy_training_checkpoint_aliases
 from app.core.model_registry import ModelRegistry, ModelSupportLevel
@@ -185,6 +186,10 @@ class ExportService:
                     model_sha256=sha256_file(staged_model),
                     preprocessing_plan_sha256=resolved_preprocessing_hash(preprocessing_plan),
                 )
+                stage = "record runtime"
+                # After the model was created, which sets the precision for the GPU; the parity
+                # validation below runs the package with exactly this record.
+                runtime = describe_runtime()
                 stage = "write pending deployment metadata"
                 pending_metadata = self._deployment_metadata(
                     run_directory,
@@ -195,6 +200,7 @@ class ExportService:
                     preprocessing_plan,
                     policy,
                     {"status": "PENDING"},
+                    runtime=runtime,
                     superadd_memory_bank=memory_bank,
                 )
                 self._write_deployment_json(staged_package / DEPLOYMENT_METADATA_FILENAME, pending_metadata)
@@ -242,6 +248,7 @@ class ExportService:
                     preprocessing_plan,
                     policy,
                     validation,
+                    runtime=runtime,
                     superadd_memory_bank=memory_bank,
                 )
                 self._write_deployment_json(staged_package / DEPLOYMENT_METADATA_FILENAME, finalized_metadata)
@@ -376,6 +383,7 @@ class ExportService:
         policy: DecisionPolicy,
         validation: Mapping[str, object],
         *,
+        runtime: Mapping[str, object],
         superadd_memory_bank: Mapping[str, object] | None = None,
     ) -> dict[str, object]:
         """Embed all non-tensor state required by the two-file raw-pixel deployment boundary."""
@@ -471,6 +479,7 @@ class ExportService:
                 "operator_note": policy.operator_note,
                 "pixel_operating_point": policy.pixel_operating_point.to_dict(),
             },
+            RUNTIME_SECTION: dict(runtime),
             "validation": dict(validation),
         }
 

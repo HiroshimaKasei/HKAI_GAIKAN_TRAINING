@@ -169,6 +169,23 @@ Category: `UI` (start-up). Preprocessing contract changed: NO. Deployment artifa
 
 Not verified: a slow PC or a hard disk where building the main window alone could exceed the five seconds after which Windows greys a window out; the first start after an installation or update, when Python compiles its cache and imports take longer (the import still runs off the UI thread); a start with the update check enabled was not timed again (that step already ran on a worker thread).
 
+## Recorded evidence for 0.7.1 (2026-12-22, runtime record in exported packages)
+
+Category: `deployment-contract`, additive; approved by the user. Contract version 1 unchanged. Edited protected module: `app/core/deployment_package.py` (validates the optional section, applies the precision around the model call). Score semantics, thresholds, preprocessing, `model.pt` and `app/core/target_compatibility.py` changed: NO.
+
+RTX 5060, PyTorch 2.14.1+cu130, SuperADD Small+ float32, demo run with 13 final-test images. "Fresh program" is a new process that never touched the setting.
+
+| Check | Result |
+| --- | --- |
+| New package in a fresh program | score error 0.0, map error 6.0e-7, 13 of 13 same decision; the program's own setting is back afterwards |
+| Package from 0.7.0 in a fresh program | still loads; score error 3.1e-4, map error 1.3e-3, 13 of 13 same decision |
+| `model.pt` of both exports | same SHA-256 |
+| Reader of the new inspection application (its code of 2026-12-22, read only) | accepts the new package |
+| `tests/test_superadd_two_file_smoke.py` with `SUPERADD_EXPORT_RUN` | 1 passed; it now replays with PyTorch's default setting, as another program would |
+| Whole test suite in parallel groups, timing-sensitive files alone | 629 passed, 7 skipped (the opt-in smoke tests) |
+
+Not verified: EfficientAD (no completed run on this PC); float16; other graphics cards; a package opened with other library versions.
+
 ## Recorded evidence for 0.7.0 (2026-12-22, Camera page and defect masks)
 
 Category: `UI-only` for camera and painter; `training-behavior` for masks given to Anomalib and for the memory of PaDiM (results unchanged, see below); two new packages. Preprocessing contract, thresholds, score semantics and deployment artifacts changed: NO. No protected module was edited.

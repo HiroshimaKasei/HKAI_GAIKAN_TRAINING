@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 import pytest
+import torch
 
 from app.core.deployment_package import DEPLOYMENT_METADATA_FILENAME, DEPLOYMENT_MODEL_FILENAME, DeploymentPackage
 from app.core.model_registry import ModelRegistry, ModelSupportLevel
@@ -36,7 +37,7 @@ class _IntegrationSuperADDRegistry(ModelRegistry):
 
 
 @pytest.mark.anomalib_smoke
-def test_real_superadd_checkpoint_exports_and_reloads_with_trainer_parity(tmp_path: Path, monkeypatch) -> None:
+def test_real_superadd_checkpoint_exports_and_reloads_with_trainer_parity(tmp_path: Path, monkeypatch, request) -> None:
     """Export a real completed SuperADD run without fake models, engine, or inference output."""
     run_value = os.environ.get("SUPERADD_EXPORT_RUN")
     if not run_value:
@@ -76,6 +77,11 @@ def test_real_superadd_checkpoint_exports_and_reloads_with_trainer_parity(tmp_pa
     assert metadata["model"]["export_adapter"] == "superadd_native_v1"
     assert metadata["validation"]["status"] == "PASS"
 
+    # Replay like another program: it does not know the GPU setting the trainer uses, the package brings it.
+    assert metadata["runtime"]["float32_matmul_precision"] in {"highest", "high", "medium"}
+    process_precision = torch.get_float32_matmul_precision()
+    torch.set_float32_matmul_precision("highest")
+    request.addfinalizer(lambda: torch.set_float32_matmul_precision(process_precision))
     # Replay the device actually validated by export; FP32 does not imply CPU parity.
     device = str(metadata["validation"]["validation_device"])
     deployment = DeploymentPackage.load(report.package_directory, device=device)
