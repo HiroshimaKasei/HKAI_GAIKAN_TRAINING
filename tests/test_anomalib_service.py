@@ -21,6 +21,19 @@ from app.services.anomalib_service import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _stand_ins_win_over_a_loaded_anomalib(monkeypatch) -> None:
+    """Let the stand-ins below be used even when another test already loaded the real package.
+
+    ``import anomalib.models as models`` takes the attribute of the loaded parent package first and
+    looks at ``sys.modules``, where the stand-ins are, only when there is none.
+    """
+    package = sys.modules.get("anomalib")
+    for name in ("data", "engine", "models"):
+        if package is not None:
+            monkeypatch.delattr(package, name, raising=False)
+
+
 def test_dinomaly_uses_selected_folders_and_omits_missing_masks(tmp_path: Path, monkeypatch) -> None:
     """Referenced folders must work without requiring a mask directory."""
     folder_calls: dict[str, object] = {}

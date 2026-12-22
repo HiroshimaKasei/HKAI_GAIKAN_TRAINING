@@ -201,6 +201,7 @@ Three GPU-trained runs of the demo project (`"device": "auto"`, synthetic 256x25
 | SuperADD FP16 without a GPU; wrong checkpoint hash | both refused with their existing messages |
 | `python -m pytest -q tests/test_checkpoint_on_cpu.py` | 2 passed; both fail on the code before the fix; needs no GPU |
 | Whole test suite in seven groups, the timing-sensitive files alone | 573 passed, 7 skipped (the opt-in smoke tests) |
+| The same before the merge in four groups, with `tests/test_anomalib_service.py` and `tests/test_checkpoint_on_cpu.py` in one process | first 9 failures in `tests/test_anomalib_service.py`: the new file loads the real Anomalib, which hid the stand-ins of the older tests. A fixture there now makes them independent of what was loaded before; then 573 passed, 7 skipped |
 
 Export without a GPU, not changed: the checkpoint loads, but the SuperADD export stops at its parity check, before and after the fix, because CPU scores are compared with final-test scores made on a GPU and only 0.0001 is allowed; on the GPU the same export passes. The loading step of the EfficientAD export route (`Engine.export`) works without a GPU, shown with the PaDiM run.
 
