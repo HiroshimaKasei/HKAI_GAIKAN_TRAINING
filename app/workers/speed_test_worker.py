@@ -32,7 +32,6 @@ from app.core.speed_test import (
 # Enough different images to be representative, few enough to keep in memory at camera resolution.
 MAXIMUM_IMAGES = 16
 PROGRESS_INTERVAL_SECONDS = 0.5
-NEEDS_A_GPU = "This model was trained on a GPU and cannot be loaded on this PC, because no usable GPU was found."
 
 
 def emit(message: dict[str, object]) -> None:
@@ -137,10 +136,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         run(arguments.run_dir, SpeedTestRequest(arguments.target_fps, arguments.seconds), arguments.output)
     except Exception as exc:  # noqa: BLE001 - reported to the window, which shows the reason
-        message = str(exc) or type(exc).__name__
-        if "Attempting to deserialize object on a CUDA device" in message:
-            message = NEEDS_A_GPU
-        emit({"type": "error", "message": message, "details": traceback.format_exc()})
+        emit({"type": "error", "message": str(exc) or type(exc).__name__, "details": traceback.format_exc()})
         return 1
     return 0
 

@@ -852,7 +852,6 @@ class UiTranslator(QObject):
         "Speed test stopped. Nothing was saved.": "速度テストを中止しました。結果は保存されていません。",
         "The speed test could not be run.": "速度テストを実行できませんでした。",
         "The test images of this run were not found on this PC.": "この実行のテスト画像が、この PC で見つかりませんでした。",
-        "This model was trained on a GPU and cannot be loaded on this PC, because no usable GPU was found.": "このモデルは GPU で学習されています。この PC には使用できる GPU が見つからないため、読み込めません。",
         "This run was made by an old version. Train the model again to test its speed.": "この実行は古いバージョンで作成されました。速度をテストするには、モデルを学習し直してください。",
         "Train a model first. Then its speed can be tested here.": "先にモデルを学習してください。学習後、ここで速度をテストできます。",
         "The folder of this run was not found, so its speed cannot be tested.": "この実行のフォルダーが見つからないため、速度をテストできません。",

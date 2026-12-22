@@ -183,7 +183,28 @@ Development PC: RTX 5060 8 GB (driver 621.47), Ryzen 7 5700X, PyTorch 2.14.1+cu1
 | after the repair | scores of four final-test images equal the stored ones to 3e-5 |
 | Layout with real fonts | 1920x1009, 1600x900 and 1280x760, English and Japanese, dark and light: no horizontal overflow, start button and answer in view without scrolling |
 
-Not verified: the 2 and 10 minute lengths for their full time; camera-sized images (megapixels take longer than 256x256); SuperADD Base, EfficientAD, Dinomaly and AnomalyDINO runs (the score check refuses to give a time if the computation did not fit them); other graphics cards; Windows display scaling on a real screen; the production application, whose own overhead is not measured here. Known limitation, not new: a run trained on a GPU cannot be loaded without a usable GPU, neither for the speed test nor for testing images.
+Not verified: the 2 and 10 minute lengths for their full time; camera-sized images (megapixels take longer than 256x256); SuperADD Base, EfficientAD, Dinomaly and AnomalyDINO runs (the score check refuses to give a time if the computation did not fit them); other graphics cards; Windows display scaling on a real screen; the production application, whose own overhead is not measured here. A run trained on a GPU could not be loaded without one in this version; fixed afterwards, see the next section.
+
+## Recorded evidence after 0.6.0 (2026-12-22, GPU-trained runs on a PC without a GPU)
+
+Category: `inference fix` (where a checkpoint's tensors are restored). Preprocessing contract changed: NO. Deployment artifact changed: NO. No protected module was edited; the checkpoint hash check and weights-only loading are unchanged.
+
+Three GPU-trained runs of the demo project (`"device": "auto"`, synthetic 256x256 images), each on five images, on the development PC (RTX 5060). "Without a GPU" means the GPU was hidden with `CUDA_VISIBLE_DEVICES=-1`.
+
+| Check | Result |
+| --- | --- |
+| `python -m app.workers.inference_worker` without a GPU, before the fix | PaDiM, PatchCore and SuperADD Small+ (FP32) all stop with "Attempting to deserialize object on a CUDA device" |
+| the same after the fix | all three complete; largest score difference from the GPU: PaDiM 0.00061, PatchCore 0.00043, SuperADD 0.00005; same decisions |
+| on the GPU, before and after the fix | scores and anomaly maps identical (difference 0) |
+| Speed test without a GPU | completes for all three; the timed computation reproduces the reference score |
+| Reevaluation on new folders without a GPU | PaDiM and PatchCore complete and write a revision |
+| SuperADD FP16 without a GPU; wrong checkpoint hash | both refused with their existing messages |
+| `python -m pytest -q tests/test_checkpoint_on_cpu.py` | 2 passed; both fail on the code before the fix; needs no GPU |
+| Whole test suite in seven groups, the timing-sensitive files alone | 573 passed, 7 skipped (the opt-in smoke tests) |
+
+Export without a GPU, not changed: the checkpoint loads, but the SuperADD export stops at its parity check, before and after the fix, because CPU scores are compared with final-test scores made on a GPU and only 0.0001 is allowed; on the GPU the same export passes. The loading step of the EfficientAD export route (`Engine.export`) works without a GPU, shown with the PaDiM run.
+
+Not verified: a PC that really has no NVIDIA GPU, or the CPU build of PyTorch; EfficientAD, Dinomaly, AnomalyDINO and SuperSimpleNet runs; a GPU that is present but not supported by the installed build. A run trained with **GPU** selected still refuses a PC without one.
 
 ## Recorded evidence for 0.5.0 (2026-12-21, Check Images on the Results page)
 

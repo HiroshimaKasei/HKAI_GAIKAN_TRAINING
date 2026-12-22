@@ -295,6 +295,23 @@ def test_dinomaly_preserves_native_trainer_arguments_except_max_steps(tmp_path: 
     assert seeds == [17]
 
 
+class _FakeCheckpointIO:
+    """Record how the Engine's checkpoint loader is asked to read a file."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[object, object, object]] = []
+
+    def load_checkpoint(self, path, map_location=None, weights_only=True) -> dict[str, object]:
+        self.calls.append((path, map_location, weights_only))
+        return {}
+
+
+def _install_fake_checkpoint_io(monkeypatch) -> None:
+    plugins = ModuleType("anomalib.engine.plugins")
+    plugins.AnomalibCheckpointIO = _FakeCheckpointIO
+    monkeypatch.setitem(sys.modules, "anomalib.engine.plugins", plugins)
+
+
 def test_inference_components_disable_console_progress(tmp_path: Path, monkeypatch) -> None:
     class FakeEngine:
         def __init__(self, **kwargs) -> None:
@@ -310,18 +327,48 @@ def test_inference_components_disable_console_progress(tmp_path: Path, monkeypat
     anomalib_models.Patchcore = FakePatchcore
     monkeypatch.setitem(sys.modules, "anomalib.engine", anomalib_engine)
     monkeypatch.setitem(sys.modules, "anomalib.models", anomalib_models)
+    _install_fake_checkpoint_io(monkeypatch)
 
     components = AnomalibService().create_inference_components(
         TrainingConfig(model_name="patchcore", device=DeviceMode.CPU),
         tmp_path / "inference",
     )
 
-    assert components["engine"].kwargs == {
+    kwargs = dict(components["engine"].kwargs)
+    (checkpoint_io,) = kwargs.pop("plugins")
+    assert isinstance(checkpoint_io, _FakeCheckpointIO)
+    assert kwargs == {
         "accelerator": "cpu",
         "devices": 1,
         "default_root_dir": str(tmp_path / "inference"),
         "enable_progress_bar": False,
     }
+
+
+def test_only_the_cpu_changes_where_checkpoint_tensors_are_restored(tmp_path: Path, monkeypatch) -> None:
+    """A GPU keeps Anomalib's own loader; the CPU loader changes the device and nothing else."""
+    class FakeEngine:
+        def __init__(self, **kwargs) -> None:
+            self.kwargs = kwargs
+
+    anomalib_engine = ModuleType("anomalib.engine")
+    anomalib_engine.Engine = FakeEngine
+    monkeypatch.setitem(sys.modules, "anomalib.engine", anomalib_engine)
+    _install_fake_checkpoint_io(monkeypatch)
+    service = AnomalibService()
+    monkeypatch.setattr(service, "_create_model", lambda *_args: object())
+    monkeypatch.setattr(service, "_configure_gpu_precision", lambda: None)
+
+    monkeypatch.setattr(service, "resolve_device", lambda _requested: "gpu")
+    components = service.create_inference_components(TrainingConfig(model_name="padim"), tmp_path)
+    assert "plugins" not in components["engine"].kwargs
+
+    monkeypatch.setattr(service, "resolve_device", lambda _requested: "cpu")
+    components = service.create_inference_components(TrainingConfig(model_name="padim"), tmp_path)
+    (checkpoint_io,) = components["engine"].kwargs["plugins"]
+    checkpoint_io.load_checkpoint("model.ckpt")
+    checkpoint_io.load_checkpoint("model.ckpt", weights_only=None)
+    assert checkpoint_io.calls == [("model.ckpt", "cpu", True), ("model.ckpt", "cpu", None)]
 
 
 def test_inference_components_preserve_prediction_callbacks(tmp_path: Path, monkeypatch) -> None:
@@ -339,6 +386,7 @@ def test_inference_components_preserve_prediction_callbacks(tmp_path: Path, monk
     anomalib_models.Patchcore = FakePatchcore
     monkeypatch.setitem(sys.modules, "anomalib.engine", anomalib_engine)
     monkeypatch.setitem(sys.modules, "anomalib.models", anomalib_models)
+    _install_fake_checkpoint_io(monkeypatch)
     callback = object()
 
     components = AnomalibService().create_inference_components(

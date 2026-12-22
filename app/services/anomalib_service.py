@@ -314,6 +314,8 @@ class AnomalibService:
         }
         if callbacks is not None:
             engine_kwargs["callbacks"] = callbacks
+        if device == "cpu":
+            engine_kwargs["plugins"] = [self._cpu_checkpoint_io()]
         engine = Engine(
             **engine_kwargs,
         )
@@ -324,6 +326,23 @@ class AnomalibService:
             "device": device,
             "device_note": self._device_note(config.device, device),
         }
+
+    @staticmethod
+    def _cpu_checkpoint_io() -> Any:
+        """Create Anomalib's checkpoint loader with every tensor restored on the CPU.
+
+        A checkpoint remembers the device its tensors were on. Anomalib's own loader keeps that
+        device, so a run trained on a GPU could not be opened on a PC without one. Only the target
+        device is set here: the allowlist and the weights-only setting stay Anomalib's, and the
+        Engine recognizes the subclass and still adds the model's own safe types to it.
+        """
+        from anomalib.engine.plugins import AnomalibCheckpointIO
+
+        class CpuCheckpointIO(AnomalibCheckpointIO):
+            def load_checkpoint(self, path: Any, map_location: Any = None, weights_only: bool = True) -> dict[str, Any]:
+                return super().load_checkpoint(path, map_location=map_location or "cpu", weights_only=weights_only)
+
+        return CpuCheckpointIO()
 
     @staticmethod
     def _configure_gpu_precision() -> None:

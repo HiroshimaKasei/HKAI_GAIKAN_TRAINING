@@ -515,7 +515,7 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 </ul>
 <p>一覧は、プロジェクトフォルダー（<code>Documents\AnomalibProjects</code>）と、ほかの場所から開いたプロジェクトから作成されます。後者は、Windows ユーザーごとに <code>%LOCALAPPDATA%\AnomalibTrainer\recent_projects.json</code> に記憶されます。一覧の作成では各 <code>project.json</code> を読み取るだけで、プロジェクトを変更することはありません。</p>
 <h2 id="ja-cpu-と-gpu-の選択および対応グラフィックカード">CPU と GPU の選択および対応グラフィックカード</h2>
-<p>学習は、NVIDIA GPU または CPU で実行できます。ホーム画面の <strong>実行デバイス</strong>（かんたんモード）、または学習設定ページの <strong>デバイス</strong>（詳細モード）で選びます。どちらも同じプロジェクト設定を変更します。学習ページには、その実行が実際に使用しているプロセッサーが表示されます。画像のテスト（結果ページの <strong>画像で確認</strong> または推論ページ）には、学習済みの実行とともに保存されたデバイス設定が使用されます。</p>
+<p>学習は、NVIDIA GPU または CPU で実行できます。ホーム画面の <strong>実行デバイス</strong>（かんたんモード）、または学習設定ページの <strong>デバイス</strong>（詳細モード）で選びます。どちらも同じプロジェクト設定を変更します。学習ページには、その実行が実際に使用しているプロセッサーが表示されます。画像のテスト（結果ページの <strong>画像で確認</strong> または推論ページ）には、学習済みの実行とともに保存されたデバイス設定が使用されます。GPU のある PC で <strong>自動</strong> を選んで学習した実行は、使用できる GPU がない PC でもテストできます。その場合は CPU で処理するため時間がかかり、スコアが GPU での結果とわずかに異なることがあります。<strong>GPU</strong> を選んで学習した実行と、FP16 精度の SuperADD の実行は、テストにも GPU が必要です。</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -757,7 +757,7 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <li><strong>安定して出せる最高速度（目安）</strong> – 時間に 20 % の余裕を残して、この PC が維持できると見込まれる速度です。テストごとに少し変わります。使う速度は、その速度でテストして確認してください。</li>
 <li><strong>画像ごとの判定時間</strong> – 棒 1 本が画像 1 枚です（枚数が多い場合は短い区間ごとにまとめ、最も遅い画像を示します）。破線は使える時間、赤い棒は遅れまたはスキップです。</li>
 </ul>
-<p>カメラの露光、画像の転送、PLC、ファイル保存の時間は含みません。本番アプリケーションにも独自の処理時間があるため、その分の余裕を見込んでください。テストの前に、ほかのプログラムを閉じてください。最新の結果は実行とともに <code>benchmarks</code> フォルダーに保存され、実行を開くと、測定したプロセッサーと日時とともに再び表示されます。別のグラフィックカードで測定した結果には、その旨が表示されます。GPU を同時に使うと時間が正しく測れないため、学習、画像のテスト、速度テストは同時に実行できません。GPU で学習したモデルは、使用できる GPU がない PC では読み込めないため、速度をテストできません。</p>
+<p>カメラの露光、画像の転送、PLC、ファイル保存の時間は含みません。本番アプリケーションにも独自の処理時間があるため、その分の余裕を見込んでください。テストの前に、ほかのプログラムを閉じてください。最新の結果は実行とともに <code>benchmarks</code> フォルダーに保存され、実行を開くと、測定したプロセッサーと日時とともに再び表示されます。別のグラフィックカードで測定した結果には、その旨が表示されます。GPU を同時に使うと時間が正しく測れないため、学習、画像のテスト、速度テストは同時に実行できません。使用できる GPU がない PC では、CPU での速度を測定します。GPU のある PC で <strong>自動</strong> を選んで学習したモデルも同じです。</p>
 <h2 id="ja-画像エクスプローラー">画像エクスプローラー</h2>
 <p><strong>画像エクスプローラー</strong> ページは、開いているプロジェクトのすべての画像をサムネイルで表示します。</p>
 <figure><img src="images/ja/explorer.png" alt="画像エクスプローラー: OK/NG バッジ付きのサムネイルと、オーバーレイ表示の選択画像" width="1600" height="900" tabindex="0" title="クリックで拡大"><figcaption>画像エクスプローラー: OK/NG バッジ付きのサムネイルと、オーバーレイ表示の選択画像</figcaption></figure>
@@ -1314,7 +1314,7 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 </ul>
 <p>The list is built from the projects folder (<code>Documents\AnomalibProjects</code>) plus the projects opened from other locations, which are remembered per Windows user in <code>%LOCALAPPDATA%\AnomalibTrainer\recent_projects.json</code>. Listing projects only reads each <code>project.json</code>; it never changes a project.</p>
 <h2 id="en-cpu-or-gpu-and-supported-graphics-cards">CPU or GPU, and supported graphics cards</h2>
-<p>Training can run on an NVIDIA GPU or on the CPU. Choose it with <strong>Run on</strong> on the Home page (Simple mode) or <strong>Device</strong> on the Training Configuration page (Advanced mode); both edit the same project setting. The Training page shows the processor the run actually uses. Testing images (with <strong>Check Images</strong> on the Results page or on the Inference page) uses the device setting stored with the trained run.</p>
+<p>Training can run on an NVIDIA GPU or on the CPU. Choose it with <strong>Run on</strong> on the Home page (Simple mode) or <strong>Device</strong> on the Training Configuration page (Advanced mode); both edit the same project setting. The Training page shows the processor the run actually uses. Testing images (with <strong>Check Images</strong> on the Results page or on the Inference page) uses the device setting stored with the trained run. A run trained with <strong>Automatic</strong> on a PC with a GPU can also be tested on a PC without a usable GPU: the CPU does the work, more slowly, and the scores can differ slightly from those on the GPU. A run trained with <strong>GPU</strong> selected, or a SuperADD run with FP16 precision, needs a GPU for testing too.</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -1556,7 +1556,7 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 <li><strong>Highest steady speed (estimate)</strong> – what this PC can probably keep with 20 % of the time to spare. It changes a little from test to test; confirm a speed by testing at it.</li>
 <li><strong>Time needed for each image</strong> – one bar per image (or per short stretch, showing its slowest image). The dashed line is the time available; red bars are late or skipped images.</li>
 </ul>
-<p>Camera exposure, image transfer, PLC and saving files are not included, and the production application has its own overhead: plan a reserve for them. Close other programs before testing. The newest result is stored with the run (<code>benchmarks</code> folder) and shown again when the run is opened, with the processor and date it was measured with; a result from another graphics card is marked. Training, testing images and the speed test exclude each other, because sharing the GPU would make the times wrong. A model trained on a GPU cannot be loaded on a PC without a usable GPU, so its speed cannot be tested there.</p>
+<p>Camera exposure, image transfer, PLC and saving files are not included, and the production application has its own overhead: plan a reserve for them. Close other programs before testing. The newest result is stored with the run (<code>benchmarks</code> folder) and shown again when the run is opened, with the processor and date it was measured with; a result from another graphics card is marked. Training, testing images and the speed test exclude each other, because sharing the GPU would make the times wrong. On a PC without a usable GPU the test measures the speed of the CPU, also for a model that was trained on a GPU with <strong>Automatic</strong>.</p>
 <h2 id="en-image-explorer">Image Explorer</h2>
 <p>The <strong>Image Explorer</strong> page shows every image of the open project as a thumbnail.</p>
 <figure><img src="images/en/explorer.png" alt="Image Explorer: thumbnails with OK/NG badges and the selected image as an overlay" width="1600" height="900" tabindex="0" title="Click to enlarge"><figcaption>Image Explorer: thumbnails with OK/NG badges and the selected image as an overlay</figcaption></figure>

@@ -182,7 +182,7 @@ The list is built from the projects folder (`Documents\AnomalibProjects`) plus t
 
 ## CPU or GPU, and supported graphics cards
 
-Training can run on an NVIDIA GPU or on the CPU. Choose it with **Run on** on the Home page (Simple mode) or **Device** on the Training Configuration page (Advanced mode); both edit the same project setting. The Training page shows the processor the run actually uses. Testing images (with **Check Images** on the Results page or on the Inference page) uses the device setting stored with the trained run.
+Training can run on an NVIDIA GPU or on the CPU. Choose it with **Run on** on the Home page (Simple mode) or **Device** on the Training Configuration page (Advanced mode); both edit the same project setting. The Training page shows the processor the run actually uses. Testing images (with **Check Images** on the Results page or on the Inference page) uses the device setting stored with the trained run. A run trained with **Automatic** on a PC with a GPU can also be tested on a PC without a usable GPU: the CPU does the work, more slowly, and the scores can differ slightly from those on the GPU. A run trained with **GPU** selected, or a SuperADD run with FP16 precision, needs a GPU for testing too.
 
 | Graphics card | PyTorch build installed by `scripts\setup.ps1` | NVIDIA driver needed |
 | --- | --- | --- |
@@ -384,7 +384,7 @@ The **Speed Test** tab of the Results page answers one question: is this model f
 - **Highest steady speed (estimate)** – what this PC can probably keep with 20 % of the time to spare. It changes a little from test to test; confirm a speed by testing at it.
 - **Time needed for each image** – one bar per image (or per short stretch, showing its slowest image). The dashed line is the time available; red bars are late or skipped images.
 
-Camera exposure, image transfer, PLC and saving files are not included, and the production application has its own overhead: plan a reserve for them. Close other programs before testing. The newest result is stored with the run (`benchmarks` folder) and shown again when the run is opened, with the processor and date it was measured with; a result from another graphics card is marked. Training, testing images and the speed test exclude each other, because sharing the GPU would make the times wrong. A model trained on a GPU cannot be loaded on a PC without a usable GPU, so its speed cannot be tested there.
+Camera exposure, image transfer, PLC and saving files are not included, and the production application has its own overhead: plan a reserve for them. Close other programs before testing. The newest result is stored with the run (`benchmarks` folder) and shown again when the run is opened, with the processor and date it was measured with; a result from another graphics card is marked. Training, testing images and the speed test exclude each other, because sharing the GPU would make the times wrong. On a PC without a usable GPU the test measures the speed of the CPU, also for a model that was trained on a GPU with **Automatic**.
 
 ## Image Explorer
 

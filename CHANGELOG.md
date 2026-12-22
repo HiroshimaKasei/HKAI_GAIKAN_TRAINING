@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Models trained on a GPU open on a PC without one
+
+- **fix:** a run trained on an NVIDIA GPU with **Automatic** could not be opened on a PC without a usable GPU ("Attempting to deserialize object on a CUDA device..."). Anomalib's checkpoint loader puts every tensor back on the device it was saved from; when the run is opened on the CPU, the tensors are now restored there. This covers testing images (Results and Inference pages), the speed test and reevaluating a run on new images
+- unchanged: scores on the GPU, thresholds, the SHA-256 check of the checkpoint and safe (weights-only) loading
+- scores on the CPU can differ slightly from those on the GPU: at most 0.0006 for the PaDiM, PatchCore and SuperADD runs of the demo project, with the same decisions
+- still needs a GPU: a run trained with **GPU** selected, and SuperADD with FP16 precision. Exporting a SuperADD run that was scored on a GPU can still fail without one (as before): the model loads, but the export check allows a score difference of only 0.0001
+
 ## 0.6.0
 
 ### Speed Test: is the model fast enough on this PC, and does it stay fast enough?
@@ -15,9 +24,9 @@
 - the **Benchmark** tab of the Inference page (Advanced mode) stopped with an error since the update to Anomalib 2.9.1 (0.2.0): it ran the model's preprocessing and normalization twice. It now uses the same one-frame computation as the speed test and reproduces the stored scores. It also uses the same GPU setting as training and inference; without it its times were about 20 % too long
 - **Compare Models** says that its inspection time per image is a rough value that includes loading and saving files (104 ms for a model that needs 42 ms), and where to get the exact one
 
-### Known limitation (not new)
+### Known limitation (not new; fixed after 0.6.0, see above)
 
-- a model trained on a GPU cannot be loaded on a PC without a usable GPU. This concerns testing images as well; the speed test now says so in plain words
+- a model trained on a GPU could not be loaded on a PC without a usable GPU. This concerned testing images as well
 
 ## 0.5.0
 
