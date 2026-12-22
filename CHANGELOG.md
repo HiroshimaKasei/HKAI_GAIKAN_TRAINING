@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.2
+
+### timm has a fixed version
+
+- `timm==1.0.32` is now part of the fixed packages. Exported models refer to classes of timm, but Anomalib asks for it without a version, so PCs installed on different days could have different ones and export models that do not fit the inspection application. 1.0.32 is the version used on the development PC so far; the inspection application fixes the same one
+- a PC set up with the installer checks its packages once at the next start and changes timm if it has another version. Trained models, scores and settings are not touched
+- a test makes sure that every library an exported model depends on has a fixed version in all installation variants
+
 ## 0.7.1
 
 ### Exported models bring their GPU setting and library versions along

@@ -108,7 +108,7 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <header class="top">
   <img src="images/logo.png" alt="">
   <span class="name">AIGAIKAN Trainer</span>
-  <span class="sub"><span data-l="ja" lang="ja">操作マニュアル</span><span data-l="en" lang="en">User manual</span> &nbsp;v0.7.1</span>
+  <span class="sub"><span data-l="ja" lang="ja">操作マニュアル</span><span data-l="en" lang="en">User manual</span> &nbsp;v0.7.2</span>
   <span class="spacer"></span>
   <span class="switch" role="group" aria-label="言語 / Language"><button type="button" data-set-lang="ja" lang="ja">日本語</button><button type="button" data-set-lang="en" lang="en">English</button></span>
   <button type="button" class="theme" id="theme" title="明るい表示 / 暗い表示を切り替える / Switch between light and dark display" aria-label="明るい表示 / 暗い表示を切り替える / Switch between light and dark display">◐</button>
@@ -292,6 +292,10 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <tr>
 <td>torch / torchvision</td>
 <td>2.14.1 / 0.29.1（CUDA 13.0、CUDA 12.6 または CPU ビルド）</td>
+</tr>
+<tr>
+<td>timm</td>
+<td>1.0.32（出力したモデルが依存）</td>
 </tr>
 <tr>
 <td>PySide6</td>
@@ -1162,6 +1166,10 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 <tr>
 <td>torch / torchvision</td>
 <td>2.14.1 / 0.29.1 (CUDA 13.0, CUDA 12.6 or CPU build)</td>
+</tr>
+<tr>
+<td>timm</td>
+<td>1.0.32 (exported models depend on it)</td>
 </tr>
 <tr>
 <td>PySide6</td>

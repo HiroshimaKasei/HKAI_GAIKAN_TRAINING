@@ -65,6 +65,7 @@ Pinned runtime, as installed by `requirements/`:
 | --- | --- |
 | anomalib | 2.9.1 (the newest release on PyPI when 0.3.0 was prepared, 2026-12-15) |
 | torch / torchvision | 2.14.1 / 0.29.1 (CUDA 13.0, CUDA 12.6 or CPU build) |
+| timm | 1.0.32 (exported models depend on it) |
 | PySide6 | 6.7.2 |
 | numpy / pandas / Pillow | 2.4.6 / 3.1.2 / 13.0.0 |
 | opencv-python-headless | 5.1.0.95 |

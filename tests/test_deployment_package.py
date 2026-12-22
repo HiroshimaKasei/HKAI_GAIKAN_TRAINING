@@ -413,6 +413,32 @@ def test_runtime_record_names_what_is_installed(monkeypatch) -> None:
         deployment_runtime.describe_runtime()
 
 
+def _pinned_versions(path: Path) -> dict[str, str]:
+    """Read ``name==version`` lines, following ``-r other.txt``."""
+    pinned: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line.startswith("-r "):
+            pinned |= _pinned_versions(path.parent / line.removeprefix("-r ").strip())
+        elif "==" in line:
+            name, _separator, version = line.partition("==")
+            pinned[name.strip().casefold()] = version.strip()
+    return pinned
+
+
+@pytest.mark.parametrize("name", ["cuda.txt", "cuda-legacy.txt", "cpu.txt", "cuda-blackwell.txt"])
+def test_every_library_an_exported_model_needs_has_a_fixed_version(name: str) -> None:
+    """Anomalib asks for timm without a version: PCs installed on different days got different ones."""
+    from app.core.deployment_runtime import LIBRARIES
+
+    requirements = Path(__file__).resolve().parents[1] / "requirements"
+    pinned = _pinned_versions(requirements / name)
+    assert not [distribution for distribution in LIBRARIES.values() if distribution not in pinned]
+    # The builds differ ("+cu130", "+cpu"), the versions must not.
+    reference = _pinned_versions(requirements / "cuda.txt")
+    assert {key: pinned[key].split("+")[0] for key in LIBRARIES.values()} == {key: reference[key].split("+")[0] for key in LIBRARIES.values()}
+
+
 def test_two_file_package_rejects_superadd_memory_bank_metadata_mismatch(tmp_path: Path) -> None:
     directory = _package(tmp_path, model_id="super_add")
     metadata_path = directory / "deployment.json"

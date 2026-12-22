@@ -65,6 +65,7 @@ AIGAIKAN Trainer は、検査画像から Anomalib を使って再現可能な�
 | --- | --- |
 | anomalib | 2.9.1（0.3.0 を準備した 2026-12-15 時点で PyPI の最新リリース） |
 | torch / torchvision | 2.14.1 / 0.29.1（CUDA 13.0、CUDA 12.6 または CPU ビルド） |
+| timm | 1.0.32（出力したモデルが依存） |
 | PySide6 | 6.7.2 |
 | numpy / pandas / Pillow | 2.4.6 / 3.1.2 / 13.0.0 |
 | opencv-python-headless | 5.1.0.95 |

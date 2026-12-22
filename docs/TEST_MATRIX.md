@@ -169,6 +169,18 @@ Category: `UI` (start-up). Preprocessing contract changed: NO. Deployment artifa
 
 Not verified: a slow PC or a hard disk where building the main window alone could exceed the five seconds after which Windows greys a window out; the first start after an installation or update, when Python compiles its cache and imports take longer (the import still runs off the UI thread); a start with the update check enabled was not timed again (that step already ran on a worker thread).
 
+## Recorded evidence for 0.7.2 (2026-12-22, fixed version of timm)
+
+Category: `dependency`. No application code changed; the development PC already had timm 1.0.32, so all earlier evidence was made with it.
+
+| Check | Result |
+| --- | --- |
+| `test_every_library_an_exported_model_needs_has_a_fixed_version` | fails for all four requirement files without the fix, passes with it |
+| `pip install --dry-run` for `cuda.txt`, `cpu.txt`, `cuda-legacy.txt` | no conflict; `cuda.txt` is already satisfied, the others would only change torch and torchvision |
+| Whole test suite in parallel groups, timing-sensitive files alone | 633 passed, 7 skipped (the opt-in smoke tests) |
+
+Not verified: the package update on another PC; a PC that has a different timm version now.
+
 ## Recorded evidence for 0.7.1 (2026-12-22, runtime record in exported packages)
 
 Category: `deployment-contract`, additive; approved by the user. Contract version 1 unchanged. Edited protected module: `app/core/deployment_package.py` (validates the optional section, applies the precision around the model call). Score semantics, thresholds, preprocessing, `model.pt` and `app/core/target_compatibility.py` changed: NO.
