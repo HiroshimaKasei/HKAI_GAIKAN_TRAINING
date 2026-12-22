@@ -362,6 +362,30 @@ AUROC and F1 are supplementary ranking metrics. An escaped NG is always treated 
 
 New images have no ground truth, so only the model's decision is shown, never right or wrong. They are judged with the model, threshold, inspection region and preprocessing of the displayed run, and the results are saved in the run folder under `inference\YYYY-MM-DD_hh-mm-ss`, as a test on the Inference page is. They stay in the list until another run is displayed. A test is refused while a model is being trained, when the inspection region was changed after training, or when the run folder is incomplete; the reason is shown under the buttons. Starting a training run stops a running test. The Inference page is still there for exporting test results (CSV, NG images), the threshold preview and the benchmark.
 
+### Testing the speed on this PC
+
+The **Speed Test** tab of the Results page answers one question: is this model fast enough on this PC? It uses the displayed run, its final-test images and the processor the run is set to, so there is nothing else to select.
+
+1. Enter the **Target speed**: how many images per second your line needs. The text beside it shows how much time that leaves for one image (10 FPS = 100 ms).
+2. Choose the **Test length**. 30 seconds answer the question; 2 or 10 minutes also show whether the PC stays fast when it gets warm or other programs run.
+3. Click **Start Speed Test**. The test first measures the time per image without pauses, then hands over images at the target speed, one at a time as a camera does, and counts how many are judged before the next one arrives.
+
+![Speed Test: the answer, four numbers and the time needed for each image](docs/images/en/speed_test.png)
+
+| Answer | Meaning | What to do |
+| --- | --- | --- |
+| Fast enough | every image was judged in time, with at least 20 % of the time to spare | nothing |
+| Just fast enough | every image was judged in time, but with almost no reserve | use the lower speed the answer names, or a faster model |
+| Not steady | a few images (up to 5 %) were late or skipped | close other programs and test again; a line must not lose images |
+| Too slow | the model cannot keep this speed | use the speed the answer names, or try a faster model on [Compare Models](#comparing-models) |
+
+- **Time per image (typical)** and **Slowest image** – how long the model worked on one image, from the image in memory to the decision.
+- **Judged in time** – images finished before the next one arrived. An image is late when it was not, and skipped when newer images were already waiting.
+- **Highest steady speed (estimate)** – what this PC can probably keep with 20 % of the time to spare. It changes a little from test to test; confirm a speed by testing at it.
+- **Time needed for each image** – one bar per image (or per short stretch, showing its slowest image). The dashed line is the time available; red bars are late or skipped images.
+
+Camera exposure, image transfer, PLC and saving files are not included, and the production application has its own overhead: plan a reserve for them. Close other programs before testing. The newest result is stored with the run (`benchmarks` folder) and shown again when the run is opened, with the processor and date it was measured with; a result from another graphics card is marked. Training, testing images and the speed test exclude each other, because sharing the GPU would make the times wrong. A model trained on a GPU cannot be loaded on a PC without a usable GPU, so its speed cannot be tested there.
+
 ## Image Explorer
 
 The **Image Explorer** page shows every image of the open project as a thumbnail.
@@ -393,7 +417,7 @@ The **Compare Models** page answers "which model works best on my parts?".
 | EfficientAD | trained over many epochs: much slower; downloads reference data the first time |
 | Dinomaly (DINOv2) | thousands of training steps: expect a long run |
 
-2. **Compare Results** – the ticked runs (by default the newest run of each model) are drawn as four bar charts: defects detected, false alarms on good images, training time and inspection time per image. Below the charts every completed run of the project is listed with its defects detected, false alarms, AUROC, training time, inspection time and verdict; tick or untick a row to change what is compared.
+2. **Compare Results** – the ticked runs (by default the newest run of each model) are drawn as four bar charts: defects detected, false alarms on good images, training time and inspection time per image. Below the charts every completed run of the project is listed with its defects detected, false alarms, AUROC, training time, inspection time and verdict; tick or untick a row to change what is compared. The inspection time shown here is a rough value from the final test that includes loading and saving files; the exact time comes from the [Speed Test](#testing-the-speed-on-this-pc).
 
 A banner states whether the comparison is fair: the ticked runs must have used the same images, the same split, the same inspection region and the same project preprocessing settings (compared through the hashes stored with each run). Runs that differ are still shown, with a warning. A value that was not measured (for example defect detection without defect images) is shown as **Not measured**, never as zero.
 
@@ -520,6 +544,8 @@ The existing temporary-PNG trainer inference path remains available for compatib
 
 ## Industrial checkpoint benchmark
 
+This is a tool for engineers who need the time of every processing step of a SuperADD model. To find out whether a model is fast enough for a line, use [Speed Test](#testing-the-speed-on-this-pc) on the Results page; it works for every model.
+
 The **Industrial Inference Benchmark** section on the Inference page launches a separate process, so the GUI remains responsive. It loads a completed SuperADD checkpoint once, keeps it resident, uses `model.eval()` and eager `torch.inference_mode()`, and measures batch size one. This is a checkpoint benchmark only, **not** a validated deployment export and it does not change any export-support status.
 
 `camera-equivalent` preloads sorted source images as RGB `uint8` arrays before warmup. It measures from an available camera frame in RAM and explicitly excludes file decode, camera exposure/transport, PLC, and actuator latency. `file-end-to-end` decodes each source once per measured frame, reports decode separately, and includes it in file-source end-to-end latency. Neither mode saves PNGs, masks, heatmaps, overlays, NPZ files, or CSV rows in its timed production path.
@@ -630,6 +656,7 @@ The **Run on** card on the Home page states the reason. The usual ones:
 - `app/core/result_charts.py` and `app/ui/charts.py`: the numbers behind the result graphs and the chart widgets
 - `app/core/image_explorer.py` and `app/ui/pages/explorer_page.py`: the Image Explorer
 - `app/core/result_viewer.py` and `app/ui/result_viewer.py`: Check Images on the Results page; `MainWindow` runs the model for it with its own `InferenceController`
+- `app/core/speed_test.py`, `app/core/frame_inference.py`, `app/workers/speed_test_worker.py` and `app/ui/speed_test_panel.py`: Speed Test on the Results page (rules and clock, judging one frame in memory, the worker process, the tab)
 - `app/core/model_comparison.py` and `app/ui/pages/compare_page.py`: the model list, fairness check and page for comparing models
 
 See `docs/ARCHITECTURE_MAP.md` for the full module map.

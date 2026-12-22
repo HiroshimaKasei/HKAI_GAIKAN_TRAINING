@@ -108,7 +108,7 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <header class="top">
   <img src="images/logo.png" alt="">
   <span class="name">AIGAIKAN Trainer</span>
-  <span class="sub"><span data-l="ja" lang="ja">操作マニュアル</span><span data-l="en" lang="en">User manual</span> &nbsp;v0.5.0</span>
+  <span class="sub"><span data-l="ja" lang="ja">操作マニュアル</span><span data-l="en" lang="en">User manual</span> &nbsp;v0.6.0</span>
   <span class="spacer"></span>
   <span class="switch" role="group" aria-label="言語 / Language"><button type="button" data-set-lang="ja" lang="ja">日本語</button><button type="button" data-set-lang="en" lang="en">English</button></span>
   <button type="button" class="theme" id="theme" title="明るい表示 / 暗い表示を切り替える / Switch between light and dark display" aria-label="明るい表示 / 暗い表示を切り替える / Switch between light and dark display">◐</button>
@@ -134,6 +134,7 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <li class="level-3"><a href="#ja-superadd-のバックボーンと精度">SuperADD のバックボーンと精度</a></li>
 <li class="level-2"><a href="#ja-結果の見方">結果の見方</a></li>
 <li class="level-3"><a href="#ja-画像での確認と新しい画像のテスト">画像での確認と新しい画像のテスト</a></li>
+<li class="level-3"><a href="#ja-この-pc-での速度のテスト">この PC での速度のテスト</a></li>
 <li class="level-2"><a href="#ja-画像エクスプローラー">画像エクスプローラー</a></li>
 <li class="level-2"><a href="#ja-モデルの比較">モデルの比較</a></li>
 <li class="level-2"><a href="#ja-モデルの出力">モデルの出力</a></li>
@@ -175,6 +176,7 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <li class="level-3"><a href="#en-superadd-backbones-and-precision">SuperADD backbones and precision</a></li>
 <li class="level-2"><a href="#en-reading-the-results">Reading the results</a></li>
 <li class="level-3"><a href="#en-checking-images-and-testing-new-ones">Checking images and testing new ones</a></li>
+<li class="level-3"><a href="#en-testing-the-speed-on-this-pc">Testing the speed on this PC</a></li>
 <li class="level-2"><a href="#en-image-explorer">Image Explorer</a></li>
 <li class="level-2"><a href="#en-comparing-models">Comparing models</a></li>
 <li class="level-2"><a href="#en-model-export">Model export</a></li>
@@ -710,6 +712,52 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 </ul>
 <figure><img src="images/ja/viewer.png" alt="新しい画像のフォルダーをテストした後の画像で確認" width="522" height="752" tabindex="0" title="クリックで拡大"><figcaption>新しい画像のフォルダーをテストした後の画像で確認</figcaption></figure>
 <p>新しい画像には正解ラベルがないため、表示されるのはモデルの判定だけで、正誤は表示されません。判定には、表示中の実行のモデル、しきい値、検査領域、前処理が使われ、結果は推論ページでのテストと同じく、実行フォルダーの <code>inference\YYYY-MM-DD_hh-mm-ss</code> に保存されます。新しい画像は、別の実行が表示されるまで一覧に残ります。モデルの学習中、学習後に検査領域を変更した場合、実行フォルダーが不完全な場合は、テストを開始できません。その理由はボタンの下に表示されます。学習を開始すると、実行中のテストは中止されます。推論ページは、テスト結果の出力（CSV、NG 画像）、しきい値のプレビュー、ベンチマークのために引き続き使えます。</p>
+<h3 id="ja-この-pc-での速度のテスト">この PC での速度のテスト</h3>
+<p>結果ページの <strong>速度テスト</strong> タブは、「このモデルは、この PC で十分な速さか」という 1 つの問いに答えます。表示中の実行、その最終テスト画像、その実行に設定されたプロセッサーを使うため、ほかに選ぶものはありません。</p>
+<ol>
+<li><strong>目標速度</strong> に、ラインで必要な 1 秒あたりの画像数を入力します。横の表示で、1 枚に使える時間が分かります（10 FPS = 100 ms）。</li>
+<li><strong>テスト時間</strong> を選びます。30 秒で答えが出ます。2 分または 10 分では、PC が温まったときやほかのプログラムが動いているときにも速さが保たれるかを確認できます。</li>
+<li><strong>速度テストを開始</strong> をクリックします。まず休みなしで 1 枚あたりの時間を測定します。続いて、カメラと同じように目標速度で画像を 1 枚ずつ渡し、次の画像が届く前に判定できた枚数を数えます。</li>
+</ol>
+<figure><img src="images/ja/speed_test.png" alt="速度テスト: 答えと 4 つの数値、画像ごとの判定時間" width="1600" height="900" tabindex="0" title="クリックで拡大"><figcaption>速度テスト: 答えと 4 つの数値、画像ごとの判定時間</figcaption></figure>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>答え</th>
+<th>意味</th>
+<th>対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>十分な速さです</td>
+<td>すべての画像が間に合い、時間に 20 % 以上の余裕があります</td>
+<td>不要</td>
+</tr>
+<tr>
+<td>ぎりぎりの速さです</td>
+<td>すべての画像が間に合いましたが、余裕がほとんどありません</td>
+<td>表示された低い速度を使うか、速いモデルを使ってください</td>
+</tr>
+<tr>
+<td>安定していません</td>
+<td>一部の画像（5 % 以下）が遅れたか、スキップされました</td>
+<td>ほかのプログラムを閉じて、もう一度テストしてください。ラインで画像の取りこぼしは許されません</td>
+</tr>
+<tr>
+<td>間に合いません</td>
+<td>モデルがこの速度を維持できません</td>
+<td>表示された速度を使うか、<a href="#ja-モデルの比較">モデル比較</a>で速いモデルを試してください</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>1 枚あたりの時間（標準）</strong> と <strong>最も遅い画像</strong> – モデルが 1 枚の画像を処理した時間です。画像がメモリーにある状態から判定までを測ります。</li>
+<li><strong>間に合った画像</strong> – 次の画像が届く前に判定が終わった画像です。終わらなかった画像は遅れ、すでに新しい画像が待っていた画像はスキップになります。</li>
+<li><strong>安定して出せる最高速度（目安）</strong> – 時間に 20 % の余裕を残して、この PC が維持できると見込まれる速度です。テストごとに少し変わります。使う速度は、その速度でテストして確認してください。</li>
+<li><strong>画像ごとの判定時間</strong> – 棒 1 本が画像 1 枚です（枚数が多い場合は短い区間ごとにまとめ、最も遅い画像を示します）。破線は使える時間、赤い棒は遅れまたはスキップです。</li>
+</ul>
+<p>カメラの露光、画像の転送、PLC、ファイル保存の時間は含みません。本番アプリケーションにも独自の処理時間があるため、その分の余裕を見込んでください。テストの前に、ほかのプログラムを閉じてください。最新の結果は実行とともに <code>benchmarks</code> フォルダーに保存され、実行を開くと、測定したプロセッサーと日時とともに再び表示されます。別のグラフィックカードで測定した結果には、その旨が表示されます。GPU を同時に使うと時間が正しく測れないため、学習、画像のテスト、速度テストは同時に実行できません。GPU で学習したモデルは、使用できる GPU がない PC では読み込めないため、速度をテストできません。</p>
 <h2 id="ja-画像エクスプローラー">画像エクスプローラー</h2>
 <p><strong>画像エクスプローラー</strong> ページは、開いているプロジェクトのすべての画像をサムネイルで表示します。</p>
 <figure><img src="images/ja/explorer.png" alt="画像エクスプローラー: OK/NG バッジ付きのサムネイルと、オーバーレイ表示の選択画像" width="1600" height="900" tabindex="0" title="クリックで拡大"><figcaption>画像エクスプローラー: OK/NG バッジ付きのサムネイルと、オーバーレイ表示の選択画像</figcaption></figure>
@@ -765,7 +813,7 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 </tbody>
 </table></div>
 <ol start="2">
-<li><strong>結果を比較</strong> – チェックを入れた実行（既定では各モデルの最新の実行）が、4 つの棒グラフで表示されます。不良検出、正常画像の誤検出、学習時間、1 枚あたりの検査時間です。グラフの下には、プロジェクトの完了した実行がすべて一覧表示され、不良検出、誤検出、AUROC、学習時間、検査時間、判定が示されます。行のチェックを入れるか外すと、比較対象が変わります。</li>
+<li><strong>結果を比較</strong> – チェックを入れた実行（既定では各モデルの最新の実行）が、4 つの棒グラフで表示されます。不良検出、正常画像の誤検出、学習時間、1 枚あたりの検査時間です。グラフの下には、プロジェクトの完了した実行がすべて一覧表示され、不良検出、誤検出、AUROC、学習時間、検査時間、判定が示されます。行のチェックを入れるか外すと、比較対象が変わります。ここに表示される検査時間は、最終テストでのおおよその値で、ファイルの読み込みと保存の時間を含みます。正確な時間は<a href="#ja-この-pc-での速度のテスト">速度テスト</a>で測定できます。</li>
 </ol>
 <p>バナーには、比較が公平かどうかが表示されます。チェックを入れた実行は、同じ画像、同じ分割、同じ検査領域、同じプロジェクト前処理設定を使用している必要があります（各実行とともに保存されたハッシュで比較します）。条件が異なる実行も、警告付きで表示されます。測定されていない値（たとえば、不良画像がない場合の不良検出）は <strong>未計測</strong> と表示され、ゼロとして表示されることはありません。</p>
 <p><strong>このモデルを使う</strong> を押すと、選択した実行がプロジェクトのモデルになります。その実行は結果ページに表示され、「新しい画像をテスト」と出力で使用されます。プロジェクトを開き直しても記憶されており、そのモデルが次回の学習対象になります。現在のプロジェクトとは異なる検査領域または前処理で学習された実行は、選択できません。その後でモデルを再び学習すると、新しい実行が表示されます。</p>
@@ -848,6 +896,7 @@ python -m pytest tests\test_efficientad_two_file_smoke.py -m anomalib_smoke -q
 </code></pre>
 <p>既存の一時 PNG を使うトレーナーの推論経路は、互換性のために引き続き利用でき、<code>staging_io_ms</code> を別に記録します。この経路は、バッチの実時間と、画像 1 枚あたりの平均時間を報告します。真のバッチ 1 の時間は、実際のバッチに画像が 1 枚だけ含まれる場合にのみ記録されます。CUDA ランナーを選択した場合、CUDA のリファレンス時間計測は、同期された CUDA イベントを使用します。これは Anomalib のデプロイに関する根拠にすぎません。別の AIGAIKAN ランタイムとの互換性の根拠ではなく、実際の NG テストデータがない場合は、不良検出の根拠にもなりません。</p>
 <h2 id="ja-産業用チェックポイントベンチマーク">産業用チェックポイントベンチマーク</h2>
+<p>これは、SuperADD モデルの処理手順ごとの時間を調べる技術者向けのツールです。モデルがラインに十分な速さかどうかを調べるには、結果ページの<a href="#ja-この-pc-での速度のテスト">速度テスト</a>を使ってください。すべてのモデルで使えます。</p>
 <p>推論ページの <strong>産業用推論ベンチマーク</strong> セクションは、別プロセスを起動するため、GUI は応答し続けます。完了した SuperADD チェックポイントを 1 回読み込んで常駐させ、<code>model.eval()</code> と eager の <code>torch.inference_mode()</code> を使用して、バッチサイズ 1 で計測します。これはチェックポイントのベンチマークにすぎず、検証済みのデプロイ出力では <strong>ありません</strong>。出力サポートのステータスを変更することもありません。</p>
 <p><code>camera-equivalent</code> は、ウォームアップの前に、並べ替えた元画像を RGB <code>uint8</code> 配列としてあらかじめ読み込みます。RAM 上で利用可能になったカメラフレームから計測し、ファイルのデコード、カメラの露光 / 転送、PLC、アクチュエーターの遅延は明示的に除外します。<code>file-end-to-end</code> は、計測フレームごとに各元画像を 1 回デコードし、デコード時間を別に報告したうえで、ファイル入力のエンドツーエンドレイテンシーに含めます。どちらのモードも、計測対象の本番経路では、PNG、マスク、ヒートマップ、オーバーレイ、NPZ ファイル、CSV 行を保存しません。</p>
 <p>結果には、計測した各フェーズの P50/P95/P99、平均、標準偏差、最小値、最大値が報告されます。産業用の合否判定には、モデルの順伝播時間だけではなく、選択した余裕を加味した P95 のエンドツーエンド演算レイテンシーを使用します。</p>
@@ -933,6 +982,7 @@ python scripts\compare_inference_benchmarks.py C:\benchmarks\base-fp32.json C:\b
 <li><code>app/core/result_charts.py</code> と <code>app/ui/charts.py</code>: 結果グラフの元になる数値と、グラフのウィジェット</li>
 <li><code>app/core/image_explorer.py</code> と <code>app/ui/pages/explorer_page.py</code>: 画像エクスプローラー</li>
 <li><code>app/core/result_viewer.py</code> と <code>app/ui/result_viewer.py</code>: 結果ページの画像で確認。モデルの実行は <code>MainWindow</code> が専用の <code>InferenceController</code> で行います</li>
+<li><code>app/core/speed_test.py</code>、<code>app/core/frame_inference.py</code>、<code>app/workers/speed_test_worker.py</code>、<code>app/ui/speed_test_panel.py</code>: 結果ページの速度テスト（規則と時計、メモリー上での 1 枚の判定、ワーカープロセス、タブ）</li>
 <li><code>app/core/model_comparison.py</code> と <code>app/ui/pages/compare_page.py</code>: モデルの一覧、公平性チェック、モデル比較ページ</li>
 </ul>
 <p>モジュール全体のマップは、<code>docs/ARCHITECTURE_MAP.md</code> を参照してください。</p>
@@ -1461,6 +1511,52 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 </ul>
 <figure><img src="images/en/viewer.png" alt="Check Images after testing a folder of new images" width="522" height="752" tabindex="0" title="Click to enlarge"><figcaption>Check Images after testing a folder of new images</figcaption></figure>
 <p>New images have no ground truth, so only the model's decision is shown, never right or wrong. They are judged with the model, threshold, inspection region and preprocessing of the displayed run, and the results are saved in the run folder under <code>inference\YYYY-MM-DD_hh-mm-ss</code>, as a test on the Inference page is. They stay in the list until another run is displayed. A test is refused while a model is being trained, when the inspection region was changed after training, or when the run folder is incomplete; the reason is shown under the buttons. Starting a training run stops a running test. The Inference page is still there for exporting test results (CSV, NG images), the threshold preview and the benchmark.</p>
+<h3 id="en-testing-the-speed-on-this-pc">Testing the speed on this PC</h3>
+<p>The <strong>Speed Test</strong> tab of the Results page answers one question: is this model fast enough on this PC? It uses the displayed run, its final-test images and the processor the run is set to, so there is nothing else to select.</p>
+<ol>
+<li>Enter the <strong>Target speed</strong>: how many images per second your line needs. The text beside it shows how much time that leaves for one image (10 FPS = 100 ms).</li>
+<li>Choose the <strong>Test length</strong>. 30 seconds answer the question; 2 or 10 minutes also show whether the PC stays fast when it gets warm or other programs run.</li>
+<li>Click <strong>Start Speed Test</strong>. The test first measures the time per image without pauses, then hands over images at the target speed, one at a time as a camera does, and counts how many are judged before the next one arrives.</li>
+</ol>
+<figure><img src="images/en/speed_test.png" alt="Speed Test: the answer, four numbers and the time needed for each image" width="1600" height="900" tabindex="0" title="Click to enlarge"><figcaption>Speed Test: the answer, four numbers and the time needed for each image</figcaption></figure>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Answer</th>
+<th>Meaning</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fast enough</td>
+<td>every image was judged in time, with at least 20 % of the time to spare</td>
+<td>nothing</td>
+</tr>
+<tr>
+<td>Just fast enough</td>
+<td>every image was judged in time, but with almost no reserve</td>
+<td>use the lower speed the answer names, or a faster model</td>
+</tr>
+<tr>
+<td>Not steady</td>
+<td>a few images (up to 5 %) were late or skipped</td>
+<td>close other programs and test again; a line must not lose images</td>
+</tr>
+<tr>
+<td>Too slow</td>
+<td>the model cannot keep this speed</td>
+<td>use the speed the answer names, or try a faster model on <a href="#en-comparing-models">Compare Models</a></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Time per image (typical)</strong> and <strong>Slowest image</strong> – how long the model worked on one image, from the image in memory to the decision.</li>
+<li><strong>Judged in time</strong> – images finished before the next one arrived. An image is late when it was not, and skipped when newer images were already waiting.</li>
+<li><strong>Highest steady speed (estimate)</strong> – what this PC can probably keep with 20 % of the time to spare. It changes a little from test to test; confirm a speed by testing at it.</li>
+<li><strong>Time needed for each image</strong> – one bar per image (or per short stretch, showing its slowest image). The dashed line is the time available; red bars are late or skipped images.</li>
+</ul>
+<p>Camera exposure, image transfer, PLC and saving files are not included, and the production application has its own overhead: plan a reserve for them. Close other programs before testing. The newest result is stored with the run (<code>benchmarks</code> folder) and shown again when the run is opened, with the processor and date it was measured with; a result from another graphics card is marked. Training, testing images and the speed test exclude each other, because sharing the GPU would make the times wrong. A model trained on a GPU cannot be loaded on a PC without a usable GPU, so its speed cannot be tested there.</p>
 <h2 id="en-image-explorer">Image Explorer</h2>
 <p>The <strong>Image Explorer</strong> page shows every image of the open project as a thumbnail.</p>
 <figure><img src="images/en/explorer.png" alt="Image Explorer: thumbnails with OK/NG badges and the selected image as an overlay" width="1600" height="900" tabindex="0" title="Click to enlarge"><figcaption>Image Explorer: thumbnails with OK/NG badges and the selected image as an overlay</figcaption></figure>
@@ -1516,7 +1612,7 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 </tbody>
 </table></div>
 <ol start="2">
-<li><strong>Compare Results</strong> – the ticked runs (by default the newest run of each model) are drawn as four bar charts: defects detected, false alarms on good images, training time and inspection time per image. Below the charts every completed run of the project is listed with its defects detected, false alarms, AUROC, training time, inspection time and verdict; tick or untick a row to change what is compared.</li>
+<li><strong>Compare Results</strong> – the ticked runs (by default the newest run of each model) are drawn as four bar charts: defects detected, false alarms on good images, training time and inspection time per image. Below the charts every completed run of the project is listed with its defects detected, false alarms, AUROC, training time, inspection time and verdict; tick or untick a row to change what is compared. The inspection time shown here is a rough value from the final test that includes loading and saving files; the exact time comes from the <a href="#en-testing-the-speed-on-this-pc">Speed Test</a>.</li>
 </ol>
 <p>A banner states whether the comparison is fair: the ticked runs must have used the same images, the same split, the same inspection region and the same project preprocessing settings (compared through the hashes stored with each run). Runs that differ are still shown, with a warning. A value that was not measured (for example defect detection without defect images) is shown as <strong>Not measured</strong>, never as zero.</p>
 <p><strong>Use This Model</strong> makes the selected run the project's model: it is shown on the Results page, used by Test New Images and export, remembered when the project is reopened, and its model becomes the one trained next time. A run trained with a different inspection region or preprocessing than the project has now cannot be chosen. Training a model again afterwards shows the new run.</p>
@@ -1599,6 +1695,7 @@ python -m pytest tests\test_efficientad_two_file_smoke.py -m anomalib_smoke -q
 </code></pre>
 <p>The existing temporary-PNG trainer inference path remains available for compatibility and records <code>staging_io_ms</code> separately. It reports batch wall time and amortized per-image time; true batch-one timing is recorded only when a real batch contains one image. CUDA reference timing uses synchronized CUDA events when a CUDA runner is selected. This is Anomalib deployment evidence only; it is not compatibility evidence for the separate AIGAIKAN runtime or defect-detection evidence when genuine NG test data is absent.</p>
 <h2 id="en-industrial-checkpoint-benchmark">Industrial checkpoint benchmark</h2>
+<p>This is a tool for engineers who need the time of every processing step of a SuperADD model. To find out whether a model is fast enough for a line, use <a href="#en-testing-the-speed-on-this-pc">Speed Test</a> on the Results page; it works for every model.</p>
 <p>The <strong>Industrial Inference Benchmark</strong> section on the Inference page launches a separate process, so the GUI remains responsive. It loads a completed SuperADD checkpoint once, keeps it resident, uses <code>model.eval()</code> and eager <code>torch.inference_mode()</code>, and measures batch size one. This is a checkpoint benchmark only, <strong>not</strong> a validated deployment export and it does not change any export-support status.</p>
 <p><code>camera-equivalent</code> preloads sorted source images as RGB <code>uint8</code> arrays before warmup. It measures from an available camera frame in RAM and explicitly excludes file decode, camera exposure/transport, PLC, and actuator latency. <code>file-end-to-end</code> decodes each source once per measured frame, reports decode separately, and includes it in file-source end-to-end latency. Neither mode saves PNGs, masks, heatmaps, overlays, NPZ files, or CSV rows in its timed production path.</p>
 <p>The result reports P50/P95/P99, mean, standard deviation, min, and max for each measured phase. Industrial pass/fail uses P95 end-to-end compute latency with the selected reserve, not model-forward timing alone:</p>
@@ -1684,6 +1781,7 @@ python scripts\compare_inference_benchmarks.py C:\benchmarks\base-fp32.json C:\b
 <li><code>app/core/result_charts.py</code> and <code>app/ui/charts.py</code>: the numbers behind the result graphs and the chart widgets</li>
 <li><code>app/core/image_explorer.py</code> and <code>app/ui/pages/explorer_page.py</code>: the Image Explorer</li>
 <li><code>app/core/result_viewer.py</code> and <code>app/ui/result_viewer.py</code>: Check Images on the Results page; <code>MainWindow</code> runs the model for it with its own <code>InferenceController</code></li>
+<li><code>app/core/speed_test.py</code>, <code>app/core/frame_inference.py</code>, <code>app/workers/speed_test_worker.py</code> and <code>app/ui/speed_test_panel.py</code>: Speed Test on the Results page (rules and clock, judging one frame in memory, the worker process, the tab)</li>
 <li><code>app/core/model_comparison.py</code> and <code>app/ui/pages/compare_page.py</code>: the model list, fairness check and page for comparing models</li>
 </ul>
 <p>See <code>docs/ARCHITECTURE_MAP.md</code> for the full module map.</p>

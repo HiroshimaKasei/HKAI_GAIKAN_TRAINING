@@ -28,15 +28,12 @@ from app.models.training_config import TrainingConfig
 from app.core.preprocessing_pipeline import PreprocessingPipeline
 
 
-class _PostProcessor:
-    def post_process_batch(self, output: dict[str, object]) -> None:
-        output["pred_score"] = 0.25
-
-
 class _Model:
+    """Shaped like an Anomalib 2.9 module: the network is ``model.model``."""
+
     def __init__(self) -> None:
         self.pre_processor = lambda values: values
-        self.post_processor = _PostProcessor()
+        self.post_processor = lambda output: {**output, "pred_score": 0.25}
         self.memory_bank = np.zeros((12, 4), dtype=np.float32)
         self.evaluated = False
 
@@ -44,8 +41,11 @@ class _Model:
         self.evaluated = True
         return self
 
-    def __call__(self, _values: object) -> dict[str, object]:
+    def model(self, _values: object) -> dict[str, object]:
         return {"pred_score": 2.5, "anomaly_map": np.zeros((1, 1, 4, 4), dtype=np.float32)}
+
+    def __call__(self, _values: object) -> dict[str, object]:
+        raise AssertionError("Calling the module itself preprocesses and normalizes a second time.")
 
 
 def _runner() -> CheckpointBenchmarkRunner:

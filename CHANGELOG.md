@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.0
+
+### Speed Test: is the model fast enough on this PC, and does it stay fast enough?
+
+- new **Speed Test** tab on the Results page, right after Graphs, for every model and in Simple mode. Enter a target FPS, choose a test length (30 seconds, 2 or 10 minutes), press one button. The model, its images and the processor come from the displayed run
+- two measurements in one test: the time per image without pauses, then images arriving on a fixed clock at the target rate, as from a triggered camera. Counted are the images judged before the next one arrives; later ones are late, and images overtaken by newer ones are skipped
+- one sentence as the answer (fast enough / just fast enough / not steady / too slow, with the speed this PC can keep), four numbers and a graph of the time for each image against the time available. A single late image is never called steady
+- the timed computation is checked at every start: it must reproduce the score of the normal inference route for a reference image, otherwise the test refuses to give a time
+- the result is stored with the run and shown again with its processor and date; a result from another graphics card is marked. Speed test, training, image tests and the benchmark exclude each other, because sharing the GPU would falsify the times
+
+### Fixed
+
+- the **Benchmark** tab of the Inference page (Advanced mode) stopped with an error since the update to Anomalib 2.9.1 (0.2.0): it ran the model's preprocessing and normalization twice. It now uses the same one-frame computation as the speed test and reproduces the stored scores. It also uses the same GPU setting as training and inference; without it its times were about 20 % too long
+- **Compare Models** says that its inspection time per image is a rough value that includes loading and saving files (104 ms for a model that needs 42 ms), and where to get the exact one
+
+### Known limitation (not new)
+
+- a model trained on a GPU cannot be loaded on a PC without a usable GPU. This concerns testing images as well; the speed test now says so in plain words
+
 ## 0.5.0
 
 ### Check Images: see the result and test new images on the Results page

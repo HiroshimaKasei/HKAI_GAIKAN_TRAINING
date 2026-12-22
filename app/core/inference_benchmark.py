@@ -14,10 +14,10 @@ from time import perf_counter_ns
 from typing import Any
 
 import numpy as np
-from PIL import Image
 
-from app.core.decision_score import require_matching_score_semantic, resolve_decision_score
-from app.core.inference_timing import InferenceTimingRecord, timed_call, timed_model_call, timing_percentiles
+from app.core.decision_score import require_matching_score_semantic
+from app.core.frame_inference import judge_frame, read_rgb
+from app.core.inference_timing import InferenceTimingRecord, timed_call, timing_percentiles
 from app.core.preprocessing_pipeline import PreprocessingPipeline
 from app.core.training_progress import legacy_training_checkpoint_aliases
 from app.core.run_artifacts import (
@@ -176,6 +176,9 @@ class CheckpointBenchmarkRunner:
         definition = service.model_registry.get(config.model_name)
         resolved_device = service.resolve_device(config.device)
         service._validate_superadd_precision(config, resolved_device)
+        if device == "cuda":
+            # The same GPU setting as training and inference; without it the times are about 20 % too long.
+            service._configure_gpu_precision()
         started = perf_counter_ns()
         model = _load_checkpoint_model(service, definition, config, plan, checkpoint.path, device)
         model_load_ms = (perf_counter_ns() - started) / 1_000_000
@@ -222,11 +225,11 @@ class CheckpointBenchmarkRunner:
         paths = benchmark_image_paths(input_path)
         if not paths:
             raise ValueError("Benchmark input must be one image or a folder containing supported images.")
-        preloaded = [_read_rgb(path) for path in paths] if request.mode is BenchmarkMode.CAMERA_EQUIVALENT else []
+        preloaded = [read_rgb(path) for path in paths] if request.mode is BenchmarkMode.CAMERA_EQUIVALENT else []
         self._prepare_model()
         for index in range(request.warmup_frames):
             self._ensure_not_cancelled(cancelled)
-            source = preloaded[index % len(preloaded)] if preloaded else _read_rgb(paths[index % len(paths)])
+            source = preloaded[index % len(preloaded)] if preloaded else read_rgb(paths[index % len(paths)])
             self._measure_frame(source, input_decode_ms=0.0)
         self._synchronize()
         records: list[InferenceTimingRecord] = []
@@ -235,7 +238,7 @@ class CheckpointBenchmarkRunner:
             self._ensure_not_cancelled(cancelled)
             path = paths[index % len(paths)]
             if request.mode is BenchmarkMode.FILE_END_TO_END:
-                source, decode_ms = timed_call(lambda path=path: _read_rgb(path))
+                source, decode_ms = timed_call(lambda path=path: read_rgb(path))
             else:
                 source, decode_ms = preloaded[index % len(preloaded)], 0.0
             records.append(self._measure_frame(source, input_decode_ms=decode_ms))
@@ -255,31 +258,16 @@ class CheckpointBenchmarkRunner:
         started = perf_counter_ns()
         if self.pipeline is None:
             raise ValueError("Benchmarking a historical run without a frozen preprocessing plan is not supported.")
-        prepared, rectified, preprocessing = self.pipeline.prepare_array_with_timing(source)
-        if len(prepared) != 1:
+        judgement = judge_frame(self.model, self.pipeline, source, self.device, measure_phases=True)
+        if judgement.tile_count != 1:
             raise ValueError("SuperADD benchmark requires one prepared input per source frame.")
-        with _torch_inference_mode():
-            host_tensor, transform_ms = timed_call(lambda: _apply_anomalib_transform(self.model, prepared[0].image_rgb))
-            device_tensor: Any
-            if self.device == "cuda":
-                device_tensor, host_to_device_ms = timed_model_call(lambda: host_tensor.to("cuda", non_blocking=False), "cuda")
-            else:
-                device_tensor, host_to_device_ms = host_tensor, None
-            raw_output, model_forward_ms = timed_model_call(lambda: self.model(device_tensor), self.device)
-            raw_score = _finite_scalar(_value(raw_output, "pred_score"), "raw native image score")
-            output, native_postprocess_ms = timed_model_call(
-                lambda: _native_postprocess(self.model, raw_output), self.device
-            )
-            decision, decision_postprocess_ms = timed_call(
-                lambda: resolve_decision_score(
-                    self.pipeline.plan,
-                    postprocessed_image_score=_finite_scalar(_value(output, "pred_score"), "postprocessed image score"),
-                    raw_image_score=raw_score,
-                )
-            )
-        require_matching_score_semantic(decision, self.threshold_semantic)
-        _is_ng = decision.value >= self.threshold
-        del _is_ng
+        require_matching_score_semantic(judgement.score, self.threshold_semantic)
+        preprocessing = judgement.preprocessing
+        host_to_device_ms = judgement.host_to_device_ms
+        transform_ms = float(judgement.host_tensor_ms or 0.0) + float(judgement.transform_ms or 0.0)
+        model_forward_ms = judgement.model_forward_ms
+        native_postprocess_ms = judgement.postprocess_ms
+        decision_postprocess_ms = judgement.decision_ms
         preprocess_total_ms = float(preprocessing["preprocess_total_ms"]) + transform_ms
         model_pipeline_ms = sum(value for value in (host_to_device_ms, model_forward_ms, native_postprocess_ms, decision_postprocess_ms) if value is not None)
         end_to_end_compute_ms = preprocess_total_ms + model_pipeline_ms
@@ -319,8 +307,8 @@ class CheckpointBenchmarkRunner:
             true_batch_one_latency_ms=wall_end_to_end_ms,
             tile_count=1,
             raw_input_size=(source.shape[1], source.shape[0]),
-            rectified_size=(rectified.shape[1], rectified.shape[0]),
-            model_input_size=(prepared[0].image_rgb.shape[1], prepared[0].image_rgb.shape[0]),
+            rectified_size=judgement.rectified_size,
+            model_input_size=judgement.model_input_size,
             warmup_status="steady_state",
         )
 
@@ -507,59 +495,11 @@ def _load_checkpoint_model(
         raise RuntimeError(f"Could not load the completed checkpoint for in-memory benchmarking: {exc}") from exc
 
 
-def _apply_anomalib_transform(model: Any, image_rgb: np.ndarray) -> Any:
-    import torch
-
-    tensor = torch.from_numpy(np.ascontiguousarray(image_rgb)).permute(2, 0, 1).unsqueeze(0).float().div_(255)
-    processor = getattr(model, "pre_processor", None)
-    return processor(tensor) if callable(processor) else tensor
-
-
-def _torch_inference_mode() -> Any:
-    """Use eager Torch inference mode without introducing a compilation/precision optimization."""
-    import torch
-
-    return torch.inference_mode()
-
-
-def _native_postprocess(model: Any, output: Any) -> Any:
-    processor = getattr(model, "post_processor", None)
-    if processor is None:
-        return output
-    method = getattr(processor, "post_process_batch", None)
-    if not callable(method):
-        raise ValueError("Benchmark model does not provide a usable Anomalib native postprocessor.")
-    method(output)
-    return output
-
-
-def _value(output: Any, name: str) -> Any:
-    return output.get(name) if isinstance(output, Mapping) else getattr(output, name, None)
-
-
-def _finite_scalar(value: Any, name: str) -> float:
-    if hasattr(value, "detach"):
-        value = value.detach().cpu()
-    if hasattr(value, "numel") and value.numel() != 1:
-        raise ValueError(f"Benchmark {name} must contain exactly one value.")
-    if hasattr(value, "item"):
-        value = value.item()
-    result = float(value)
-    if not isfinite(result):
-        raise ValueError(f"Benchmark {name} must be finite.")
-    return result
-
-
 def _validate_rgb(value: np.ndarray) -> np.ndarray:
     image = np.asarray(value)
     if image.dtype != np.uint8 or image.ndim != 3 or image.shape[2] != 3 or not image.size:
         raise ValueError("Industrial benchmark requires a non-empty uint8 RGB array.")
     return np.ascontiguousarray(image)
-
-
-def _read_rgb(path: Path) -> np.ndarray:
-    with Image.open(path) as image:
-        return np.asarray(image.convert("RGB"))
 
 
 def _stats(values: Iterable[float | None]) -> dict[str, float | int | None]:

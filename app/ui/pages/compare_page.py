@@ -132,13 +132,19 @@ class ComparePage(QWidget):
                 ("detection", "Defects detected", "Longer is better"),
                 ("false_alarm", "False alarms on good images", "Shorter is better"),
                 ("training", "Training time", "Shorter is better"),
-                ("latency", "Inspection time per image", "Shorter is better"),
+                (
+                    "latency",
+                    "Inspection time per image",
+                    "Shorter is better. Rough value from the final test, with loading and saving files. "
+                    "The exact time: Speed Test on the Results page.",
+                ),
             )
         ):
             box = QGroupBox(title)
             box_layout = QVBoxLayout(box)
             hint_label = QLabel(hint)
             hint_label.setObjectName("QuickHint")
+            hint_label.setWordWrap(True)
             chart = BarComparisonChart()
             box_layout.addWidget(hint_label)
             box_layout.addWidget(chart)

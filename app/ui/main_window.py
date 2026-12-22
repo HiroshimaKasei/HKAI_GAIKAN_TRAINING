@@ -50,6 +50,8 @@ from app.core.image_explorer import (
     read_manifest_roles,
 )
 from app.core.inference_controller import InferenceController
+from app.core.speed_test import SpeedTestRequest, SpeedTestResult
+from app.core.speed_test_controller import SpeedTestController
 from app.core.model_comparison import (
     configure_for_model,
     get_comparison_model,
@@ -137,6 +139,9 @@ def _dialog_text(parent: QWidget | None, value: str) -> str:
     return translator.text(value) if isinstance(translator, UiTranslator) else value
 
 
+SPEED_TEST_RUNNING = "The speed test is running. Wait until it has finished."
+
+
 class MainWindow(QMainWindow):
     """Main application shell with left navigation."""
 
@@ -193,6 +198,8 @@ class MainWindow(QMainWindow):
         # disturbs what the Inference page is showing.
         self.viewer_test_controller = InferenceController(self)
         self._viewer_test_error = ""
+        self.speed_test_controller = SpeedTestController(self)
+        self._speed_test_run_directory: Path | None = None
         self.benchmark_controller = BenchmarkController(self)
         self.result_parser = ResultParser()
         self.export_service = ExportService()
@@ -636,6 +643,13 @@ class MainWindow(QMainWindow):
         self.viewer_test_controller.failed.connect(self._viewer_test_failed)
         self.viewer_test_controller.log_message.connect(self._viewer_test_log)
         self.viewer_test_controller.running_changed.connect(self._viewer_test_running_changed)
+        speed_test = self.results_page.speed_test
+        speed_test.start_requested.connect(self._start_speed_test)
+        speed_test.stop_requested.connect(self.speed_test_controller.cancel)
+        self.speed_test_controller.progress_changed.connect(speed_test.set_progress)
+        self.speed_test_controller.completed.connect(self._speed_test_completed)
+        self.speed_test_controller.failed.connect(speed_test.fail)
+        self.speed_test_controller.stopped.connect(speed_test.stopped)
         self.inference_page.benchmark_select_run_button.clicked.connect(self._choose_benchmark_run)
         self.inference_page.benchmark_select_image_button.clicked.connect(self._choose_benchmark_image)
         self.inference_page.benchmark_select_folder_button.clicked.connect(self._choose_benchmark_folder)
@@ -1116,6 +1130,7 @@ class MainWindow(QMainWindow):
         self.explorer_page.stop()
         self.dataset_page.stop()
         self.viewer_test_controller.cancel()
+        self.speed_test_controller.cancel()
         self.results_page.viewer.stop()
 
     def _refresh_explorer(self, force: bool = False) -> None:
@@ -1205,6 +1220,8 @@ class MainWindow(QMainWindow):
         """
         if self.training_controller.is_busy():
             return "Wait until training has finished, then test images."
+        if self.speed_test_controller.is_busy():
+            return SPEED_TEST_RUNNING
         if self.viewer_test_controller.is_busy() or self.inference_controller.is_busy():
             return "The model is already testing images. Wait until it has finished."
         try:
@@ -1237,6 +1254,44 @@ class MainWindow(QMainWindow):
         except Exception as exc:  # noqa: BLE001 - shown in the viewer instead of a dialog
             viewer.fail_test(str(exc))
             viewer.set_running(False)
+
+    # ---------------------------------------------------- speed test on Results
+
+    def _speed_test_problem(self) -> str:
+        """Return why a speed test cannot start now. Anything else using the GPU would falsify it."""
+        if self.training_controller.is_busy():
+            return "Wait until training has finished, then test the speed."
+        if self.viewer_test_controller.is_busy() or self.inference_controller.is_busy():
+            return "The model is already testing images. Wait until it has finished."
+        if self.benchmark_controller.is_busy():
+            return "The benchmark on the Inference page is running. Wait until it has finished."
+        return ""
+
+    def _tell_speed_test_is_running(self) -> None:
+        """Explain why nothing else may use the model now: it would make the measured times wrong."""
+        text = self.ui_translator.text
+        QMessageBox.information(self, text("Speed Test"), text(SPEED_TEST_RUNNING))
+
+    def _start_speed_test(self, request: SpeedTestRequest) -> None:
+        """Time the run shown on the Results page on this PC."""
+        panel = self.results_page.speed_test
+        run_directory = self.results_page.current_run_directory
+        if run_directory is None or self.speed_test_controller.is_busy():
+            return
+        problem = self._speed_test_problem()
+        if problem:
+            panel.show_blocked(problem)
+            return
+        self._speed_test_run_directory = run_directory
+        panel.begin()
+        self.speed_test_controller.start(run_directory, request)
+
+    def _speed_test_completed(self, result: SpeedTestResult) -> None:
+        if self.results_page.current_run_directory == self._speed_test_run_directory:
+            self.results_page.speed_test.finish(result)
+        else:
+            # Another run is displayed by now: the result is stored with the run it belongs to.
+            self.results_page.speed_test.finish_for_other_run()
 
     def _viewer_test_log(self, level: str, message: str) -> None:
         if level == "error" and message.strip():
@@ -1577,6 +1632,7 @@ class MainWindow(QMainWindow):
     def set_hardware_info(self, info: HardwareInfo | None) -> None:
         """Show a hardware check result on the Home page."""
         self.home_page.set_hardware_info(info)
+        self.results_page.speed_test.set_current_gpu(info.gpu_name if info is not None and info.gpu_usable else "")
 
     def _hardware_probe_finished(self, _exit_code: int = 0, _exit_status: object = None) -> None:
         process = self._hardware_process
@@ -2275,9 +2331,10 @@ class MainWindow(QMainWindow):
             f"OK: {project.dataset.folders[DatasetRole.OK_TRAIN].image_count}, "
             f"NG: {project.dataset.folders[DatasetRole.NG_TEST].image_count}"
         )
-        # A new model is about to be trained: a test of new images with the previous one ends here,
-        # so that two models never share the GPU.
+        # A new model is about to be trained: a test with the previous one ends here, so that two
+        # models never share the GPU.
         self.viewer_test_controller.cancel()
+        self.speed_test_controller.cancel()
         try:
             self.training_controller.start(snapshot)
         except RuntimeError as exc:
@@ -2628,6 +2685,9 @@ class MainWindow(QMainWindow):
         if self._benchmark_run_directory is None or self._benchmark_input_path is None:
             QMessageBox.information(self, "Benchmark Input Required", "Select a completed SuperADD training run and benchmark image or folder.")
             return
+        if self.speed_test_controller.is_busy():
+            self._tell_speed_test_is_running()
+            return
         try:
             self.benchmark_controller.start(
                 self._benchmark_run_directory,
@@ -2770,6 +2830,9 @@ class MainWindow(QMainWindow):
             return
         if self._inference_input_path is None:
             QMessageBox.information(self, "No Inference Input", "Select an image or image folder first.")
+            return
+        if self.speed_test_controller.is_busy():
+            self._tell_speed_test_is_running()
             return
         self.inference_page.clear_predictions()
         self.inference_page.clear_log()

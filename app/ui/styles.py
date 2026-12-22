@@ -551,6 +551,12 @@ QLabel#ChartSwatch[series="good"] {
 QLabel#ChartSwatch[series="ng"] {
     background: #e5534b;
 }
+QLabel#ChartSwatch[series="in_time"] {
+    background: #8fb7cc;
+}
+QLabel#ChartSwatch[series="missed"] {
+    background: #f0857d;
+}
 QFrame#OutcomeTile {
     background: #1b1b1b;
     border: 1px solid #404040;

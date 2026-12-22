@@ -225,6 +225,13 @@ class InferencePage(QWidget):
         benchmark_form.insertRow(6, "Target FPS", self.benchmark_target_fps_spin)
         benchmark_form.insertRow(7, "Safety Reserve %", self.benchmark_safety_reserve_spin)
         benchmark_form.insertRow(8, "", benchmark_actions)
+        self.benchmark_hint_label = QLabel(
+            "For engineers: the time of every processing step of a SuperADD model. To find out whether a model is "
+            "fast enough for your line, use Speed Test on the Results page."
+        )
+        self.benchmark_hint_label.setObjectName("ModelSupport")
+        self.benchmark_hint_label.setWordWrap(True)
+        benchmark_form.insertRow(0, self.benchmark_hint_label)
         self.section_tabs.addTab(benchmark_group, "Benchmark")
 
         self.progress_bar = QProgressBar()

@@ -30,10 +30,12 @@ from PySide6.QtWidgets import (
 )
 
 
+from app.core.speed_test import latest_result
 from app.core.result_charts import area_under_curve, outcome_counts, roc_points, score_histogram
 from app.ui.action_layout import ActionLayout
 from app.ui.charts import ChartWidget, OutcomeTiles, RocChart, ScoreHistogramChart
 from app.ui.result_viewer import ResultViewer
+from app.ui.speed_test_panel import SpeedTestPanel
 
 
 class CurrentTabSizedTabWidget(QTabWidget):
@@ -301,6 +303,9 @@ class ResultsPage(QWidget):
         self.result_tabs = CurrentTabSizedTabWidget()
         self.result_tabs.setObjectName("ResultsSections")
         self.result_tabs.addTab(self._build_graphs_tab(), "Graphs")
+        # Good enough? is answered by the graphs, fast enough? right beside them.
+        self.speed_test = SpeedTestPanel()
+        self.result_tabs.addTab(self.speed_test, "Speed Test")
         metrics_group = QGroupBox("Metrics")
         metrics_form = QFormLayout(metrics_group)
         metrics_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
@@ -463,10 +468,12 @@ class ResultsPage(QWidget):
         for chart in self.findChildren(ChartWidget):
             chart.set_translator(translate)
         self.viewer.set_translator(translate)
+        self.speed_test.set_translator(translate)
 
     def retranslate(self) -> None:
         """Render again the texts built from numbers after the language was switched."""
         self.viewer.retranslate()
+        self.speed_test.retranslate()
         self.update()
 
     def _refresh_viewer(self) -> None:
@@ -476,6 +483,15 @@ class ResultsPage(QWidget):
             str(Path(run.run_dir)) if run is not None else None,
             self._predictions,
             testable=self.current_run_directory is not None,
+        )
+
+    def _refresh_speed_test(self) -> None:
+        """Show the newest speed test stored with the displayed run (one small file)."""
+        run, directory = self.current_run, self.current_run_directory
+        self.speed_test.set_run(
+            str(Path(run.run_dir)) if run is not None else None,
+            latest_result(directory) if directory is not None else None,
+            testable=directory is not None,
         )
 
     def show_new_images(self) -> None:
@@ -538,6 +554,7 @@ class ResultsPage(QWidget):
         self.gallery_table.setRowCount(0)
         self._refresh_graphs()
         self._refresh_viewer()
+        self._refresh_speed_test()
         self.no_ng_warning_label.setVisible(False)
         for label in self.metric_labels.values():
             label.setText("Not available")
@@ -675,6 +692,7 @@ class ResultsPage(QWidget):
         self._apply_prediction_filter()
         self._refresh_graphs()
         self._refresh_viewer()
+        self._refresh_speed_test()
         self.ui_text_changed.emit()
 
     def _populate_threshold_revisions(self, run: TrainingRun) -> None:

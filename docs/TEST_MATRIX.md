@@ -43,7 +43,9 @@ Test long paths with Japanese characters and spaces, long error strings, no proj
 
 ### UI-only gate
 
-`python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_results_page.py tests/test_inference_page.py tests/test_inspection_region_page.py tests/test_ui_localization.py tests/test_quick_train.py tests/test_projects_and_hardware.py tests/test_workflow_sections.py tests/test_application_entrypoint.py tests/test_ui_layout_matrix.py tests/test_result_graphs.py tests/test_image_explorer.py tests/test_model_comparison.py tests/test_updater_and_launcher.py tests/test_dataset_page.py tests/test_result_viewer.py`
+`python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_results_page.py tests/test_inference_page.py tests/test_inspection_region_page.py tests/test_ui_localization.py tests/test_quick_train.py tests/test_projects_and_hardware.py tests/test_workflow_sections.py tests/test_application_entrypoint.py tests/test_ui_layout_matrix.py tests/test_result_graphs.py tests/test_image_explorer.py tests/test_model_comparison.py tests/test_updater_and_launcher.py tests/test_dataset_page.py tests/test_result_viewer.py tests/test_speed_test.py`
+
+`tests/test_speed_test.py` covers the speed test with an artificial clock (arrivals on a fixed grid, skipping instead of falling behind, the chosen duration, cancelling), every verdict and its recommended rate, stored results (round trip, damaged, foreign and inconsistent files), the graph never hiding a late image, one frame being preprocessed and normalized exactly once, tiled frames against the worker's own tile handling, the tab (question, progress, answers, stopped, failed, other graphics card), mutual exclusion with training, image tests and the benchmark, and the real worker process reporting why it cannot run.
 
 `tests/test_result_viewer.py` covers the order of the final-test images (mistakes first), right/wrong only with a ground truth, the order of a running test ahead of earlier tests, what can be dropped, the viewer on the Results page (views, decision, counts, a run folder that is missing), a test from start to finish, stopped and failed tests, new images kept per run, translation, the two-column or stacked arrangement, Home **Test New Images**, and the refusals of `MainWindow._start_viewer_test`.
 
@@ -162,6 +164,26 @@ Category: `UI` (start-up). Preprocessing contract changed: NO. Deployment artifa
 | Real launcher (`python -m app.launcher --no-update`, closed automatically) after the change | loading page shown after 0.75 s, main window open after 11.4 s; the page's own 45 ms timer fired 192 times in between; longest pause 1.26 s (building the main window); a screenshot taken by a timer 3 s into the import shows the running spinner and "Loading the AI libraries..." |
 
 Not verified: a slow PC or a hard disk where building the main window alone could exceed the five seconds after which Windows greys a window out; the first start after an installation or update, when Python compiles its cache and imports take longer (the import still runs off the UI thread); a start with the update check enabled was not timed again (that step already ran on a worker thread).
+
+## Recorded evidence for 0.6.0 (2026-12-22, Speed Test)
+
+Category: `UI-only` for the new tab; the Benchmark tab's computation was repaired. Preprocessing contract, thresholds, score semantics, training and deployment artifacts changed: NO (no protected module was edited).
+
+Development PC: RTX 5060 8 GB (driver 621.47), Ryzen 7 5700X, PyTorch 2.14.1+cu130, demo project with synthetic 256x256 images. The numbers below are for these models and images only.
+
+| Check | Result |
+| --- | --- |
+| Whole test suite, run in four groups (`python -m pytest -q <files>`): three at the same time, then the timing-sensitive files alone | 570 passed, 7 skipped (the opt-in smoke tests) |
+| `python -m pytest -q tests/test_speed_test.py` | 37 passed |
+| Timed computation against the normal inference route, same image and device | identical scores: PaDiM 0.7795603, PatchCore 0.5351998, SuperADD Small+ 0.2117512; PaDiM on the CPU equal to 1.2e-7 |
+| Real window, real worker, 30 s at 30 FPS | PatchCore: 900 of 900 in time, typical 13.1 ms, slowest 21.3 ms. SuperADD Small+: 0 of 900 in time, typical 41.7 ms, answer "too slow". Longest pause of the window during a test: 0.01 s |
+| Recommended rate checked by testing at it | SuperADD Small+ at 16 FPS for 12 s: 192 of 192 in time, slowest 43.4 ms. Its estimate was 13, 16 and 18 FPS in three tests |
+| CPU (copy of the PaDiM run set to CPU), 10 FPS for 6 s | 60 of 60 in time, typical 75.6 ms, answer "just fast enough" |
+| Benchmark tab's engine before the repair | stopped with `AttributeError: can't set attribute` on Anomalib 2.9.1 |
+| after the repair | scores of four final-test images equal the stored ones to 3e-5 |
+| Layout with real fonts | 1920x1009, 1600x900 and 1280x760, English and Japanese, dark and light: no horizontal overflow, start button and answer in view without scrolling |
+
+Not verified: the 2 and 10 minute lengths for their full time; camera-sized images (megapixels take longer than 256x256); SuperADD Base, EfficientAD, Dinomaly and AnomalyDINO runs (the score check refuses to give a time if the computation did not fit them); other graphics cards; Windows display scaling on a real screen; the production application, whose own overhead is not measured here. Known limitation, not new: a run trained on a GPU cannot be loaded without a usable GPU, neither for the speed test nor for testing images.
 
 ## Recorded evidence for 0.5.0 (2026-12-21, Check Images on the Results page)
 

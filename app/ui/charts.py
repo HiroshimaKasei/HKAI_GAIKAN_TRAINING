@@ -22,6 +22,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, 
 from PySide6.QtWidgets import QApplication, QFrame, QGridLayout, QLabel, QSizePolicy, QToolTip, QVBoxLayout, QWidget
 
 from app.core.result_charts import OutcomeCounts, ScoreHistogram, format_number, nice_ticks
+from app.core.speed_test import SpeedTestResult, TimeBar, format_milliseconds, time_bars
 from app.ui.styles import theme_colors
 from app.ui.window_chrome import THEME_PROPERTY
 
@@ -272,6 +273,139 @@ class ScoreHistogramChart(ChartWidget):
                     int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
                     ng_text,
                 )
+        painter.end()
+
+
+class SpeedTestChart(ChartWidget):
+    """How long the model worked on each image of a speed test, against the time available for it."""
+
+    BAR_SPACE = 4.0
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._result: SpeedTestResult | None = None
+        self.setMinimumSize(360, 220)
+        self.set_empty_message("No speed test yet.")
+
+    def set_result(self, result: SpeedTestResult | None) -> None:
+        self._result = result
+        self.update()
+
+    def result(self) -> SpeedTestResult | None:
+        return self._result
+
+    def _plot_rect(self) -> QRectF:
+        return QRectF(self.rect()).adjusted(56, 28, -16, -42)
+
+    def bars(self) -> list[TimeBar]:
+        """Return the bars drawn at the current width; a bar stands for its slowest image."""
+        if self._result is None:
+            return []
+        return time_bars(self._result, max(int(self._plot_rect().width() / self.BAR_SPACE), 1))
+
+    def top_ms(self) -> float:
+        """Return the highest time of the axis; far slower images are cut off at the top."""
+        result = self._result
+        if result is None:
+            return 1.0
+        return max(result.period_ms * 1.25, min(result.slowest_ms * 1.05, result.period_ms * 3))
+
+    def tooltip_at(self, x: float) -> str:
+        """Return the tooltip of the bar at widget x coordinate ``x``."""
+        result, plot, bars = self._result, self._plot_rect(), self.bars()
+        if result is None or not bars or not plot.left() <= x <= plot.right():
+            return ""
+        bar = bars[min(int((x - plot.left()) / (plot.width() / len(bars))), len(bars) - 1)]
+        lines = [f"{format_number(bar.start)} {self._translate('s')}"]
+        if bar.slowest_ms is None:
+            lines.append(self._translate("Skipped: the model was still busy"))
+        else:
+            name = "Time per image" if bar.count == 1 else "Slowest image"
+            lines.append(f"{self._translate(name)}: {bar.slowest_ms:.1f} ms")
+            if bar.count == 1 and bar.missed and bar.slowest_ms <= result.period_ms:
+                lines.append(self._translate("Late: it had to wait for the image before it"))
+        if bar.count > 1:
+            lines.append(f"{self._translate('Late or skipped')}: {bar.missed} / {bar.count}")
+        return "\n".join(lines)
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        tooltip = self.tooltip_at(event.position().x())
+        if tooltip:
+            QToolTip.showText(event.globalPosition().toPoint(), tooltip, self)
+        else:
+            QToolTip.hideText()
+        super().mouseMoveEvent(event)
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 - Qt naming
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        result, bars = self._result, self.bars()
+        if result is None or not bars:
+            self._draw_empty(painter)
+            painter.end()
+            return
+        colors, plot, top = self.colors(), self._plot_rect(), self.top_ms()
+
+        def y_of(milliseconds: float) -> float:
+            return plot.bottom() - min(milliseconds / top, 1.0) * plot.height()
+
+        painter.setFont(self._text_font(11))
+        metrics = QFontMetricsF(painter.font())
+        for tick in nice_ticks(0, top, 4):
+            y = y_of(tick)
+            painter.setPen(QPen(QColor(colors["grid"]), 1.0))
+            painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
+            painter.setPen(QColor(colors["muted_text"]))
+            painter.drawText(
+                QRectF(0, y - 9, plot.left() - 8, 18),
+                int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter),
+                f"{format_number(tick)} ms",
+            )
+
+        slot = plot.width() / len(bars)
+        thickness = max(min(slot - 1.0, MAX_BAR_THICKNESS), 1.0)
+        for index, bar in enumerate(bars):
+            # A skipped image has no time of its own: its bar runs to the top.
+            height_ms = top if bar.slowest_ms is None else bar.slowest_ms
+            y = min(y_of(height_ms), plot.bottom() - 1.0)
+            left = plot.left() + index * slot + (slot - thickness) / 2
+            painter.fillRect(
+                QRectF(left, y, thickness, plot.bottom() - y), QColor(colors["error" if bar.missed else "accent"])
+            )
+
+        painter.setPen(QPen(QColor(colors["subtle_border"]), 1.0))
+        painter.drawLine(QPointF(plot.left(), plot.bottom()), QPointF(plot.right(), plot.bottom()))
+        painter.setPen(QColor(colors["muted_text"]))
+        end = bars[-1].end
+        last_right = -1e9
+        for tick in nice_ticks(0, end, 6):
+            label = format_number(tick)
+            width = metrics.horizontalAdvance(label)
+            x = plot.left() + tick / end * plot.width()
+            if x - width / 2 < last_right + 8 or x + width / 2 > self.width():
+                continue
+            painter.drawText(QRectF(x - width / 2, plot.bottom() + 5, width + 1, 16), int(Qt.AlignmentFlag.AlignCenter), label)
+            last_right = x + width / 2
+        painter.drawText(
+            QRectF(plot.left(), plot.bottom() + 22, plot.width(), 18),
+            int(Qt.AlignmentFlag.AlignCenter),
+            self._translate("Test time (seconds)"),
+        )
+
+        # The deadline: an image whose bar crosses this line was not judged before the next one arrived.
+        y = y_of(result.period_ms)
+        painter.setPen(_reference_pen(colors["text"]))
+        painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
+        painter.setFont(self._text_font(11, bold=True))
+        label = f"{self._translate('Time available')} {format_milliseconds(result.period_ms)} ms"
+        width = QFontMetricsF(painter.font()).horizontalAdvance(label) + 12
+        box = QRectF(plot.right() - width, y - 22, width, 18)
+        # On a plate, so that it stays readable in front of bars that cross the line.
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(colors["surface"]))
+        painter.drawRoundedRect(box, 3, 3)
+        painter.setPen(QColor(colors["text"]))
+        painter.drawText(box, int(Qt.AlignmentFlag.AlignCenter), label)
         painter.end()
 
 

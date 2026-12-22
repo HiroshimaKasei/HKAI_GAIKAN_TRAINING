@@ -29,6 +29,12 @@
 
 Still open: model export runs on the UI thread, and the Home page's **New Project** / bottom **Create Project** actions overlap with Quick Train. The Inference page has no device choice of its own; it uses the device stored with the run.
 
+## Implemented in 0.6.0
+
+- **One question, one button, one answer.** The Speed Test tab asks whether the model is fast enough on this PC. Everything the application already knows (model, images, processor) is not asked again; warm-up, reserve and percentile settings stay in the engineers' Benchmark tab. The answer is a sentence with a mark and a colour, then four numbers, then the graph.
+- **Numbers that cannot contradict each other.** Graph and tiles show the same time (the model's work, without waiting); a rate that was shown to hold is never undercut by the estimate, and one that did not hold is never recommended. Where another page shows a different time (Compare Models), it says why.
+- **An old answer is not shown during a new test**, and a stored one always carries its processor and date.
+
 ## Implemented in 0.5.0
 
 - **No going back and forth after training.** Training ends on the Results page; the verdict, the graphs and now the images themselves (**Check Images**) are on that one page, and so is the way to try the model on new parts. Home **Test New Images** opens the same place. The Inference page remains for the detailed tools.

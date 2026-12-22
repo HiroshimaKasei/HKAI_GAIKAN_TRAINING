@@ -281,7 +281,9 @@ def test_tab_area_is_as_tall_as_the_shown_tab_only(application) -> None:
     page.show()
     application.processEvents()
     tabs = page.result_tabs
-    graphs, overview = tabs.widget(0), tabs.widget(1)
+    titles = [tabs.tabText(index) for index in range(tabs.count())]
+    assert titles[:2] == ["Graphs", "Speed Test"]
+    graphs, overview = tabs.widget(0), tabs.widget(titles.index("Overview"))
     # A list much longer than any real Overview, so the effect cannot be missed.
     filler = QLabel("filler")
     filler.setFixedHeight(1500)
@@ -297,7 +299,7 @@ def test_tab_area_is_as_tall_as_the_shown_tab_only(application) -> None:
     assert on_graphs <= max(graphs.sizeHint().height(), graphs.minimumHeight()) + 200
     assert not tabs.hasHeightForWidth() or tabs.heightForWidth(1200) < 1500
 
-    tabs.setCurrentIndex(1)
+    tabs.setCurrentIndex(titles.index("Overview"))
     application.processEvents()
     # The Overview tab gets the room it needs once it is the one shown.
     assert tabs.minimumSizeHint().height() >= 1500
