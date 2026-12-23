@@ -43,9 +43,11 @@ Test long paths with Japanese characters and spaces, long error strings, no proj
 
 ### UI-only gate
 
-`python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_results_page.py tests/test_inference_page.py tests/test_inspection_region_page.py tests/test_ui_localization.py tests/test_quick_train.py tests/test_projects_and_hardware.py tests/test_workflow_sections.py tests/test_application_entrypoint.py tests/test_ui_layout_matrix.py tests/test_result_graphs.py tests/test_image_explorer.py tests/test_model_comparison.py tests/test_updater_and_launcher.py tests/test_dataset_page.py tests/test_result_viewer.py tests/test_speed_test.py tests/test_camera.py tests/test_masks.py`
+`python -m pytest -q tests/test_main_window.py tests/test_preprocess_images_page.py tests/test_results_page.py tests/test_inference_page.py tests/test_inspection_region_page.py tests/test_ui_localization.py tests/test_quick_train.py tests/test_projects_and_hardware.py tests/test_workflow_sections.py tests/test_application_entrypoint.py tests/test_ui_layout_matrix.py tests/test_result_graphs.py tests/test_image_explorer.py tests/test_model_comparison.py tests/test_updater_and_launcher.py tests/test_dataset_page.py tests/test_result_viewer.py tests/test_speed_test.py tests/test_camera.py tests/test_live_check.py tests/test_masks.py`
 
 `tests/test_camera.py` covers the picture formats of generic cameras (colours, orientation, row padding), their controls through a stand-in behind the real Windows interface, limits and steps of settings, storing and restoring settings, the camera thread (pictures, captures, refused values, a lost camera, everything on one thread), saving without loss or overwriting, capture metadata, and the page from an empty program to a project with OK and NG images. It uses a simulated camera and never opens one of the PC.
+
+`tests/test_live_check.py` covers the live check with a simulated camera and a stand-in for the model process: every verdict shown on the picture it was given for, a wrong picture size (paused, named, continued), stopping, leaving the page, a failing or missing model, exclusion of training and other tests, the heat map colours and the score bar. No camera of the PC is opened and no model is loaded.
 
 `tests/test_masks.py` covers which mask belongs to which image, saving, backup of imported masks, what Anomalib is given, the location check (hits, misses, inspection region, ties), the painter (tools in picture pixels, zoom, undo, saving when leaving, failing to save), and the message when memory runs out.
 
@@ -168,6 +170,27 @@ Category: `UI` (start-up). Preprocessing contract changed: NO. Deployment artifa
 | Real launcher (`python -m app.launcher --no-update`, closed automatically) after the change | loading page shown after 0.75 s, main window open after 11.4 s; the page's own 45 ms timer fired 192 times in between; longest pause 1.26 s (building the main window); a screenshot taken by a timer 3 s into the import shows the running spinner and "Loading the AI libraries..." |
 
 Not verified: a slow PC or a hard disk where building the main window alone could exceed the five seconds after which Windows greys a window out; the first start after an installation or update, when Python compiles its cache and imports take longer (the import still runs off the UI thread); a start with the update check enabled was not timed again (that step already ran on a worker thread).
+
+## Recorded evidence for 0.8.0 (2026-12-23, live check and installation in .venv)
+
+Category: `UI-only` for the live check (the model is judged by the existing `RunFrameJudge`), `dependency` for the installation (same pinned versions, other Python). Preprocessing contract, thresholds, score semantics and deployment artifacts changed: NO. No protected module was edited.
+
+| Check | Result |
+| --- | --- |
+| Whole test suite with the Python of a new `.venv`, parallel groups, timing-sensitive files alone | 655 passed, 7 skipped (the opt-in smoke tests) |
+| `scripts\setup.ps1 -AssumeYes -NoShortcut` in a scratch clone, Python 3.11.18 without Conda | first run (13 min on a busy PC): every package installed, but reported as failed because of the crash described below; second run after the fix: continued the unfinished `.venv` in 68 s, INSTALLATION COMPLETE, GPU usable |
+| Crash when a program ends after a generic camera was searched for | reproduced before the fix (access violation, also in the Conda environment), gone after it in both |
+| Installer given Conda's Python with `-PythonPath` | refused with the reason, no `.venv` created |
+| Launcher started from the Conda environment, no `.venv` | asks; **Move Now** starts the installer (stand-in that records its arguments) and ends the program; **Later** opens the main window and is not asked again the same day |
+| Launcher started from the Conda environment, finished `.venv` present | continues with the Python of `.venv` |
+| Imaging Source DFK 33UX178, 1536x1024, 12 OK and 2 NG pictures, Standard trained in 56 s, **Test with the Camera** | first verdict after 21.8 s, then 1.7 per second (camera at 5 FPS). Four pictures saved during the check: the normal route gives each file exactly the score shown live (0.1610, 0.1678, 0.1626, 0.1611). The camera's settings were identical afterwards |
+| Stored final-test images shown to the live check by a stand-in camera (demo project, 256x256) | PaDiM: 120 answers, no other verdict, scores within 0.0002, about 30 per second. PatchCore: 120 answers, no other verdict, scores within 0.0009, 15 to 21 per second |
+| SuperADD Small+, 1536x1024, new demo parts | good part OK (0.101), two defect parts NG (0.166 and 0.261), threshold 0.145; 1.9 per second |
+| Layout | 1920, 1600 and 1280 wide, English and Japanese, dark and light: no horizontal overflow; at 1280x760 the page scrolls by 76 px |
+
+In the real-camera run every live picture was judged NG although nothing had been placed in front of the camera: the 12 training pictures were taken within a few seconds, and the daylight changed afterwards. This is the behaviour of a model trained on nearly identical pictures, not of the live check; the manual now says so.
+
+Not verified: moving a second PC from Conda with the real installer started by **Move Now**; installing Python 3.11 or the Visual C++ runtime with winget; a CPU-only PC; the live check with a real generic camera, with EfficientAD or Dinomaly, and for longer than about a minute; the PyInstaller build from `.venv`; Windows display scaling on a real screen.
 
 ## Recorded evidence for 0.7.2 (2026-12-22, fixed version of timm)
 

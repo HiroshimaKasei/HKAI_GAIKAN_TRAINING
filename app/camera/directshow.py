@@ -9,9 +9,11 @@ Only the few interfaces used are declared, in the order of their methods in the 
 
 from __future__ import annotations
 
+import atexit
 from collections.abc import Iterator
 import ctypes
 from ctypes import HRESULT, POINTER, byref, c_byte, c_long, c_longlong, c_ubyte, c_ulong, c_void_p, c_wchar_p, cast
+import threading
 from threading import Condition
 from time import monotonic
 from typing import Any
@@ -173,10 +175,17 @@ def _windows() -> Any:
     try:
         import sys
 
+        first_import = "comtypes" not in sys.modules
         # This module runs on its own thread; the setting only matters when comtypes is first imported.
         if not hasattr(sys, "coinit_flags"):
             sys.coinit_flags = 0
         import comtypes
+
+        if first_import and threading.current_thread() is not threading.main_thread():
+            # comtypes prepared COM for this thread, but would end it for the main thread when the
+            # program exits. There it belongs to Qt, which then crashes. Only its flag is still needed.
+            atexit.unregister(comtypes._shutdown)
+            atexit.register(comtypes._shutdown, lambda: None)
         from comtypes import COMMETHOD, GUID, IUnknown
         from comtypes.automation import VARIANT
     except (ImportError, OSError) as error:

@@ -17,7 +17,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QApplication, QFrame, QGridLayout, QLabel, QSizePolicy, QToolTip, QVBoxLayout, QWidget
 
@@ -78,6 +78,47 @@ class ChartWidget(QWidget):
             int(Qt.AlignmentFlag.AlignCenter) | int(Qt.TextFlag.TextWordWrap),
             self._translate(self._empty_message),
         )
+
+
+class ScoreBar(ChartWidget):
+    """How close one score is to the limit: the limit is always in the middle, longer means less normal."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._score: float | None = None
+        self._threshold = 0.0
+        self.setMinimumSize(110, 18)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setAccessibleName("Score compared with the limit")
+
+    def sizeHint(self) -> QSize:  # noqa: N802 - Qt naming
+        return QSize(220, 18)
+
+    def set_score(self, score: float | None, threshold: float = 0.0) -> None:
+        self._score, self._threshold = score, threshold
+        self.update()
+
+    def share(self) -> float:
+        """Return the filled part of the bar (0..1); 0.5 is the limit."""
+        if self._score is None or self._threshold <= 0:
+            return 0.0
+        return min(max(self._score / (2 * self._threshold), 0.0), 1.0)
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 - Qt naming
+        colors = self.colors()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        track = QRectF(0, self.height() / 2 - 4, self.width(), 8)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(colors["grid"]))
+        painter.drawRoundedRect(track, 4, 4)
+        if self._score is not None and self._threshold > 0:
+            filled = QRectF(track.left(), track.top(), track.width() * self.share(), track.height())
+            painter.setBrush(QColor(colors["series_ng" if self._score >= self._threshold else "series_good"]))
+            painter.drawRoundedRect(filled, 4, 4)
+            painter.setPen(QPen(QColor(colors["strong_text"]), 2))
+            painter.drawLine(QPointF(track.center().x(), 1), QPointF(track.center().x(), self.height() - 1))
+        painter.end()
 
 
 def _column_path(rect: QRectF, radius: float) -> QPainterPath:

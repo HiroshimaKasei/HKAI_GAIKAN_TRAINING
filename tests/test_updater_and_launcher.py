@@ -14,7 +14,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from app import launcher
-from app.core import updater
+from app.core import environment, updater
 
 GIT = shutil.which("git")
 requires_git = pytest.mark.skipif(GIT is None, reason="Git is not installed on this PC")
@@ -346,6 +346,184 @@ def test_starting_from_the_folder_also_creates_the_shortcut() -> None:
     assert "try" in creation and "catch" in creation
     # The installer checks that the desktop shortcut really exists and only warns when it does not.
     assert 'GetFolderPath("Desktop")' in setup and "The desktop shortcut could not be created" in setup
+
+
+# ------------------------------------------- .venv and earlier Conda installations
+
+
+def _make_venv(root: Path, finished: bool = True) -> Path:
+    scripts = root / environment.VENV_DIRECTORY_NAME / "Scripts"
+    scripts.mkdir(parents=True)
+    for name in ("python.exe", "pythonw.exe"):
+        (scripts / name).write_bytes(b"")
+    if not finished:
+        (scripts.parent / environment.UNFINISHED_FILE_NAME).write_text("", encoding="utf-8")
+    return scripts
+
+
+def test_only_a_finished_venv_is_used(tmp_path: Path) -> None:
+    assert environment.finished_environment_python(tmp_path) is None
+    scripts = _make_venv(tmp_path, finished=False)
+    assert environment.finished_environment_python(tmp_path) is None
+    (scripts.parent / environment.UNFINISHED_FILE_NAME).unlink()
+    assert environment.finished_environment_python(tmp_path) == scripts / "pythonw.exe"
+
+    assert environment.runs_in_own_environment(tmp_path, str(tmp_path / ".venv"))
+    assert not environment.runs_in_own_environment(tmp_path, r"C:\Users\operator\.conda\envs\anomalib-trainer")
+
+
+def test_the_question_to_move_rests_for_a_week_after_later(tmp_path: Path) -> None:
+    assert environment.should_ask_to_move(tmp_path)
+    environment.remember_later(tmp_path)
+    asked = (tmp_path / updater.STATE_DIRECTORY_NAME / environment.ASKED_FILE_NAME).stat().st_mtime
+    assert not environment.should_ask_to_move(tmp_path, asked + 6 * 24 * 3600)
+    assert environment.should_ask_to_move(tmp_path, asked + 7 * 24 * 3600)
+
+
+@pytest.fixture()
+def started(application, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """The launcher in an installation at ``tmp_path`` that runs from Conda; records what it starts."""
+    import app.main as application_main
+    from app.core.settings_manager import SettingsManager
+
+    events: list[object] = []
+    monkeypatch.setattr(updater, "application_root", lambda: tmp_path)
+    monkeypatch.setattr(SettingsManager, "app_data_directory", lambda _self: tmp_path / "settings")
+    monkeypatch.setattr(environment, "runs_in_own_environment", lambda _root: False)
+    monkeypatch.setattr(launcher, "_start_detached", lambda command, _root, console=False: events.append((command, console)) or True)
+    monkeypatch.setattr(application_main, "configure_logging", lambda: None)
+    monkeypatch.setattr(application_main, "create_application", lambda: application)
+    monkeypatch.setattr("app.ui.styles.apply_theme", lambda *_arguments: None)
+
+    def open_window(application=None, loading=None) -> int:
+        events.append("window")
+        loading.finish()
+        return 0
+
+    monkeypatch.setattr(application_main, "main", open_window)
+    yield events
+    if launcher._INSTANCE_LOCK is not None:
+        launcher._INSTANCE_LOCK.unlock()
+
+
+def test_an_old_shortcut_starts_the_new_environment(started, tmp_path: Path) -> None:
+    scripts = _make_venv(tmp_path)
+
+    assert launcher.main(["--no-update"]) == 0
+
+    # The flag keeps the new process from handing over again, whatever it thinks of its folder.
+    assert started == [([str(scripts / "pythonw.exe"), "-m", "app.launcher", "--environment-checked", "--no-update"], False)]
+    started.clear()
+    assert launcher.main(["--no-update", "--environment-checked"]) == 0
+    assert started == ["window"]
+
+
+@pytest.mark.parametrize("move", [True, False])
+def test_a_conda_installation_offers_to_move_and_works_without(started, tmp_path: Path, monkeypatch, move: bool) -> None:
+    questions: list[str] = []
+    monkeypatch.setattr(launcher, "_ask_to_move", lambda translate: questions.append(translate("Move Now")) or move)
+
+    assert launcher.main(["--no-update"]) == 0
+
+    assert len(questions) == 1
+    if move:
+        ((command, console),) = started
+        assert console and command[command.index("-File") + 1] == str(tmp_path / "scripts" / "setup.ps1")
+        assert command[-1] == "-StartAfter" and "-UpdatePackages" not in command
+    else:
+        assert started == ["window"]
+        launcher._INSTANCE_LOCK.unlock()
+        assert launcher.main(["--no-update"]) == 0  # the next start does not ask again
+        assert len(questions) == 1 and started == ["window", "window"]
+
+
+def test_the_question_to_move_is_answered_by_its_buttons(application, monkeypatch: pytest.MonkeyPatch) -> None:
+    from PySide6.QtWidgets import QMessageBox
+
+    from app.ui.localization import UiTranslator
+
+    translator = UiTranslator()
+    translator.set_language("ja")
+    texts: list[str] = []
+    for wanted in ("今すぐ移行", "あとで"):
+
+        def press(box: QMessageBox, wanted: str = wanted) -> int:
+            texts.extend((box.text(), box.informativeText()))
+            assert box.defaultButton().text() == "あとで"  # Enter must not start a long installation
+            next(button for button in box.buttons() if button.text() == wanted).click()
+            return 0
+
+        monkeypatch.setattr(QMessageBox, "exec", press)
+        assert launcher._ask_to_move(translator.text) is (wanted == "今すぐ移行")
+    assert all("Conda" not in text or "使用しなくなりました" in text for text in texts) and "Projects" not in "".join(texts)
+
+
+@pytest.mark.skipif(sys.platform != "win32" or shutil.which("powershell.exe") is None, reason="needs Windows PowerShell")
+def test_scripts_prefer_a_finished_venv_and_keep_a_conda_installation_working(tmp_path: Path) -> None:
+    root = tmp_path / "AIGAIKAN Trainer"
+    (root / "scripts").mkdir(parents=True)
+    shutil.copy(updater.application_root() / "scripts" / "common.ps1", root / "scripts")
+    conda_python = tmp_path / "envs" / "anomalib-trainer" / "python.exe"
+    conda_python.parent.mkdir(parents=True)
+    conda_python.write_bytes(b"")
+    (conda_python.parent / "conda-meta").mkdir()
+    state = root / ".aigaikan" / "install_state.json"
+    script = tmp_path / "check.ps1"
+    # Every case in one PowerShell: starting it takes longer than the checks.
+    script.write_text(
+        f"""
+$ErrorActionPreference = 'Stop'
+. {_quoted(root / 'scripts' / 'common.ps1')}
+function Show-Python($name) {{ Write-Output "$name=$(Resolve-TrainerPython)" }}
+Show-Python 'nothing'
+New-Item -ItemType Directory -Force {_quoted(state.parent)} | Out-Null
+Set-Content -LiteralPath {_quoted(state)} -Encoding utf8 -Value (@{{ python = {_quoted(conda_python)}; environment_type = 'conda' }} | ConvertTo-Json)
+Show-Python 'conda'
+Write-Output "old=$(Find-OldCondaEnvironment)"
+New-Item -ItemType Directory -Force (Split-Path $script:TrainerVenvPython -Parent) | Out-Null
+New-Item -ItemType File $script:TrainerVenvPython | Out-Null
+New-Item -ItemType File $script:TrainerVenvUnfinished | Out-Null
+Show-Python 'interrupted'
+Remove-Item -LiteralPath {_quoted(state)}
+Show-Python 'interrupted, no conda'
+Remove-Item -LiteralPath $script:TrainerVenvUnfinished
+Show-Python 'finished'
+""",
+        encoding="utf-8-sig",
+    )
+
+    completed = _powershell("-File", str(script))
+
+    assert completed.returncode == 0, completed.stderr
+    own = root / ".venv" / "Scripts" / "python.exe"
+    answers = dict(line.split("=", 1) for line in completed.stdout.splitlines() if "=" in line)
+    assert answers == {
+        "nothing": "",
+        "conda": str(conda_python),
+        "old": str(conda_python.parent),
+        "interrupted": str(conda_python),
+        "interrupted, no conda": "",
+        "finished": str(own),
+    }
+
+
+def test_the_installer_builds_a_venv_and_never_a_conda_environment() -> None:
+    root = updater.application_root()
+    scripts = {path.name: path.read_text(encoding="utf-8") for path in (root / "scripts").glob("*.ps1")}
+    setup = scripts["setup.ps1"]
+
+    assert not (root / "environment.yml").exists()
+    assert "-m venv $script:TrainerVenv" in setup
+    for name, text in scripts.items():
+        assert "conda env create" not in text and "conda run" not in text and "Find-Conda " not in text, name
+    # The mark is set right after .venv is made and taken away only after the installation was checked.
+    made = setup.index("New-Item -ItemType File -Force -Path $script:TrainerVenvUnfinished")
+    checked = setup.index("Installation verification failed")
+    cleared = setup.index("Remove-Item -LiteralPath $script:TrainerVenvUnfinished")
+    assert setup.index("-m venv $script:TrainerVenv") < made < checked < cleared < setup.index("Save-TrainerState -Python $python -Type \"venv\"")
+    assert environment.UNFINISHED_FILE_NAME in scripts["common.ps1"]
+    # PyTorch needs it, and only Conda's Python brings it along.
+    assert "Microsoft.VCRedist.2015+.x64" in setup
 
 
 # -------------------------------------------------------------- loading page

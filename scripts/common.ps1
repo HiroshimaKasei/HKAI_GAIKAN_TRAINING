@@ -3,7 +3,10 @@
 $script:TrainerRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $script:TrainerStateDirectory = Join-Path $script:TrainerRoot ".aigaikan"
 $script:TrainerStateFile = Join-Path $script:TrainerStateDirectory "install_state.json"
-$script:TrainerVenvPython = Join-Path $script:TrainerRoot ".venv\Scripts\python.exe"
+$script:TrainerVenv = Join-Path $script:TrainerRoot ".venv"
+$script:TrainerVenvPython = Join-Path $script:TrainerVenv "Scripts\python.exe"
+# Present from the moment setup.ps1 creates .venv until its packages are installed and checked.
+$script:TrainerVenvUnfinished = Join-Path $script:TrainerVenv "aigaikan_unfinished"
 $script:TrainerRepositories = @(
     "github.com/hiroshimakasei/hkai_gaikan_training"
 )
@@ -16,53 +19,6 @@ function Invoke-NativeQuiet {
 
     $ErrorActionPreference = "Continue"
     & $FilePath @Arguments 2>$null
-}
-
-function Find-Conda {
-    # Returns the path of conda.exe (or conda.bat), or $null. Miniconda is often not on PATH.
-    $command = Get-Command conda -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($command) {
-        return $command.Source
-    }
-    $candidates = @(
-        "$env:ProgramData\miniconda3\Scripts\conda.exe",
-        "$env:ProgramData\anaconda3\Scripts\conda.exe",
-        "$env:ProgramData\miniforge3\Scripts\conda.exe",
-        "$env:USERPROFILE\miniconda3\Scripts\conda.exe",
-        "$env:USERPROFILE\anaconda3\Scripts\conda.exe",
-        "$env:USERPROFILE\miniforge3\Scripts\conda.exe",
-        "$env:LOCALAPPDATA\miniconda3\Scripts\conda.exe",
-        "$env:LOCALAPPDATA\miniforge3\Scripts\conda.exe"
-    )
-    return $candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
-}
-
-function Find-CondaEnvironmentPython {
-    # Returns python.exe of the named conda environment, or $null when it does not exist.
-    param([string]$Conda, [string]$EnvironmentName)
-
-    if (-not $Conda) {
-        return $null
-    }
-    $listing = Invoke-NativeQuiet $Conda @("env", "list", "--json") | Out-String
-    if ($LASTEXITCODE -ne 0 -or -not $listing) {
-        return $null
-    }
-    try {
-        $environments = ($listing | ConvertFrom-Json).envs
-    }
-    catch {
-        return $null
-    }
-    foreach ($environment in $environments) {
-        if ((Split-Path $environment -Leaf) -ieq $EnvironmentName) {
-            $python = Join-Path $environment "python.exe"
-            if (Test-Path -LiteralPath $python) {
-                return $python
-            }
-        }
-    }
-    return $null
 }
 
 function Read-TrainerState {
@@ -78,18 +34,38 @@ function Read-TrainerState {
     }
 }
 
+function Test-VenvFinished {
+    # True when the .venv folder holds a complete installation, not one that was interrupted.
+    return (Test-Path -LiteralPath $script:TrainerVenvPython) -and -not (Test-Path -LiteralPath $script:TrainerVenvUnfinished)
+}
+
 function Resolve-TrainerPython {
     # Returns the Python interpreter this installation uses, or $null when it is not installed yet.
-    param([string]$EnvironmentName = "anomalib-trainer")
-
-    $state = Read-TrainerState
-    if ($state -and $state.python -and (Test-Path -LiteralPath $state.python)) {
-        return [string]$state.python
-    }
-    if (Test-Path -LiteralPath $script:TrainerVenvPython) {
+    if (Test-VenvFinished) {
         return $script:TrainerVenvPython
     }
-    return Find-CondaEnvironmentPython -Conda (Find-Conda) -EnvironmentName $EnvironmentName
+    # Up to 0.7.2 the installer could use a Conda environment. Such an installation is recorded here
+    # and keeps working until setup.ps1 has moved it to .venv.
+    $state = Read-TrainerState
+    if ($state -and $state.python -and ([string]$state.python -ne $script:TrainerVenvPython) -and (Test-Path -LiteralPath $state.python)) {
+        return [string]$state.python
+    }
+    return $null
+}
+
+function Find-OldCondaEnvironment {
+    # Returns the folder of the Conda environment that versions up to 0.7.2 used, or $null.
+    $candidates = New-Object System.Collections.Generic.List[string]
+    $state = Read-TrainerState
+    if ($state -and "$($state.environment_type)" -eq "conda" -and $state.python) {
+        $candidates.Add((Split-Path ([string]$state.python) -Parent))
+    }
+    foreach ($base in @("$env:USERPROFILE\.conda", "$env:USERPROFILE\miniconda3", "$env:USERPROFILE\anaconda3", "$env:USERPROFILE\miniforge3",
+            "$env:LOCALAPPDATA\miniconda3", "$env:LOCALAPPDATA\miniforge3",
+            "$env:ProgramData\miniconda3", "$env:ProgramData\anaconda3", "$env:ProgramData\miniforge3")) {
+        $candidates.Add("$base\envs\anomalib-trainer")
+    }
+    return $candidates | Where-Object { Test-Path -LiteralPath (Join-Path $_ "conda-meta") } | Select-Object -First 1
 }
 
 function Get-WindowlessPython {

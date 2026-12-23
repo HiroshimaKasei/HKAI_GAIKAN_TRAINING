@@ -8,6 +8,8 @@ from __future__ import annotations
 from datetime import datetime
 import os
 from pathlib import Path
+import subprocess
+import sys
 import threading
 import time
 
@@ -246,6 +248,29 @@ def test_missing_camera_libraries_are_explained_and_do_not_hide_the_other_kind(m
 
 
 # ------------------------------------------------------------------- settings
+
+
+@pytest.mark.skipif(os.name != "nt", reason="DirectShow exists on Windows only")
+def test_generic_cameras_do_not_crash_the_program_when_it_closes() -> None:
+    """comtypes, loaded on the camera's thread, ended COM for the main thread at exit, and Qt crashed.
+
+    That also made every installation since 0.7.0 end with "verification failed".  Only the real
+    Windows platform of Qt uses COM, so this runs in a process of its own; no window is shown.
+    """
+    code = (
+        "import threading, app\n"
+        "from PySide6.QtWidgets import QApplication\n"
+        "qapp = QApplication([])\n"
+        "from app.camera import directshow\n"
+        "thread = threading.Thread(target=directshow._windows); thread.start(); thread.join()\n"
+        "print('end', flush=True)\n"
+    )
+    environment = {**os.environ, "QT_QPA_PLATFORM": "windows"}
+    completed = subprocess.run(
+        [sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1], env=environment, capture_output=True, text=True, timeout=110
+    )
+    assert completed.stdout.strip() == "end"
+    assert completed.returncode == 0, completed.stderr
 
 
 def test_values_are_brought_to_what_the_camera_accepts() -> None:

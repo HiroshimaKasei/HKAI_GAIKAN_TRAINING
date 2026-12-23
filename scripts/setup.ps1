@@ -3,11 +3,8 @@ param(
     # auto: use the NVIDIA GPU when this PC has one, otherwise the CPU.
     [ValidateSet("auto", "cpu", "cuda")]
     [string]$Backend = "auto",
-    [string]$EnvironmentName = "anomalib-trainer",
+    # Delete the .venv folder and build it again.
     [switch]$Recreate,
-    # auto: a conda environment when conda is installed, otherwise a .venv folder made with Python 3.11.
-    [ValidateSet("auto", "conda", "venv")]
-    [string]$EnvironmentType = "auto",
     # Do not create the desktop and Start menu shortcuts.
     [switch]$NoShortcut,
     # Do not download pretrained model weights now (they are then downloaded at the first training).
@@ -19,6 +16,8 @@ param(
     # Used by the application after an automatic update: only bring the packages of an existing
     # installation up to date, then start the application again.
     [switch]$UpdatePackages,
+    # Python 3.11 to build .venv with (found automatically when omitted). With -UpdatePackages: the
+    # interpreter of the installation to update.
     [string]$PythonPath = "",
     [int]$WaitForProcessId = 0,
     [switch]$StartAfter
@@ -123,7 +122,8 @@ function Get-CudaRequirementsFile {
 }
 
 function Test-PythonIs311 {
-    # True when $Python is a standard (python.org) Python 3.11 that can create a working venv.
+    # True when $Python is a standard Python 3.11 that can create a working venv. A .venv made with
+    # Conda's Python would stop working when Conda is removed, so those are not used.
     param([string]$Python)
 
     if (-not $Python -or -not (Test-Path -LiteralPath $Python)) {
@@ -135,13 +135,19 @@ function Test-PythonIs311 {
 }
 
 function Find-Python311 {
-    # Returns a python.org Python 3.11, or $null. The Microsoft Store alias and conda Pythons are skipped.
+    # Returns a standard Python 3.11, or $null. The Microsoft Store alias and Conda's Pythons are skipped.
     $candidates = New-Object System.Collections.Generic.List[string]
     $launcher = Get-Command py -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($launcher) {
         $fromLauncher = Invoke-NativeQuiet $launcher.Source @("-3.11", "-c", "import sys; print(sys.executable)") | Select-Object -Last 1
         if ($LASTEXITCODE -eq 0 -and $fromLauncher) {
             $candidates.Add("$fromLauncher".Trim())
+        }
+    }
+    foreach ($key in @("HKCU:\Software\Python\PythonCore\3.11\InstallPath", "HKLM:\Software\Python\PythonCore\3.11\InstallPath")) {
+        $folder = (Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue)."(default)"
+        if ($folder) {
+            $candidates.Add((Join-Path $folder "python.exe"))
         }
     }
     foreach ($path in @(
@@ -163,6 +169,35 @@ function Find-Python311 {
     return $null
 }
 
+function Test-VenvUsable {
+    # False when .venv no longer runs, for example because the Python it was made with was removed.
+    if (-not (Test-Path -LiteralPath $script:TrainerVenvPython)) {
+        return $false
+    }
+    $answer = Invoke-NativeQuiet $script:TrainerVenvPython @("-c", "import sys, pip; print(sys.version_info[:2] == (3, 11))") | Select-Object -Last 1
+    return $LASTEXITCODE -eq 0 -and "$answer".Trim() -eq "True"
+}
+
+function Remove-Venv {
+    try {
+        Remove-Item -LiteralPath $script:TrainerVenv -Recurse -Force
+    }
+    catch {
+        Stop-WithFailure "The folder .venv could not be replaced. Close AIGAIKAN Trainer, then run the installer again. ($($_.Exception.Message))"
+    }
+}
+
+function Test-CppRuntime {
+    # PyTorch needs Microsoft's Visual C++ runtime. Conda's Python brings its own copy, the Python of
+    # python.org does not. 14.40 changed how the runtime works; PyTorch does not start with 14.29.
+    $library = Join-Path $env:SystemRoot "System32\msvcp140.dll"
+    if (-not (Test-Path -LiteralPath $library)) {
+        return $false
+    }
+    $version = (Get-Item -LiteralPath $library).VersionInfo
+    return ($version.FileMajorPart -gt 14) -or ($version.FileMajorPart -eq 14 -and $version.FileMinorPart -ge 40)
+}
+
 function Invoke-Pip {
     param([string]$Python, [string[]]$Arguments)
     # Out-Host keeps pip's progress on screen and out of this function's return value.
@@ -179,7 +214,6 @@ function Save-TrainerState {
     $state = [ordered]@{
         python              = $Python
         environment_type    = $Type
-        environment_name    = $EnvironmentName
         backend             = $SelectedBackend
         requirements_file   = $RequirementsFile
         requirements_sha256 = "$fingerprint".Trim()
@@ -202,6 +236,10 @@ function Stop-WithFailure {
     Write-Host ""
     Write-Host "INSTALLATION FAILED" -ForegroundColor Red
     Write-Host $Message -ForegroundColor Red
+    if ($StartAfter -and -not $AssumeYes) {
+        # Started by the application in a window of its own, which would close before anybody has read this.
+        $null = Read-Host "Press Enter to close this window"
+    }
     exit 1
 }
 
@@ -219,7 +257,7 @@ if ($UpdatePackages) {
     }
     $python = $PythonPath
     if (-not $python -or -not (Test-Path -LiteralPath $python)) {
-        $python = Resolve-TrainerPython -EnvironmentName $EnvironmentName
+        $python = Resolve-TrainerPython
     }
     if (-not $python) {
         Stop-WithFailure "The Python environment of this installation was not found. Run 'Install AIGAIKAN Trainer.bat'."
@@ -309,78 +347,60 @@ else {
     }
 }
 
-Write-Step "Preparing the Python environment"
-$conda = Find-Conda
-$python = $null
-$resolvedType = $EnvironmentType
-if ($resolvedType -eq "auto") {
-    if (Test-Path -LiteralPath $script:TrainerVenvPython) {
-        $resolvedType = "venv"
-    }
-    elseif ($conda) {
-        $resolvedType = "conda"
-    }
-    else {
-        $resolvedType = "venv"
+Write-Step "Checking the Visual C++ runtime (needed by PyTorch)"
+if (-not (Test-CppRuntime)) {
+    $winget = Find-Winget
+    if ($winget -and (Confirm-Step "Microsoft's Visual C++ runtime is missing or too old. Install it now with winget? Windows asks for permission.")) {
+        & $winget install --id Microsoft.VCRedist.2015+.x64 -e --source winget --accept-source-agreements --accept-package-agreements
     }
 }
-
-if ($resolvedType -eq "conda") {
-    if (-not $conda) {
-        Stop-WithFailure "Conda was not found. Install Miniconda (https://docs.anaconda.com/miniconda/) or run the installer with -EnvironmentType venv."
-    }
-    Write-Host "Using conda: $conda"
-    $python = Find-CondaEnvironmentPython -Conda $conda -EnvironmentName $EnvironmentName
-    if ($Recreate -and $python) {
-        & $conda env remove --name $EnvironmentName --yes
-        if ($LASTEXITCODE -ne 0) {
-            Stop-WithFailure "Conda could not remove environment '$EnvironmentName'."
-        }
-        $python = $null
-    }
-    if (-not $python) {
-        Write-Host "Creating conda environment '$EnvironmentName' (Python 3.11)..."
-        & $conda env create --file environment.yml --name $EnvironmentName
-        if ($LASTEXITCODE -ne 0) {
-            Stop-WithFailure "Conda could not create environment '$EnvironmentName'."
-        }
-        $python = Find-CondaEnvironmentPython -Conda $conda -EnvironmentName $EnvironmentName
-    }
-    if (-not $python) {
-        Stop-WithFailure "The conda environment '$EnvironmentName' has no python.exe."
-    }
+if (Test-CppRuntime) {
+    Write-Host "The Visual C++ runtime is installed."
 }
 else {
-    if ($Recreate -and (Test-Path -LiteralPath (Join-Path $script:TrainerRoot ".venv"))) {
-        Remove-Item -LiteralPath (Join-Path $script:TrainerRoot ".venv") -Recurse -Force
+    Add-SetupWarning "Microsoft's Visual C++ runtime is missing or too old. Install it from https://aka.ms/vs/17/release/vc_redist.x64.exe; without it PyTorch cannot start."
+}
+
+Write-Step "Preparing the Python environment (folder .venv)"
+$oldEnvironment = Find-OldCondaEnvironment
+$venvExists = Test-Path -LiteralPath $script:TrainerVenv
+if ($venvExists -and -not $Recreate -and -not (Test-VenvUsable)) {
+    Write-Host "The folder .venv does not work any more (its Python was removed, or an installation was interrupted). It is built again."
+    $Recreate = $true
+}
+if ($venvExists -and $Recreate) {
+    Remove-Venv
+}
+if (-not (Test-Path -LiteralPath $script:TrainerVenvPython)) {
+    if ($PythonPath) {
+        if (-not (Test-PythonIs311 -Python $PythonPath)) {
+            Stop-WithFailure "This is not a standard Python 3.11 (Conda's Python cannot be used): $PythonPath"
+        }
+        $basePython = $PythonPath
     }
-    if (-not (Test-Path -LiteralPath $script:TrainerVenvPython)) {
+    else {
         $basePython = Find-Python311
-        if (-not $basePython) {
-            $winget = Find-Winget
-            if ($winget -and (Confirm-Step "Python 3.11 is not installed. Install it now with winget?")) {
-                & $winget install --id Python.Python.3.11 -e --source winget --accept-source-agreements --accept-package-agreements
-                $basePython = Find-Python311
-            }
-        }
-        if (-not $basePython) {
-            Stop-WithFailure ("Python 3.11 was not found. Install Python 3.11 (64-bit) from https://www.python.org/downloads/ " +
-                "or Miniconda from https://docs.anaconda.com/miniconda/, then run the installer again.")
-        }
-        Write-Host "Creating .venv with $basePython ..."
-        & $basePython -m venv (Join-Path $script:TrainerRoot ".venv")
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $script:TrainerVenvPython)) {
-            Stop-WithFailure "The virtual environment could not be created."
+    }
+    if (-not $basePython) {
+        $winget = Find-Winget
+        if ($winget -and (Confirm-Step "Python 3.11 is not installed (Conda's Python is not used). Install it now with winget?")) {
+            & $winget install --id Python.Python.3.11 -e --source winget --accept-source-agreements --accept-package-agreements
+            $basePython = Find-Python311
         }
     }
-    $python = $script:TrainerVenvPython
+    if (-not $basePython) {
+        Stop-WithFailure "Python 3.11 was not found. Install Python 3.11 (64-bit) from https://www.python.org/downloads/release/python-3119/, then run the installer again."
+    }
+    Write-Host "Creating .venv with $basePython ..."
+    & $basePython -m venv $script:TrainerVenv
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $script:TrainerVenvPython)) {
+        Stop-WithFailure "The virtual environment could not be created."
+    }
+    # Until the packages are complete and checked, no start may use this folder.
+    New-Item -ItemType File -Force -Path $script:TrainerVenvUnfinished | Out-Null
 }
+$python = $script:TrainerVenvPython
 Write-Host "Python: $python"
-if ($resolvedType -eq "conda") {
-    # The interpreter is called directly (no "conda activate"), so make its libraries findable.
-    $environmentFolder = Split-Path $python -Parent
-    $env:PATH = "$environmentFolder\Library\bin;$environmentFolder\Scripts;$env:PATH"
-}
 
 Write-Step "Choosing the PyTorch build (CPU or GPU)"
 $gpuNames = Get-NvidiaGpuNames
@@ -433,7 +453,10 @@ if (-not $NoWeights) {
     }
 }
 
-Save-TrainerState -Python $python -Type $resolvedType -SelectedBackend $Backend -RequirementsFile $requirementsFile
+if (Test-Path -LiteralPath $script:TrainerVenvUnfinished) {
+    Remove-Item -LiteralPath $script:TrainerVenvUnfinished -Force
+}
+Save-TrainerState -Python $python -Type "venv" -SelectedBackend $Backend -RequirementsFile $requirementsFile
 
 $shortcutCreated = $false
 if (-not $NoShortcut) {
@@ -469,6 +492,13 @@ else {
     Write-Host "Start the application with the 'AIGAIKAN Trainer' shortcut on the desktop."
 }
 Write-Host "Every start checks for a newer version and installs it automatically."
+if ($oldEnvironment) {
+    # Never removed here: it is several GB, but it may be in use for something else.
+    Write-Host ""
+    Write-Host "AIGAIKAN Trainer does not use Conda any more. The old environment is still on this PC and can be deleted:"
+    Write-Host "  $oldEnvironment"
+    Write-Host "  conda env remove --prefix `"$oldEnvironment`""
+}
 if ($StartAfter) {
     Start-Trainer -Python $python
 }

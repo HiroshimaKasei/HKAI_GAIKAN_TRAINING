@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.8.0
+
+### Live check: the trained model judges the picture of the camera
+
+- **Start Live Check** below the live picture on the Camera page, or **Test with the Camera** beside the images on the Results page: every picture gets OK or NG, a frame in that colour, the heat map and the score against the threshold. The model, threshold, inspection region and preprocessing are those of the run shown on the Results page
+- a verdict is only ever shown on the picture it was given for. The model runs in a process of its own, so the window and the camera do not wait for it
+- the model is checked with a picture of the camera before the first verdict: the score has to agree with the normal inference route, otherwise the check refuses to start
+- when the camera delivers another picture size than the model was trained with, the page names the size and continues by itself once it is chosen
+- for trying a model, not for inspecting production: nothing is counted or sent anywhere. Training and the other tests exclude it; leaving the page ends it
+
+### Installation in .venv; Conda is not used any more
+
+- the installer always creates the `.venv` folder in the application folder, from a standard Python 3.11. It offers to install Python 3.11 and Microsoft's Visual C++ runtime when they are missing (Conda brought its own copies)
+- a PC installed with Conda has to be moved once. The application asks at the start (**Move Now** / **Later**); `Install AIGAIKAN Trainer.bat` does the same. Projects, trained models and settings stay. The Conda environment keeps working until then and is never deleted automatically; the installer shows the command
+- an interrupted installation is continued by the next one, and an unfinished `.venv` is never used to start the application
+- removed: the installer options `-EnvironmentName` and `-EnvironmentType`, and `environment.yml`. `-PythonPath` names the Python 3.11 to use
+
+### Fixed
+
+- closing the application after a generic camera (webcam, virtual camera) had been searched for could end in a crash (access violation), and the installer could report INSTALLATION FAILED after everything had been installed for the same reason. The library for generic cameras closed Windows' COM on the wrong thread
+
 ## 0.7.2
 
 ### timm has a fixed version

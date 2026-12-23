@@ -108,7 +108,7 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <header class="top">
   <img src="images/logo.png" alt="">
   <span class="name">AIGAIKAN Trainer</span>
-  <span class="sub"><span data-l="ja" lang="ja">操作マニュアル</span><span data-l="en" lang="en">User manual</span> &nbsp;v0.7.2</span>
+  <span class="sub"><span data-l="ja" lang="ja">操作マニュアル</span><span data-l="en" lang="en">User manual</span> &nbsp;v0.8.0</span>
   <span class="spacer"></span>
   <span class="switch" role="group" aria-label="言語 / Language"><button type="button" data-set-lang="ja" lang="ja">日本語</button><button type="button" data-set-lang="en" lang="en">English</button></span>
   <button type="button" class="theme" id="theme" title="明るい表示 / 暗い表示を切り替える / Switch between light and dark display" aria-label="明るい表示 / 暗い表示を切り替える / Switch between light and dark display">◐</button>
@@ -122,11 +122,13 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <li class="level-2"><a href="#ja-対応する-windows-バージョン">対応する Windows バージョン</a></li>
 <li class="level-2"><a href="#ja-動作環境">動作環境</a></li>
 <li class="level-2"><a href="#ja-インストール">インストール</a></li>
+<li class="level-3"><a href="#ja-conda-から-venv-への移行">Conda から .venv への移行</a></li>
 <li class="level-2"><a href="#ja-アプリケーションの起動と自動更新">アプリケーションの起動と自動更新</a></li>
 <li class="level-2"><a href="#ja-ソースからの実行">ソースからの実行</a></li>
 <li class="level-2"><a href="#ja-プロジェクトの管理">プロジェクトの管理</a></li>
 <li class="level-2"><a href="#ja-cpu-と-gpu-の選択および対応グラフィックカード">CPU と GPU の選択および対応グラフィックカード</a></li>
 <li class="level-2"><a href="#ja-カメラで画像を撮影する">カメラで画像を撮影する</a></li>
+<li class="level-3"><a href="#ja-学習済みモデルでライブ映像を判定する">学習済みモデルでライブ映像を判定する</a></li>
 <li class="level-2"><a href="#ja-データセットページ">データセットページ</a></li>
 <li class="level-2"><a href="#ja-データセットフォルダーの意味">データセットフォルダーの意味</a></li>
 <li class="level-3"><a href="#ja-不良マスクを塗る">不良マスクを塗る</a></li>
@@ -168,11 +170,13 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <li class="level-2"><a href="#en-supported-windows-versions">Supported Windows versions</a></li>
 <li class="level-2"><a href="#en-environment-requirements">Environment requirements</a></li>
 <li class="level-2"><a href="#en-installation">Installation</a></li>
+<li class="level-3"><a href="#en-moving-a-pc-from-conda-to-venv">Moving a PC from Conda to .venv</a></li>
 <li class="level-2"><a href="#en-starting-the-application-and-automatic-updates">Starting the application and automatic updates</a></li>
 <li class="level-2"><a href="#en-running-from-source">Running from source</a></li>
 <li class="level-2"><a href="#en-managing-projects">Managing projects</a></li>
 <li class="level-2"><a href="#en-cpu-or-gpu-and-supported-graphics-cards">CPU or GPU, and supported graphics cards</a></li>
 <li class="level-2"><a href="#en-taking-images-with-a-camera">Taking images with a camera</a></li>
+<li class="level-3"><a href="#en-checking-the-live-picture-with-the-trained-model">Checking the live picture with the trained model</a></li>
 <li class="level-2"><a href="#en-dataset-page">Dataset page</a></li>
 <li class="level-2"><a href="#en-dataset-folder-meanings">Dataset folder meanings</a></li>
 <li class="level-3"><a href="#en-painting-defect-masks">Painting defect masks</a></li>
@@ -272,7 +276,8 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <ul>
 <li>Windows 10 または 11（64 ビット）。GPU ビルドの場合は約 15 GB の空きディスク容量</li>
 <li>Git for Windows（自動更新に必要）</li>
-<li>Miniconda または Anaconda、<strong>または</strong> python.org の Python 3.11。Conda がある場合、インストーラーは <code>anomalib-trainer</code> 環境を作成します。ない場合は、アプリケーションフォルダー内に <code>.venv</code> フォルダーを作成します。Conda は、<code>PATH</code> と通常のインストール場所から検索されます。</li>
+<li>python.org の Python 3.11（64 ビット）。ない場合は、インストーラーがインストールを提案します。Conda は不要で、使用しません。すべて、アプリケーションフォルダー内の <code>.venv</code> フォルダーにインストールされます。</li>
+<li>Microsoft Visual C++ ランタイム（ほとんどの PC に入っています。インストーラーが確認し、必要な場合はインストールを提案します）</li>
 <li>PowerShell 5.1 以降（Windows に付属）または PowerShell 7 以降</li>
 <li>GPU で学習する場合: NVIDIA グラフィックカードと最新の NVIDIA ドライバー（<a href="#ja-cpu-と-gpu-の選択および対応グラフィックカード">CPU と GPU の選択および対応グラフィックカード</a>を参照）</li>
 </ul>
@@ -347,8 +352,12 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <td>Git を探します（<code>winget</code> が使える場合は、Git のインストールを提案します）。フォルダーがこのリポジトリのチェックアウトであることを確認し、以後の更新でパスワードが不要になるよう、GitHub に 1 回サインインします</td>
 </tr>
 <tr>
+<td>Visual C++ ランタイムの確認</td>
+<td>PyTorch に必要です。ない場合や古すぎる場合は、<code>winget</code> でのインストールを提案します</td>
+</tr>
+<tr>
 <td>Python の準備</td>
-<td><code>anomalib-trainer</code> Conda 環境を作成します。Conda がインストールされていない場合は、Python 3.11 から <code>.venv</code> フォルダーを作成します</td>
+<td>Python 3.11 で、アプリケーションフォルダー内に <code>.venv</code> フォルダーを作成します（Python 3.11 がない場合は、<code>winget</code> でのインストールを提案します）</td>
 </tr>
 <tr>
 <td>PyTorch ビルドの選択</td>
@@ -393,16 +402,12 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <td>PyTorch ビルドを自動検出せずに指定します</td>
 </tr>
 <tr>
-<td><code>-EnvironmentType auto</code> / <code>conda</code> / <code>venv</code></td>
-<td>Python のインストール方法を指定します</td>
-</tr>
-<tr>
-<td><code>-EnvironmentName &lt;name&gt;</code></td>
-<td>Conda 環境の名前（既定は <code>anomalib-trainer</code>）</td>
+<td><code>-PythonPath &lt;python.exe&gt;</code></td>
+<td>自動で見つからない場合に、使用する Python 3.11 を指定します</td>
 </tr>
 <tr>
 <td><code>-Recreate</code></td>
-<td>Python 環境を削除して作り直します</td>
+<td><code>.venv</code> フォルダーを削除して作り直します</td>
 </tr>
 <tr>
 <td><code>-AllWeights</code></td>
@@ -423,6 +428,14 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 </tbody>
 </table></div>
 <p>デスクトップのショートカットは、インストーラーを使わなくても作成されます。<strong><code>Start AIGAIKAN Trainer.bat</code></strong> は、ショートカットがない場合（たとえば 0.3.0 より前にインストールした PC や、ショートカットを削除した後）に、デスクトップ（とスタートメニュー）にショートカットを作成します。正常に動作するショートカットは書き換えません。存在しなくなった Python を指しているショートカットは修復します。状態にかかわらずショートカットを書き直すには、<strong><code>Create AIGAIKAN Trainer Shortcut.bat</code></strong> をダブルクリックします。</p>
+<h3 id="ja-conda-から-venv-への移行">Conda から .venv への移行</h3>
+<p>バージョン 0.7.2 までは、Conda 環境にインストールすることもできました。そのような PC では、<strong>1 回だけ</strong> 移行が必要です。先にアンインストールする必要はありません。</p>
+<ol>
+<li>いつもどおりアプリケーションを起動します。自動で更新されたあと、この PC を新しい環境に移行するかを確認する画面が表示されます。<strong>今すぐ移行</strong> を選ぶと、すべて自動で行われます。<strong>あとで</strong> を選ぶと、これまでどおり起動し、1 週間後にもう一度確認します。<code>Install AIGAIKAN Trainer.bat</code> をダブルクリックしても、<strong>今すぐ移行</strong> と同じ処理が行われます。</li>
+<li>Python 3.11 がない場合は、インストールするかどうかをインストーラーが確認します。パッケージは改めてダウンロードされます（数 GB）。数分かかり、回線が遅い場合はさらに時間がかかります。</li>
+<li>最後に、インストーラーがショートカットを置き換え、古い Conda 環境の場所を表示します。新しい環境から起動できることを確認したら、インストーラーが表示するコマンドで古い環境を削除できます。自動で削除されることはありません。</li>
+</ol>
+<p>プロジェクト、学習済みモデル、出力したパッケージ、設定は、そのまま残ります。移行が中断された場合も古い環境は引き続き使え、インストーラーをもう一度実行すると続きから再開します。</p>
 <p>EfficientAD は、学習バッチサイズが 1 に固定されており、UI の既定の学習エポック数は 100 です。初回の学習では、Anomalib の事前学習済みティーチャーの重みと ImageNette の参照画像も必要です。ソースのチェックアウトでは、<code>datasets\imagenette</code> があればそれを再利用します。インストール版では、ImageNette を <code>%LOCALAPPDATA%\AIGAIKAN Trainer\datasets\imagenette</code> にダウンロードします。別の場所に用意したオフライン用のコピーを使う場合は、<code>AIGAIKAN_EFFICIENTAD_IMAGENETTE_DIR</code> を設定します。</p>
 <h2 id="ja-アプリケーションの起動と自動更新">アプリケーションの起動と自動更新</h2>
 <p>デスクトップの <strong>AIGAIKAN Trainer</strong> ショートカット（またはアプリケーションフォルダーの <code>Start AIGAIKAN Trainer.bat</code>）をダブルクリックします。すぐに読み込み画面が表示され、4 つのステップが示されます。</p>
@@ -508,13 +521,13 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 </table></div>
 <p>1 台の PC で自動更新をオフにするには、アプリケーションフォルダーに空のファイル <code>.aigaikan\no_update</code> を作成するか（削除すると、更新が再びオンになります）、環境変数 <code>AIGAIKAN_TRAINER_NO_UPDATE=1</code> を設定します。</p>
 <p>アプリケーションは、同時に 1 つしか起動しません。もう一度ダブルクリックしても、2 つ目の更新は始まらず、起動済みであることが表示されます。アプリケーションがまったく起動できない場合は、読み込み画面に理由が表示されます。ショートカットから起動したときのログは <code>%LOCALAPPDATA%\AnomalibTrainer\logs\launcher.log</code> です。</p>
-<p><code>%LOCALAPPDATA%\AnomalibTrainer</code>、環境名 <code>anomalib-trainer</code>、<code>Documents\AnomalibProjects</code> は、AIGAIKAN Trainer への名称変更後も既存の設定とプロジェクトが見つかるよう、元の名前のままにしています。</p>
+<p><code>%LOCALAPPDATA%\AnomalibTrainer</code> と <code>Documents\AnomalibProjects</code> は、AIGAIKAN Trainer への名称変更後も既存の設定とプロジェクトが見つかるよう、元の名前のままにしています。</p>
 <h2 id="ja-ソースからの実行">ソースからの実行</h2>
 <p>開発やトラブルシューティングのために、コンソールとログを表示して起動するには、次を実行します。</p>
 <pre><code class="language-powershell">powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -Console
 </code></pre>
 <p>更新の確認を省略するには <code>-NoUpdate</code> を、ショートカットがなくても作成せずに起動するには <code>-NoShortcut</code> を追加します。ランチャーを使わない場合（読み込み画面も更新もありません）は、次を実行します。</p>
-<pre><code class="language-powershell">conda run --live-stream -n anomalib-trainer python -m app.main
+<pre><code class="language-powershell">.venv\Scripts\python.exe -m app.main
 </code></pre>
 <h2 id="ja-プロジェクトの管理">プロジェクトの管理</h2>
 <p>かんたん学習は、プロジェクトを自動で作成します。プロジェクトに関するそのほかの操作は、すべて <strong>ホーム / プロジェクト</strong> の右側にあります。</p>
@@ -587,7 +600,7 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 </ol>
 <p>最近撮影した画像は、ボタンの下に並びます。<strong>画像を削除</strong> は、選択した画像を Windows のごみ箱に移動します。<strong>不良箇所を塗る</strong> は、<a href="#ja-不良マスクを塗る">マスクを塗る画面</a>を開きます。画像は、プロジェクトの正常画像（学習）と不良画像（テスト）のフォルダーに、元のサイズのまま劣化なし（PNG）で保存され、名前には時刻が入ります。プロジェクトが別の場所のフォルダーを使っている場合は、そのフォルダーに追加されます。</p>
 <p><strong>カメラ設定。</strong> 接続しただけでカメラの設定が変わることはありません。変更するまで、カメラの現在の値がそのまま使われます。重要な設定（露光、ゲイン、ホワイトバランス、明るさ、フレームレート）は常に表示されます。<strong>その他の設定</strong> には、カメラが備えるほかのすべての設定が検索欄付きで表示され、<strong>上級者向けの設定も表示</strong> を選ぶと、めったに使わない設定も加わります。最後に撮影した画像の設定は、プロジェクトとともに保存されます。あとで設定が違っていると、どの設定が違うかが表示され、<strong>以前の設定に戻す</strong> で元に戻せます。OK 画像と NG 画像を違う設定で撮影すると、モデルが不良ではなく明るさの違いを学習してしまうためです。同じ理由で、自動機能（露光、ゲイン、ホワイトバランス）がオンの間は注意が表示されます。</p>
-<p><strong>撮影のしかた。</strong> 画像ごとに別の部品を使うか、少なくとも部品を置き直してください。ほとんど同じ画像ばかりだと、テスト結果が実際より良く見えてしまいます。カメラ、照明、設定は、OK 画像と NG 画像で同じにしてください。</p>
+<p><strong>撮影のしかた。</strong> 画像ごとに別の部品を使うか、少なくとも部品を置き直してください。ほとんど同じ画像ばかりだと、テスト結果が実際より良く見えてしまいます。また、外の明るさのわずかな違いのような小さな変化も NG と判定されます。カメラ、照明、設定は、OK 画像と NG 画像で同じにしてください。</p>
 <p><strong>画像サイズの選び方。</strong> 学習には、撮影したサイズの画像がそのまま使われます。画素数が多いほど小さな不良が見えますが、必要なメモリーと時間が増えます。不良がはっきり見える範囲で、最も小さいサイズを選んでください。画像が大きい場合は、適したサイズの例が表示されます。8 GB のグラフィックカードと 32 GB のメモリーを搭載した PC で、正常画像 50 枚と不良画像 6 枚を使って測定した結果です。</p>
 <div class="table-wrap"><table>
 <thead>
@@ -617,6 +630,22 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 </table></div>
 <p>多くの Imaging Source カメラには、全体を半分のサイズで撮影する設定（<strong>全体・半分の解像度</strong>）があり、写る範囲は変わりません。メモリーが足りなくなると、その旨のメッセージが表示されて学習が停止します。</p>
 <p><strong>Imaging Source のカメラ</strong> には、PC ごとに 1 回、メーカーのドライバー <em>IC4 GenTL Driver for USB3Vision Devices</em> のインストールが必要です。IC Capture は必要ありません。同じカメラを IC Capture と同時に使うことはできません。別のページを開くと、カメラはすぐに解放されます。</p>
+<h3 id="ja-学習済みモデルでライブ映像を判定する">学習済みモデルでライブ映像を判定する</h3>
+<p>学習が終わると、カメラに今映っているものをモデルで判定できます。部品をカメラの下に置くと、映像の上に答えが表示されます。</p>
+<ol>
+<li>結果ページの画像の横にある <strong>カメラでテスト</strong>、またはカメラ撮影ページのライブ映像の下にある <strong>ライブ判定を開始</strong> をクリックします。</li>
+<li>モデルが読み込まれます。その間もライブ表示は続きます。開発用 PC では 20～30 秒かかりました。</li>
+<li>その後は、すべての画像に <strong>OK</strong> または <strong>NG</strong> と、同じ色の枠が表示されます。色の付いた部分はヒートマップで、モデルが通常と違うと見た場所を示します（<strong>ヒートマップを表示</strong> で消せます）。下のバーは、スコアがしきい値にどれだけ近いかを示します。しきい値は常に中央です。</li>
+</ol>
+<figure><img src="images/ja/live_check.png" alt="ライブ判定: カメラの映像に表示された判定、ヒートマップ、スコア" width="1600" height="900" tabindex="0" title="クリックで拡大"><figcaption>ライブ判定: カメラの映像に表示された判定、ヒートマップ、スコア</figcaption></figure>
+<ul>
+<li>結果ページに表示中の実行が、そのしきい値、検査領域、前処理とともに使われます。別のモデルを試すには、先にその実行を開いてください。</li>
+<li>判定は、必ずそれが表示されている画像に対するものです。そのため、遅いモデルでは 1 秒あたりの表示枚数が減ります。枚数は映像の下の行に表示されます（開発用 PC での測定: <strong>標準</strong> で 1536 x 1024 のとき 1 秒に約 2 枚、<strong>クイック確認</strong> で 256 x 256 のとき約 30 枚）。1 枚あたりの正確な時間は、<a href="#ja-この-pc-での速度のテスト">速度テスト</a>で測定できます。</li>
+<li>カメラの画像サイズは、学習に使った画像と同じでなければなりません。違う場合は必要なサイズが表示され、そのサイズを選ぶと判定が自動的に始まります。照明とカメラ設定も、学習用の画像と同じにしてください。</li>
+<li>モデルが知っているのは、撮影したときと同じ位置にある良品だけです。手、何も置いていない台、位置のずれた部品も NG になります。</li>
+<li>判定中も画像を保存できます。誤って NG と判定された良品は、残しておく価値があります。<strong>OK として保存</strong> を押し、もう一度学習してください。</li>
+</ul>
+<p>これはモデルを試すための機能で、生産品の検査用ではありません。計数、選別、PLC への出力は行いません。学習やほかのテストと同時には使えません。別のページを開くと、判定は終了します。</p>
 <h2 id="ja-データセットページ">データセットページ</h2>
 <p>データセットページ（詳細モード）には、画像グループごとのタブと <strong>チェック</strong> タブがあります。</p>
 <div class="table-wrap"><table>
@@ -777,6 +806,7 @@ figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: 
 <li><strong>最終テスト画像</strong> – その実行のテストに使った画像です。誤り（誤検出と見逃し）が先頭に並び、そのあとに残りの画像が異常スコアの高い順に並びます。各サムネイルには、モデルの判定（OK または NG）と、正解ラベルと一致したかどうかを示す ✓ または ✕ が表示されます。</li>
 <li><strong>元画像</strong>、<strong>ヒートマップ</strong>、<strong>オーバーレイ</strong> – 大きな画像の表示内容を切り替えます。選んだ表示は、別の画像を選んでもそのまま使われます。画像の下には、判定、スコア、しきい値が表示され、最終テスト画像では <strong>正解</strong> かどうかも表示されます。</li>
 <li><strong>画像をテスト...</strong> と <strong>フォルダーをテスト...</strong> – 学習済みのモデルで新しい画像を判定します。画像やフォルダーを、この表示の上にドロップすることもできます。一覧は <strong>新しい画像</strong> に切り替わり、モデルが判定するたびに画像が追加されます。ボタンの下の行には進み具合が表示され、終わると OK と NG の枚数が表示されます。最初の画像の前に、モデルの読み込みに数秒かかります（開発用 PC で約 10 秒）。<strong>テストを中止</strong> でテストを止められます。</li>
+<li><strong>カメラでテスト</strong> – カメラ撮影ページを開き、<a href="#ja-学習済みモデルでライブ映像を判定する">ライブ映像</a>を判定します。</li>
 </ul>
 <figure><img src="images/ja/viewer.png" alt="新しい画像のフォルダーをテストした後の画像で確認" width="522" height="752" tabindex="0" title="クリックで拡大"><figcaption>新しい画像のフォルダーをテストした後の画像で確認</figcaption></figure>
 <p>新しい画像には正解ラベルがないため、表示されるのはモデルの判定だけで、正誤は表示されません。判定には、表示中の実行のモデル、しきい値、検査領域、前処理が使われ、結果は推論ページでのテストと同じく、実行フォルダーの <code>inference\YYYY-MM-DD_hh-mm-ss</code> に保存されます。新しい画像は、別の実行が表示されるまで一覧に残ります。モデルの学習中、学習後に検査領域を変更した場合、実行フォルダーが不完全な場合は、テストを開始できません。その理由はボタンの下に表示されます。学習を開始すると、実行中のテストは中止されます。推論ページは、テスト結果の出力（CSV、NG 画像）、しきい値のプレビュー、ベンチマークのために引き続き使えます。</p>
@@ -984,14 +1014,14 @@ python scripts\compare_inference_benchmarks.py C:\benchmarks\base-fp32.json C:\b
 <p><code>EvaluationRevisionService</code> は、マニフェストで検証された元の正規チェックポイントと、新しい校正用フォルダーおよび最終テスト用フォルダーを使った、後からの評価に対応します。モデルの学習処理を呼び出すことはありません。再校正のたびに、変更されていないチェックポイントハッシュ、新しいしきい値メタデータ、新しいデータマニフェストのハッシュ、品質の根拠、予測 CSV を含む、新しい変更不可の改訂が書き込まれます。</p>
 <p>Torch <code>.pt</code> の推論は、Anomalib のレガシーな <code>TorchInferencer</code> を使用します。PyTorch のモデル読み込みは、シリアライズされた Python コードを実行する可能性があるため、<code>TRUST_REMOTE_CODE=1</code> が必要です。信頼できる提供元のアーティファクトに対してのみ有効にしてください。アーティファクトを出力しても、対象となる実際のランタイムでの受け入れ試験の代わりにはなりません。</p>
 <h2 id="ja-実行ファイルのビルド">実行ファイルのビルド</h2>
-<pre><code class="language-powershell">powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -EnvironmentName anomalib-trainer
+<pre><code class="language-powershell">powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 </code></pre>
 <h2 id="ja-インストーラーの作成">インストーラーの作成</h2>
 <pre><code class="language-powershell">iscc installer\AnomalibTrainer.iss
 </code></pre>
 <h2 id="ja-オフラインインストール">オフラインインストール</h2>
 <p>事前学習済みのバックボーンの重みは、Hugging Face hub からユーザーのキャッシュ（<code>%USERPROFILE%\.cache\huggingface\hub</code>）にダウンロードされます。インストーラーは、標準とクイック確認のモデルの重みを取得します。かんたん学習で選べるすべてのモデルと PatchCore の重みも取得するには、次を実行します。</p>
-<pre><code class="language-powershell">conda run --live-stream -n anomalib-trainer python scripts\download_weights.py --all
+<pre><code class="language-powershell">.venv\Scripts\python.exe scripts\download_weights.py --all
 </code></pre>
 <p>インターネットに接続できない PC の場合は、同じインストールを行った接続可能な PC でこれを実行し、キャッシュフォルダーを対象の PC の同じ場所にコピーします。オフラインの PC は自動更新もできず、インストール済みのバージョンで起動します。</p>
 <h2 id="ja-よくあるエラー">よくあるエラー</h2>
@@ -1027,7 +1057,7 @@ python scripts\compare_inference_benchmarks.py C:\benchmarks\base-fp32.json C:\b
 </ul>
 <h3 id="ja-モデルの重みが見つからない">モデルの重みが見つからない</h3>
 <ul>
-<li><code>conda run --live-stream -n anomalib-trainer python scripts\download_weights.py --all</code> を実行します。各モデルと、その重みの準備ができているかどうかが一覧表示されます</li>
+<li><code>.venv\Scripts\python.exe scripts\download_weights.py --all</code> を実行します。各モデルと、その重みの準備ができているかどうかが一覧表示されます</li>
 <li>インターネットアクセスがブロックされている場合は、接続可能な PC で重みをダウンロードし、<code>%USERPROFILE%\.cache\huggingface\hub</code> をこの PC の同じ場所にコピーします</li>
 </ul>
 <h3 id="ja-ショートカットからアプリケーションが起動しない">ショートカットからアプリケーションが起動しない</h3>
@@ -1039,9 +1069,9 @@ python scripts\compare_inference_benchmarks.py C:\benchmarks\base-fp32.json C:\b
 </ul>
 <h3 id="ja-pytorch-の-dll-の問題">PyTorch の DLL の問題</h3>
 <ul>
-<li><code>anomalib-trainer</code> Conda 環境が Python 3.11 を使用していることを確認します</li>
+<li><code>Install AIGAIKAN Trainer.bat</code> をダブルクリックします。Visual C++ ランタイムを確認し、パッケージを修復します</li>
 <li><code>powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Backend cpu</code> を再実行します。必要に応じて、<code>cpu</code> を <code>cuda</code> に置き換えます</li>
-<li>対象の PC で VC++ ランタイムが利用できることを確認します</li>
+<li><code>.venv</code> フォルダーが壊れている場合は、<code>powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Recreate</code> で作り直します</li>
 <li>1 つの環境に、CPU ビルドと CUDA ビルドの PyTorch を混在させないでください。バックエンドを切り替える前に、<code>torch</code> と <code>torchvision</code> をアンインストールします</li>
 <li>PySide6 6.7.2 に付属する <code>msvcp140.dll</code> は、PyTorch 2.14 が必要とするものより古いバージョンです。<code>app/runtime_libraries.py</code> は、<code>app</code> パッケージのインポート時に、インストールされている最新のコピーを読み込みます。そのため、アプリケーションは必ず、ショートカット、<code>scripts\run.ps1</code>、<code>python -m app.launcher</code>、または <code>python -m app.main</code> から起動してください。<code>app</code> より先に PySide6 をインポートするスクリプトは、<code>c10.dll</code> で <code>WinError 1114</code> により失敗することがあります。</li>
 </ul>
@@ -1058,11 +1088,12 @@ python scripts\compare_inference_benchmarks.py C:\benchmarks\base-fp32.json C:\b
 <li><code>app/runtime_libraries.py</code>: Windows で PyTorch に必要な C++ ランタイムの事前読み込み</li>
 <li><code>app/core/project_library.py</code>: ホーム画面の一覧用の読み取り専用プロジェクト概要。<code>app/core/hardware.py</code> と <code>app/workers/hardware_probe.py</code>: GPU 互換性の規則と起動時のハードウェアチェック</li>
 <li><code>app/ui/theme_icons.py</code>: 太陽と月のテーマ記号。<code>app/ui/elided_label.py</code>: 途中で切れずに省略表示されるパスラベル</li>
-<li><code>app/launcher.py</code>: ショートカットが起動するもの（読み込み画面、更新、<code>app/main.py</code> への引き渡し）。<code>app/core/updater.py</code>: fast-forward のみの自動更新。<code>app/ui/loading_page.py</code>: 読み込み画面</li>
+<li><code>app/launcher.py</code>: ショートカットが起動するもの（読み込み画面、更新、<code>app/main.py</code> への引き渡し）。<code>app/core/updater.py</code>: fast-forward のみの自動更新。<code>app/core/environment.py</code>: <code>.venv</code> と Conda からの移行。<code>app/ui/loading_page.py</code>: 読み込み画面</li>
 <li><code>scripts/setup.ps1</code>、<code>scripts/run.ps1</code>、<code>scripts/create_shortcut.ps1</code>、<code>scripts/common.ps1</code>: 3 つの <code>.bat</code> ファイルの背後にあるインストーラー、起動、ショートカットの各スクリプト</li>
 <li><code>app/core/result_charts.py</code> と <code>app/ui/charts.py</code>: 結果グラフの元になる数値と、グラフのウィジェット</li>
 <li><code>app/core/image_explorer.py</code> と <code>app/ui/pages/explorer_page.py</code>: 画像エクスプローラー</li>
 <li><code>app/camera/</code>: 画像を集めるためのカメラ（<code>imaging_source.py</code>、<code>directshow.py</code>、スレッド <code>worker.py</code>、保存 <code>capture.py</code>）。<code>app/ui/pages/camera_page.py</code>: カメラ撮影ページ</li>
+<li><code>app/core/live_check.py</code> と <code>app/workers/live_check_worker.py</code>: 学習済みモデルによるライブ映像の判定。専用のプロセスで動き、画像とヒートマップは共有メモリーで受け渡します</li>
 <li><code>app/core/mask_store.py</code>、<code>app/core/mask_evaluation.py</code>、<code>app/ui/mask_editor.py</code>: 不良マスクの保存と塗る画面、モデルが正しい場所を見ているかの確認</li>
 <li><code>app/core/result_viewer.py</code> と <code>app/ui/result_viewer.py</code>: 結果ページの画像で確認。モデルの実行は <code>MainWindow</code> が専用の <code>InferenceController</code> で行います</li>
 <li><code>app/core/speed_test.py</code>、<code>app/core/frame_inference.py</code>、<code>app/workers/speed_test_worker.py</code>、<code>app/ui/speed_test_panel.py</code>: 結果ページの速度テスト（規則と時計、メモリー上での 1 枚の判定、ワーカープロセス、タブ）</li>
@@ -1146,7 +1177,8 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 <ul>
 <li>Windows 10 or 11, 64-bit, about 15 GB of free disk space for the GPU build</li>
 <li>Git for Windows (needed for the automatic update)</li>
-<li>Miniconda or Anaconda, <strong>or</strong> Python 3.11 from python.org. With Conda the installer creates the <code>anomalib-trainer</code> environment; without it, it creates a <code>.venv</code> folder inside the application folder. Conda is found on <code>PATH</code> and in its usual install locations.</li>
+<li>Python 3.11 (64-bit) from python.org; the installer offers to install it when it is missing. Conda is not needed and not used: everything is installed in a <code>.venv</code> folder inside the application folder.</li>
+<li>Microsoft Visual C++ runtime (part of most PCs; the installer checks it and offers to install it)</li>
 <li>PowerShell 5.1+ (part of Windows) or PowerShell 7+</li>
 <li>For GPU training: an NVIDIA graphics card and a current NVIDIA driver (see <a href="#en-cpu-or-gpu-and-supported-graphics-cards">CPU or GPU, and supported graphics cards</a>)</li>
 </ul>
@@ -1221,8 +1253,12 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 <td>finds Git (offers to install it with <code>winget</code> when that is available), confirms the folder is a checkout of this repository and signs in to GitHub once so later updates need no password</td>
 </tr>
 <tr>
+<td>Checks the Visual C++ runtime</td>
+<td>PyTorch needs it; offers to install it with <code>winget</code> when it is missing or too old</td>
+</tr>
+<tr>
 <td>Prepares Python</td>
-<td>creates the <code>anomalib-trainer</code> Conda environment, or a <code>.venv</code> folder from Python 3.11 when Conda is not installed</td>
+<td>creates the <code>.venv</code> folder in the application folder with Python 3.11 (offers to install Python 3.11 with <code>winget</code> when it is missing)</td>
 </tr>
 <tr>
 <td>Chooses the PyTorch build</td>
@@ -1267,16 +1303,12 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 <td>choose the PyTorch build instead of detecting it</td>
 </tr>
 <tr>
-<td><code>-EnvironmentType auto</code> / <code>conda</code> / <code>venv</code></td>
-<td>choose how Python is installed</td>
-</tr>
-<tr>
-<td><code>-EnvironmentName &lt;name&gt;</code></td>
-<td>name of the Conda environment (default <code>anomalib-trainer</code>)</td>
+<td><code>-PythonPath &lt;python.exe&gt;</code></td>
+<td>the Python 3.11 to use when it is not found automatically</td>
 </tr>
 <tr>
 <td><code>-Recreate</code></td>
-<td>delete and rebuild the Python environment</td>
+<td>delete the <code>.venv</code> folder and build it again</td>
 </tr>
 <tr>
 <td><code>-AllWeights</code></td>
@@ -1297,6 +1329,14 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 </tbody>
 </table></div>
 <p>The desktop shortcut is also created without the installer: <strong><code>Start AIGAIKAN Trainer.bat</code></strong> puts it on the desktop (and in the Start menu) whenever it is missing, for example on a PC that was installed before 0.3.0 or after the shortcut was deleted. A shortcut that works is never rewritten; one that points to a Python that no longer exists is repaired. To write the shortcuts again in any case, double-click <strong><code>Create AIGAIKAN Trainer Shortcut.bat</code></strong>.</p>
+<h3 id="en-moving-a-pc-from-conda-to-venv">Moving a PC from Conda to .venv</h3>
+<p>Up to version 0.7.2 the application could also be installed in a Conda environment. Such a PC has to be moved <strong>once</strong>; nothing has to be uninstalled first.</p>
+<ol>
+<li>Start the application as usual. It updates itself and then asks whether to move this PC to the new environment. <strong>Move Now</strong> does everything; <strong>Later</strong> starts the program as before and asks again in a week. Double-clicking <code>Install AIGAIKAN Trainer.bat</code> does the same as <strong>Move Now</strong>.</li>
+<li>When Python 3.11 is missing, the installer asks whether to install it. The packages are downloaded again (several GB), so plan some minutes, more on a slow connection.</li>
+<li>At the end the installer replaces the shortcuts and names the old Conda environment. Once the application starts from the new one, the old one can be deleted with the command the installer shows; it is never deleted automatically.</li>
+</ol>
+<p>Projects, trained models, exported packages and settings stay as they are. If the move is interrupted, the old environment keeps working and the installer continues where it stopped.</p>
 <p>EfficientAD uses a fixed training batch size of one and defaults to 100 trainable epochs in the UI. Its first training run also needs Anomalib's pretrained teacher weights and ImageNette reference images. A source checkout reuses <code>datasets\imagenette</code> when present; an installed build downloads ImageNette into <code>%LOCALAPPDATA%\AIGAIKAN Trainer\datasets\imagenette</code>. Set <code>AIGAIKAN_EFFICIENTAD_IMAGENETTE_DIR</code> to use a prepared offline copy in another location.</p>
 <h2 id="en-starting-the-application-and-automatic-updates">Starting the application and automatic updates</h2>
 <p>Double-click the <strong>AIGAIKAN Trainer</strong> shortcut on the desktop (or <code>Start AIGAIKAN Trainer.bat</code> in the application folder). A loading page appears at once and shows four steps:</p>
@@ -1382,13 +1422,13 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 </table></div>
 <p>To switch the automatic update off on one PC, create an empty file <code>.aigaikan\no_update</code> in the application folder (delete it to switch updates on again), or set the environment variable <code>AIGAIKAN_TRAINER_NO_UPDATE=1</code>.</p>
 <p>Only one copy of the application runs at a time; a second double-click says so instead of starting a second update. If the application cannot start at all, the loading page shows the reason; the log of a start from the shortcut is <code>%LOCALAPPDATA%\AnomalibTrainer\logs\launcher.log</code>.</p>
-<p><code>%LOCALAPPDATA%\AnomalibTrainer</code>, the <code>anomalib-trainer</code> environment name and <code>Documents\AnomalibProjects</code> keep their original names so that existing settings and projects are found after the rename to AIGAIKAN Trainer.</p>
+<p><code>%LOCALAPPDATA%\AnomalibTrainer</code> and <code>Documents\AnomalibProjects</code> keep their original names so that existing settings and projects are found after the rename to AIGAIKAN Trainer.</p>
 <h2 id="en-running-from-source">Running from source</h2>
 <p>For development or troubleshooting, with the console and its log visible:</p>
 <pre><code class="language-powershell">powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -Console
 </code></pre>
 <p>Add <code>-NoUpdate</code> to skip the update check and <code>-NoShortcut</code> to start without creating a missing shortcut. Without the launcher (no loading page, no update):</p>
-<pre><code class="language-powershell">conda run --live-stream -n anomalib-trainer python -m app.main
+<pre><code class="language-powershell">.venv\Scripts\python.exe -m app.main
 </code></pre>
 <h2 id="en-managing-projects">Managing projects</h2>
 <p>Quick Train creates a project automatically. Everything else about projects is on the right side of <strong>Home / Projects</strong>:</p>
@@ -1461,7 +1501,7 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 </ol>
 <p>The last pictures are listed under the buttons. <strong>Delete Picture</strong> moves the selected one to the Windows recycle bin; <strong>Paint Defect Area</strong> opens it for <a href="#en-painting-defect-masks">painting</a>. Pictures are saved in full size without loss (PNG) in the project's folders for good training images and defect test images, with the time in the name. When the project uses a folder of yours in its place, the new pictures are added there.</p>
 <p><strong>Camera settings.</strong> Connecting never changes the camera: the values it already has stay until you change one. The important ones (exposure, gain, white balance, brightness, frame rate) are always visible; <strong>More Settings</strong> lists everything else the camera offers, with a search field, and <strong>Show expert settings</strong> adds the rarely needed ones. The settings of the newest picture are stored with the project. When they differ later, the page says which ones, and <strong>Use the Earlier Settings</strong> puts them back: OK and NG pictures taken with different settings teach the model the difference in brightness instead of the defect. For the same reason the page warns while an automatic function (exposure, gain, white balance) is on.</p>
-<p><strong>Which pictures.</strong> Use another part for every picture, or at least place the part again: almost identical pictures make the test result look better than it is. Keep camera, light and settings the same for OK and NG.</p>
+<p><strong>Which pictures.</strong> Use another part for every picture, or at least place the part again: almost identical pictures make the test result look better than it is, and the model then calls the smallest change NG, even slightly different daylight. Keep camera, light and settings the same for OK and NG.</p>
 <p><strong>Which picture size.</strong> Training uses the pictures in the size they were taken. More pixels show smaller defects but need more memory and time. Choose the smallest size in which the defect is still clearly visible; the page suggests one when the pictures are large. Measured with 50 good and 6 defect images on a PC with an 8 GB graphics card and 32 GB of memory:</p>
 <div class="table-wrap"><table>
 <thead>
@@ -1491,6 +1531,22 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 </table></div>
 <p>Many Imaging Source cameras offer the full view in half the size (<strong>full view, half size</strong>), which keeps everything in the picture. When memory runs out, the training stops with a message that says so.</p>
 <p><strong>Imaging Source cameras</strong> need the manufacturer's driver once per PC: <em>IC4 GenTL Driver for USB3Vision Devices</em>. IC Capture itself is not needed, and must not use the same camera at the same time. The camera is released as soon as another page is opened.</p>
+<h3 id="en-checking-the-live-picture-with-the-trained-model">Checking the live picture with the trained model</h3>
+<p>After training, the model can judge what the camera sees now: put a part under the camera and read the answer on the picture.</p>
+<ol>
+<li>Click <strong>Test with the Camera</strong> beside the pictures on the Results page, or <strong>Start Live Check</strong> below the live picture on the Camera page.</li>
+<li>The model is loaded; the live picture goes on meanwhile. This took 20 to 30 seconds on the development PC.</li>
+<li>Every picture then carries <strong>OK</strong> or <strong>NG</strong> and a frame in the same colour. The coloured spots are the heat map: they show where the model sees something unusual (<strong>Show heat map</strong> hides them). The bar below shows how close the score is to the threshold, which is always in the middle.</li>
+</ol>
+<figure><img src="images/en/live_check.png" alt="Live check: verdict, heat map and score on the picture of the camera" width="1600" height="900" tabindex="0" title="Click to enlarge"><figcaption>Live check: verdict, heat map and score on the picture of the camera</figcaption></figure>
+<ul>
+<li>The run shown on the Results page is used, with its threshold, inspection region and preprocessing. To try another one, open that run first.</li>
+<li>The verdict always belongs to the picture it is shown on. A slow model therefore shows fewer pictures per second; the line below the picture says how many (measured on the development PC: about 2 per second with <strong>Standard</strong> at 1536 x 1024, about 30 with <strong>Quick check</strong> at 256 x 256). The exact time per image: <a href="#en-testing-the-speed-on-this-pc">Speed Test</a>.</li>
+<li>The camera has to deliver the picture size the model was trained with. When it does not, the page names the size; the check starts by itself once it is chosen. Use the same light and camera settings as for the training pictures.</li>
+<li>The model knows only good parts in the place where they were photographed. A hand, an empty table or a shifted part is NG as well.</li>
+<li>Pictures can be saved during the check. A good part that was judged NG by mistake is worth keeping: press <strong>Save as OK</strong> and train again.</li>
+</ul>
+<p>This is for trying a model, not for inspecting production: nothing is counted, sorted out or sent to a PLC. Training and other tests cannot use the model at the same time; the check ends when another page is opened.</p>
 <h2 id="en-dataset-page">Dataset page</h2>
 <p>The Dataset page (Advanced mode) has one tab per group of images and a <strong>Check</strong> tab:</p>
 <div class="table-wrap"><table>
@@ -1651,6 +1707,7 @@ EfficientAD のトレーナー側の出力一致性は、AIGAIKAN ランタイ�
 <li><strong>Final-test images</strong> – the images the run was tested with. Mistakes (false alarms and missed defects) come first, then the other images from the highest anomaly score down. Each thumbnail shows the model's decision (OK or NG) and a ✓ or ✕ for whether it matched the ground truth.</li>
 <li><strong>Original</strong>, <strong>Heat map</strong>, <strong>Overlay</strong> – what the large picture shows. The chosen view is kept when another image is selected. Below the picture are the decision, the score and the threshold, and for a final-test image whether it was <strong>Correct</strong>.</li>
 <li><strong>Test an Image...</strong> and <strong>Test a Folder...</strong> – run the trained model on new images. An image or a folder can also be dropped on the viewer. The list switches to <strong>New images</strong> and fills as the model judges each image; the line under the buttons shows the progress and ends with the number of OK and NG images. Loading the model takes some seconds before the first image (about 10 seconds on the development PC). <strong>Stop Test</strong> stops a test.</li>
+<li><strong>Test with the Camera</strong> – opens the Camera page and judges the <a href="#en-checking-the-live-picture-with-the-trained-model">live picture</a>.</li>
 </ul>
 <figure><img src="images/en/viewer.png" alt="Check Images after testing a folder of new images" width="522" height="752" tabindex="0" title="Click to enlarge"><figcaption>Check Images after testing a folder of new images</figcaption></figure>
 <p>New images have no ground truth, so only the model's decision is shown, never right or wrong. They are judged with the model, threshold, inspection region and preprocessing of the displayed run, and the results are saved in the run folder under <code>inference\YYYY-MM-DD_hh-mm-ss</code>, as a test on the Inference page is. They stay in the list until another run is displayed. A test is refused while a model is being trained, when the inspection region was changed after training, or when the run folder is incomplete; the reason is shown under the buttons. Starting a training run stops a running test. The Inference page is still there for exporting test results (CSV, NG images), the threshold preview and the benchmark.</p>
@@ -1858,14 +1915,14 @@ python scripts\compare_inference_benchmarks.py C:\benchmarks\base-fp32.json C:\b
 <p><code>EvaluationRevisionService</code> supports later evaluation using the original manifest-verified canonical checkpoint plus new calibration and final-test folders. It never calls model fitting. Each recalibration writes a new immutable revision with the unchanged checkpoint hash, new threshold metadata, new data-manifest hashes, quality evidence, and prediction CSV.</p>
 <p>Torch <code>.pt</code> inference uses Anomalib's legacy <code>TorchInferencer</code>, which requires <code>TRUST_REMOTE_CODE=1</code> because PyTorch model loading can execute serialized Python code. Enable it only for artifacts from a trusted source. Exporting an artifact is not a substitute for acceptance testing it in the exact target runtime.</p>
 <h2 id="en-building-the-executable">Building the executable</h2>
-<pre><code class="language-powershell">powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -EnvironmentName anomalib-trainer
+<pre><code class="language-powershell">powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 </code></pre>
 <h2 id="en-creating-the-installer">Creating the installer</h2>
 <pre><code class="language-powershell">iscc installer\AnomalibTrainer.iss
 </code></pre>
 <h2 id="en-offline-installation">Offline installation</h2>
 <p>Pretrained backbone weights are downloaded from the Hugging Face hub into the user's cache (<code>%USERPROFILE%\.cache\huggingface\hub</code>). The installer fetches the weights of the Standard and Quick check models; to fetch every model offered by Quick Train and PatchCore as well:</p>
-<pre><code class="language-powershell">conda run --live-stream -n anomalib-trainer python scripts\download_weights.py --all
+<pre><code class="language-powershell">.venv\Scripts\python.exe scripts\download_weights.py --all
 </code></pre>
 <p>For a PC without internet access, run this on a connected PC with the same installation and copy the cache folder to the same location on the target PC. A PC that is offline also cannot update itself; it starts the installed version.</p>
 <h2 id="en-common-errors">Common errors</h2>
@@ -1901,7 +1958,7 @@ python scripts\compare_inference_benchmarks.py C:\benchmarks\base-fp32.json C:\b
 </ul>
 <h3 id="en-missing-model-weights">Missing model weights</h3>
 <ul>
-<li>run <code>conda run --live-stream -n anomalib-trainer python scripts\download_weights.py --all</code>; it lists each model and whether its weights are ready</li>
+<li>run <code>.venv\Scripts\python.exe scripts\download_weights.py --all</code>; it lists each model and whether its weights are ready</li>
 <li>if internet access is blocked, download the weights on a connected PC and copy <code>%USERPROFILE%\.cache\huggingface\hub</code> to the same location on this PC</li>
 </ul>
 <h3 id="en-the-application-does-not-start-from-the-shortcut">The application does not start from the shortcut</h3>
@@ -1913,9 +1970,9 @@ python scripts\compare_inference_benchmarks.py C:\benchmarks\base-fp32.json C:\b
 </ul>
 <h3 id="en-pytorch-dll-issues">PyTorch DLL issues</h3>
 <ul>
-<li>confirm the <code>anomalib-trainer</code> Conda environment uses Python 3.11</li>
+<li>double-click <code>Install AIGAIKAN Trainer.bat</code>: it checks the Visual C++ runtime and repairs the packages</li>
 <li>rerun <code>powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Backend cpu</code> or replace <code>cpu</code> with <code>cuda</code></li>
-<li>verify VC++ runtime availability on the target machine</li>
+<li>a damaged <code>.venv</code> folder is built again by <code>powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Recreate</code></li>
 <li>do not mix CPU and CUDA PyTorch builds in one environment; uninstall <code>torch</code> and <code>torchvision</code> before switching backends</li>
 <li>PySide6 6.7.2 ships an older <code>msvcp140.dll</code> than PyTorch 2.14 needs. <code>app/runtime_libraries.py</code> loads the newest installed copy when the <code>app</code> package is imported, so always start the application through the shortcut, <code>scripts\run.ps1</code>, <code>python -m app.launcher</code> or <code>python -m app.main</code>. A script that imports PySide6 before <code>app</code> can fail with <code>WinError 1114</code> on <code>c10.dll</code>.</li>
 </ul>
@@ -1932,11 +1989,12 @@ python scripts\compare_inference_benchmarks.py C:\benchmarks\base-fp32.json C:\b
 <li><code>app/runtime_libraries.py</code>: C++ runtime preload required by PyTorch on Windows</li>
 <li><code>app/core/project_library.py</code>: read-only project summaries for the Home page list; <code>app/core/hardware.py</code> and <code>app/workers/hardware_probe.py</code>: GPU compatibility rule and the start-up hardware check</li>
 <li><code>app/ui/theme_icons.py</code>: the sun and moon theme symbols; <code>app/ui/elided_label.py</code>: path labels that shorten instead of clipping</li>
-<li><code>app/launcher.py</code>: what the shortcut starts (loading page, update, hand-over to <code>app/main.py</code>); <code>app/core/updater.py</code>: the fast-forward-only self-update; <code>app/ui/loading_page.py</code>: the loading page</li>
+<li><code>app/launcher.py</code>: what the shortcut starts (loading page, update, hand-over to <code>app/main.py</code>); <code>app/core/updater.py</code>: the fast-forward-only self-update; <code>app/core/environment.py</code>: <code>.venv</code> and the move from Conda; <code>app/ui/loading_page.py</code>: the loading page</li>
 <li><code>scripts/setup.ps1</code>, <code>scripts/run.ps1</code>, <code>scripts/create_shortcut.ps1</code>, <code>scripts/common.ps1</code>: installer, starter and shortcut scripts behind the three <code>.bat</code> files</li>
 <li><code>app/core/result_charts.py</code> and <code>app/ui/charts.py</code>: the numbers behind the result graphs and the chart widgets</li>
 <li><code>app/core/image_explorer.py</code> and <code>app/ui/pages/explorer_page.py</code>: the Image Explorer</li>
 <li><code>app/camera/</code>: cameras for collecting images (<code>imaging_source.py</code>, <code>directshow.py</code>, the thread <code>worker.py</code>, saving in <code>capture.py</code>); <code>app/ui/pages/camera_page.py</code>: the Camera page</li>
+<li><code>app/core/live_check.py</code> and <code>app/workers/live_check_worker.py</code>: the live picture judged by a trained model in a process of its own (pictures and heat maps in shared memory)</li>
 <li><code>app/core/mask_store.py</code>, <code>app/core/mask_evaluation.py</code> and <code>app/ui/mask_editor.py</code>: storing and painting defect masks, and checking that the model looks at the right place</li>
 <li><code>app/core/result_viewer.py</code> and <code>app/ui/result_viewer.py</code>: Check Images on the Results page; <code>MainWindow</code> runs the model for it with its own <code>InferenceController</code></li>
 <li><code>app/core/speed_test.py</code>, <code>app/core/frame_inference.py</code>, <code>app/workers/speed_test_worker.py</code> and <code>app/ui/speed_test_panel.py</code>: Speed Test on the Results page (rules and clock, judging one frame in memory, the worker process, the tab)</li>

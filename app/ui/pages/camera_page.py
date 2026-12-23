@@ -1,10 +1,13 @@
 """Take OK and NG pictures with a camera and save them straight into the project.
 
 Left the live picture with the two save buttons, right the camera's settings.  The camera is only
-held while this page is on screen, and connecting never changes a setting of the camera.
+held while this page is on screen, and connecting never changes a setting of the camera.  With a
+trained model the live picture can also be checked: every picture shown then carries the verdict and
+the heat map the model gave for exactly this picture.
 
 The page owns its camera thread (``app.camera.worker``) and saves the pictures.  What belongs to the
-project (its folders, its image counts, opening the mask painter) is done by ``MainWindow``.
+project (its folders, its image counts, opening the mask painter) and running the model
+(``app.core.live_check``) is done by ``MainWindow``.
 """
 
 from __future__ import annotations
@@ -13,11 +16,12 @@ from collections.abc import Callable
 from datetime import datetime
 import math
 from pathlib import Path
+from time import monotonic
 from typing import Any
 
 import numpy as np
-from PySide6.QtCore import QEvent, QObject, QRectF, QRunnable, QSize, Qt, QThreadPool, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QImage, QKeySequence, QPainter, QPen, QPixmap, QShortcut
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QRunnable, QSize, Qt, QThreadPool, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QImage, QKeySequence, QPainter, QPen, QPixmap, QPolygonF, QShortcut, QTransform
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -50,9 +54,11 @@ from app.camera.base import (
     CameraSetting,
     CameraState,
 )
-from app.camera.worker import CameraWorker
+from app.camera.worker import CameraWorker, PictureChecker
+from app.core.live_check import CheckedArea, LiveJudgement
+from app.core.result_charts import format_number
 from app.ui.action_layout import ActionLayout
-from app.ui.charts import active_theme
+from app.ui.charts import ScoreBar, active_theme
 from app.ui.styles import theme_colors
 
 RECOMMENDED_GOOD_IMAGES = 50
@@ -79,6 +85,13 @@ LARGE_HINT = (
 )
 CHANGED_HINT = "Not the same as for the earlier pictures of this project: {names}. OK and NG pictures should be taken with the same settings."
 
+WHOLE_PICTURE = (0.0, 0.0, 1.0, 1.0)
+CHECK_TEXT_INTERVAL_SECONDS = 0.25  # numbers that change with every picture cannot be read
+CHECK_NO_MODEL = "Train a model first. Then the live picture can be checked with it here."
+CHECK_OFFER = "Check the live picture with the trained model: {model}"
+CHECK_LOADING = "Loading the model... The verdict appears on the picture when it is ready."
+CHECK_WRONG_SIZE = "This model needs pictures of {size}. Choose this picture size at the top; the check then starts by itself."
+
 
 def _set_state(widget: QWidget, state: str) -> None:
     if widget.property("state") != state:
@@ -99,6 +112,11 @@ class LiveView(QWidget):
         self._note = ""
         self._note_color = ""
         self._point: tuple[float, float] | None = None
+        self._part = WHOLE_PICTURE
+        self._judgement: LiveJudgement | None = None
+        self._heat = QImage()
+        self._heat_visible = True
+        self._area: CheckedArea | None = None
         self._note_timer = QTimer(self)
         self._note_timer.setSingleShot(True)
         self._note_timer.timeout.connect(self._clear_note)
@@ -109,13 +127,35 @@ class LiveView(QWidget):
     def set_image(self, image: QImage) -> None:
         self._image = image
         self._message = ""
+        self._part, self._judgement, self._heat = WHOLE_PICTURE, None, QImage()
+        self.update()
+
+    def set_checked_image(
+        self, image: QImage, part: tuple[float, float, float, float], judgement: LiveJudgement, area: CheckedArea
+    ) -> None:
+        """Show a picture together with what the model said about it.
+
+        ``part`` is the part of the camera's picture that ``image`` shows (left, top, width, height; 0..1).
+        """
+        self.set_image(image)
+        self._part, self._judgement, self._area = part, judgement, area
+        if judgement.heat_rgba is not None:
+            rows, columns = judgement.heat_rgba.shape[:2]
+            self._heat = QImage(judgement.heat_rgba.data, columns, rows, columns * 4, QImage.Format.Format_RGBA8888).copy()
+        self.update()
+
+    def judgement(self) -> LiveJudgement | None:
+        """Return the verdict on the picture that is shown now."""
+        return self._judgement
+
+    def set_heat_visible(self, visible: bool) -> None:
+        self._heat_visible = visible
         self.update()
 
     def clear(self, message: str) -> None:
-        self._image = QImage()
+        self.set_image(QImage())
         self._message = message
         self._point = None
-        self.update()
 
     def image(self) -> QImage:
         return self._image
@@ -182,6 +222,8 @@ class LiveView(QWidget):
         else:
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
             painter.drawImage(self._target(), self._image)
+            if self._judgement is not None and self._area is not None:
+                self._paint_verdict(painter, colors)
         if self._note:
             font = QFont(self.font())
             font.setPixelSize(18)
@@ -198,6 +240,52 @@ class LiveView(QWidget):
             painter.setPen(QPen(QColor(self._note_color), 4))
             painter.drawRoundedRect(QRectF(self.rect()).adjusted(2, 2, -2, -2), 6, 6)
         painter.end()
+
+    def _checked_polygon(self) -> QPolygonF:
+        """Return the inspected area in widget coordinates, also when only a part of the picture is shown."""
+        target = self._target()
+        left, top, width, height = self._part
+        scale_x, scale_y = target.width() / width, target.height() / height
+        return QPolygonF(
+            [
+                QPointF(target.left() + (x - left) * scale_x, target.top() + (y - top) * scale_y)
+                for x, y in self._area.corners
+            ]
+        )
+
+    def _paint_verdict(self, painter: QPainter, colors: dict[str, str]) -> None:
+        polygon, target = self._checked_polygon(), self._target()
+        painter.save()
+        painter.setClipRect(target)
+        if self._heat_visible and not self._heat.isNull():
+            size = QRectF(self._heat.rect())
+            corners = QPolygonF([size.topLeft(), size.topRight(), size.bottomRight(), size.bottomLeft()])
+            placed = QTransform.quadToQuad(corners, polygon)
+            if isinstance(placed, QTransform):
+                painter.save()
+                painter.setTransform(placed, True)
+                painter.drawImage(QPointF(0, 0), self._heat)
+                painter.restore()
+        if self._area.is_part:
+            painter.setPen(QPen(QColor(colors["accent"]), 1.5, Qt.PenStyle.DashLine))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawPolygon(polygon)
+        painter.restore()
+
+        color = QColor(colors["series_ng" if self._judgement.is_ng else "series_good"])
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(color, 4))
+        painter.drawRoundedRect(QRectF(self.rect()).adjusted(2, 2, -2, -2), 6, 6)
+        font = QFont(self.font())
+        font.setPixelSize(30)
+        font.setBold(True)
+        painter.setFont(font)
+        plate = QRectF(14, 14, 84, 48)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(color)
+        painter.drawRoundedRect(plate, 8, 8)
+        painter.setPen(QColor(colors["window"]))
+        painter.drawText(plate, int(Qt.AlignmentFlag.AlignCenter), "NG" if self._judgement.is_ng else "OK")
 
 
 class SettingRow(QWidget):
@@ -524,6 +612,10 @@ class CameraPage(QWidget):
     picture_deleted = Signal(str, object)
     paint_requested = Signal(object)  # path of an NG picture
     train_requested = Signal()
+    page_shown = Signal()
+    check_start_requested = Signal()
+    check_stop_requested = Signal()
+    check_picture_ready = Signal(int)  # the page waits for the verdict on the picture with this number
     _settings_stored = Signal(object)  # from the camera's thread: project folder
 
     def __init__(self) -> None:
@@ -545,6 +637,16 @@ class CameraPage(QWidget):
         self._earlier: dict[str, Any] | None = None
         self._message = ""
         self._status = CAMERA_OFF
+        # The check of the live picture with a trained model.
+        self._check_model = ""
+        self._check_state = "off"  # "off", "loading", "running"
+        self._check_note: tuple[str, dict[str, str], str] | None = None  # sentence, values, state
+        self._check_area: CheckedArea | None = None
+        self._check_device = ""
+        self._check_rate = 0.0
+        self._check_when_ready = False  # start as soon as the camera delivers what the model needs
+        self._held: tuple[QImage, tuple[float, float, float, float], float] | None = None
+        self._check_text_time = 0.0
         self._session = f"camera-{datetime.now():%Y%m%d-%H%M%S}"
         self._saving = QThreadPool(self)
         self._saving.setMaxThreadCount(1)
@@ -612,6 +714,7 @@ class CameraPage(QWidget):
         self.info_label = QLabel("")
         self.info_label.setObjectName("CardText")
         left.addWidget(self.info_label)
+        left.addWidget(self._build_check_card())
         buttons = QGridLayout()
         buttons.setHorizontalSpacing(12)
         buttons.setVerticalSpacing(4)
@@ -697,6 +800,40 @@ class CameraPage(QWidget):
         self.train_button.clicked.connect(self.train_requested)
         self.retranslate()
 
+    def _build_check_card(self) -> QWidget:
+        """One line below the picture: is there a model, what does it do, and the button for it."""
+        self.check_card = QFrame()
+        self.check_card.setObjectName("Card")
+        layout = QVBoxLayout(self.check_card)
+        layout.setContentsMargins(12, 8, 12, 8)
+        layout.setSpacing(6)
+        first = QHBoxLayout()
+        first.setSpacing(10)
+        self.check_label = QLabel("")
+        self.check_label.setObjectName("ViewerStatus")
+        self.check_label.setWordWrap(True)
+        self.check_label.setMinimumHeight(self.check_label.fontMetrics().height() + 4)
+        self.check_button = QPushButton("")
+        first.addWidget(self.check_label, stretch=1)
+        first.addWidget(self.check_button)
+        layout.addLayout(first)
+        self.score_area = QWidget()
+        second = QHBoxLayout(self.score_area)
+        second.setContentsMargins(0, 0, 0, 0)
+        second.setSpacing(12)
+        self.score_label = QLabel("")
+        self.score_bar = ScoreBar()
+        self.heat_check = QCheckBox("Show heat map")
+        self.heat_check.setChecked(True)
+        second.addWidget(self.score_label)
+        second.addWidget(self.score_bar, stretch=1)
+        second.addWidget(self.heat_check)
+        self.score_area.setVisible(False)
+        layout.addWidget(self.score_area)
+        self.check_button.clicked.connect(self._toggle_check)
+        self.heat_check.toggled.connect(self.live_view.set_heat_visible)
+        return self.check_card
+
     @staticmethod
     def _field(caption: str, widget: QWidget) -> QWidget:
         holder = QWidget()
@@ -723,12 +860,14 @@ class CameraPage(QWidget):
         self._show_counts()
         self._show_hint()
         self._show_status()
+        self._show_check()
 
     # ---------------------------------------------------------------- project
 
     def set_project(self, root: Path | None, name: str = "", folders: dict[str, Path] | None = None, counts: dict[str, int] | None = None) -> None:
         """Tell where the pictures go; ``None`` when no project is open."""
         if root != self._project_root:
+            self.stop_check()
             self.strip.clear()
             self._session = f"camera-{datetime.now():%Y%m%d-%H%M%S}"
         self._project_root, self._project_name = root, name
@@ -774,6 +913,7 @@ class CameraPage(QWidget):
             worker.preview.connect(self._show_preview)
             worker.captured.connect(self._picture_arrived)
             worker.restored.connect(self._settings_restored)
+            worker.taken_for_check.connect(self._picture_taken_for_check)
         return self.worker
 
     def is_live(self) -> bool:
@@ -781,13 +921,18 @@ class CameraPage(QWidget):
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt naming
         super().showEvent(event)
+        self.page_shown.emit()
         if self.cameras_enabled and self._state is None:
             self.search()
 
     def hideEvent(self, event) -> None:  # noqa: N802 - Qt naming
         """Leaving the page gives the camera back, so that other programs can use it."""
         super().hideEvent(event)
-        if self.worker is not None and not self.window().isMinimized():
+        if self.window().isMinimized():
+            return
+        self.stop_check()
+        self._check_note = None
+        if self.worker is not None:
             self.worker.close_camera()
 
     def search(self) -> None:
@@ -807,6 +952,7 @@ class CameraPage(QWidget):
         self._message = " ".join(self._translate(problem) for problem in problems) if problems and not cameras else ""
         if not cameras:
             self._status = NO_CAMERA
+            self._check_when_ready = False
             self._show_status()
             return
         earlier = str((self._earlier or {}).get("camera", {}).get("identifier", ""))
@@ -845,6 +991,8 @@ class CameraPage(QWidget):
         self._camera_changed(state)
 
     def _camera_closed(self) -> None:
+        if self._check_state != "off":
+            self.stop_check()
         self._state = None
         self._status = CAMERA_OFF
         self.settings_panel.set_settings(())
@@ -854,6 +1002,7 @@ class CameraPage(QWidget):
 
     def _camera_failed(self, reason: str) -> None:
         self._camera_closed()
+        self._check_when_ready = False
         self._status = reason
         self._show_status()
 
@@ -865,6 +1014,7 @@ class CameraPage(QWidget):
         self._show_formats()
         self._show_hint()
         self._show_status()
+        self._follow_picture_size()
 
     def _camera_message(self, message: str) -> None:
         self._message = self._translate(message)
@@ -899,14 +1049,19 @@ class CameraPage(QWidget):
             self.worker.set_view(int(self.live_view.width() * ratio), int(self.live_view.height() * ratio), self.live_view.point())
 
     def _show_preview(self, image: QImage, rate: float) -> None:
-        if self._state is not None:
+        # A picture still on its way when the first verdict came must not replace the judged one.
+        judged = self._check_state == "running" and self.live_view.judgement() is not None
+        if self._state is not None and not judged:
             image.setDevicePixelRatio(1.0)
             self.live_view.set_image(image)
-            size = self.format_combo.currentText().split("  ·  ")[0]
-            zoom = self._translate("Real size. Click to see the whole picture." if self.live_view.point() else "Click the picture to check the focus in real size.")
-            self.info_label.setText(f"{size}   {rate:.1f} FPS   {zoom}")
+            self._show_picture_info(rate)
         if self.worker is not None:
             self.worker.picture_shown()
+
+    def _show_picture_info(self, rate: float) -> None:
+        size = self.format_combo.currentText().split("  ·  ")[0]
+        zoom = self._translate("Real size. Click to see the whole picture." if self.live_view.point() else "Click the picture to check the focus in real size.")
+        self.info_label.setText(f"{size}   {rate:.1f} FPS   {zoom}")
 
     def _show_status(self) -> None:
         live = self._state is not None
@@ -917,6 +1072,139 @@ class CameraPage(QWidget):
         elif self._message:
             self.info_label.setText(self._message)
         self._update_actions()
+
+    # ----------------------------------------- live picture and trained model
+
+    def set_check_model(self, title: str) -> None:
+        """Name the trained model the live picture can be checked with; empty when there is none."""
+        self._check_model = title
+        self._show_check()
+
+    def check_state(self) -> str:
+        return self._check_state
+
+    def picture_size(self) -> tuple[int, int] | None:
+        """Return the size the camera delivers now."""
+        state = self._state
+        current = next((item for item in state.formats if item.key == state.current_format), None) if state else None
+        return (current.width, current.height) if current is not None else None
+
+    def start_check(self) -> None:
+        """Start the check, connecting the camera first when it is not live yet."""
+        if self._check_state != "off" or not self._check_model:
+            return
+        self._check_note = None
+        if self._state is not None:
+            self.check_start_requested.emit()
+            return
+        self._check_when_ready = True
+        if self._status not in (SEARCHING, CONNECTING):
+            self._toggle_live()
+
+    def _toggle_check(self) -> None:
+        if self._check_state == "off":
+            self.start_check()
+        else:
+            self.stop_check()
+
+    def begin_check(self, checker: PictureChecker, area: CheckedArea) -> bool:
+        """Hand the pictures of the camera to ``checker``; ``False`` while their size does not fit the model."""
+        self._check_area = area
+        if self.picture_size() != (area.width, area.height):
+            self._check_when_ready = True
+            self.show_check_note(CHECK_WRONG_SIZE, size=f"{area.width} x {area.height}")
+            return False
+        self._check_when_ready = False
+        self._check_note = None
+        self._check_state, self._check_rate, self._held = "loading", 0.0, None
+        self._ensure_worker().set_checker(checker)
+        self._show_check()
+        return True
+
+    def check_is_ready(self, device: str) -> None:
+        """The model is loaded."""
+        if self._check_state == "loading":
+            self._check_device = "GPU" if device == "cuda" else "CPU"
+            self._check_state = "running"
+            self._show_check()
+
+    def stop_check(self) -> None:
+        """End the check, or forget that one was asked for."""
+        self._check_when_ready = False
+        if self._check_state == "off":
+            return
+        self._check_state, self._held = "off", None
+        if self.worker is not None:
+            self.worker.set_checker(None)
+        self._show_check()
+        self.check_stop_requested.emit()
+
+    def show_check_note(self, sentence: str, state: str = "warning", **values: str) -> None:
+        """Say why the check does not run (an English sentence with a Japanese entry)."""
+        self._check_note = (sentence, values, state)
+        self._show_check()
+
+    def fail_check(self, reason: str) -> None:
+        """The model stopped by itself."""
+        self.stop_check()
+        self.show_check_note("The live check ended: {reason}", "error", reason=self._translate(reason or "The model stopped unexpectedly."))
+
+    def _follow_picture_size(self) -> None:
+        """Another picture size was chosen: pause while it does not fit, go on when it does."""
+        area = self._check_area
+        fits = area is not None and self.picture_size() == (area.width, area.height)
+        if self._check_state != "off" and not fits:
+            self.stop_check()
+            self._check_when_ready = True
+            self.show_check_note(CHECK_WRONG_SIZE, size=f"{area.width} x {area.height}")
+        elif self._check_state == "off" and self._check_when_ready and (fits or self._check_note is None):
+            self._check_when_ready = False
+            self._check_note = None
+            self.check_start_requested.emit()
+
+    def _picture_taken_for_check(self, number: int, image: QImage, part: tuple[float, float, float, float], rate: float) -> None:
+        if self._check_state == "off":
+            return
+        self._held = (image, part, rate)
+        self.check_picture_ready.emit(number)
+
+    def show_judgement(self, judgement: LiveJudgement, rate: float) -> None:
+        """Show the verdict on the picture that was handed over last."""
+        if self._check_state != "running" or self._held is None or self._state is None:
+            return
+        (image, part, camera_rate), self._held = self._held, None
+        self.live_view.set_checked_image(image, part, judgement, self._check_area)
+        now = monotonic()
+        if now - self._check_text_time >= CHECK_TEXT_INTERVAL_SECONDS or self.score_area.isHidden():
+            self._check_text_time = now
+            self._check_rate = rate
+            self.score_bar.set_score(judgement.score, judgement.threshold)
+            text = self._translate
+            self.score_label.setText(f"{text('Score')} {format_number(judgement.score)}   {text('Threshold')} {format_number(judgement.threshold)}")
+            self._show_picture_info(camera_rate)
+            self._show_check()
+
+    def _show_check(self) -> None:
+        text, state = self._translate, ""
+        if self._check_state == "loading":
+            message = text(CHECK_LOADING)
+        elif self._check_state == "running":
+            message = f"{self._check_model}   ·   {self._check_device}"
+            if self._check_rate:
+                message += f"   ·   {self._check_rate:.1f} {text('pictures checked per second')}"
+        elif self._check_note is not None:
+            sentence, values, state = self._check_note
+            message = text(sentence).format(**values)
+        elif self._check_model:
+            message = text(CHECK_OFFER).format(model=self._check_model)
+        else:
+            message = text(CHECK_NO_MODEL)
+        self.check_label.setText(message)
+        _set_state(self.check_label, state)
+        running = self._check_state != "off"
+        self.check_button.setText(text("Stop Live Check" if running else "Start Live Check"))
+        self.check_button.setEnabled(running or bool(self._check_model))
+        self.score_area.setVisible(self._check_state == "running" and self.live_view.judgement() is not None)
 
     # ------------------------------------------------------------------ hints
 

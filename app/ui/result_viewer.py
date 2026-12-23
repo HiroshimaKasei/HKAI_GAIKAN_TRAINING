@@ -133,6 +133,7 @@ class ResultViewer(QGroupBox):
 
     test_image_requested = Signal()
     test_folder_requested = Signal()
+    test_camera_requested = Signal()
     cancel_requested = Signal()
     path_dropped = Signal(object)
 
@@ -237,6 +238,9 @@ class ResultViewer(QGroupBox):
             views.addWidget(button)
             self.view_buttons[key] = button
         views.addStretch(1)
+        self.test_camera_button = QPushButton("Test with the Camera")
+        views.addSpacing(10)
+        views.addWidget(self.test_camera_button)
         root.addLayout(views)
 
         decision = QHBoxLayout()
@@ -278,6 +282,7 @@ class ResultViewer(QGroupBox):
 
         self.test_image_button.clicked.connect(self.test_image_requested)
         self.test_folder_button.clicked.connect(self.test_folder_requested)
+        self.test_camera_button.clicked.connect(self.test_camera_requested)
         self.cancel_button.clicked.connect(self._ask_stop)
         self._refresh()
 
@@ -569,6 +574,7 @@ class ResultViewer(QGroupBox):
         ready = self.can_test()
         self.test_image_button.setEnabled(ready)
         self.test_folder_button.setEnabled(ready)
+        self.test_camera_button.setEnabled(ready)
         self.test_image_button.setVisible(not self._running)
         self.test_folder_button.setVisible(not self._running)
         self.cancel_button.setVisible(self._running)

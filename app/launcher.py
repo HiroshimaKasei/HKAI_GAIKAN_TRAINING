@@ -6,7 +6,9 @@
 2. Looks for a newer version and installs it when that is safe (``app.core.updater``).
 3. After an update, starts itself again so that the new code is what runs; when the update also
    changed the pinned packages, hands over to ``scripts/setup.ps1`` in a visible console first.
-4. Otherwise opens the main window in this same process (``app.main``).
+4. On a PC that still runs from the Conda environment of an earlier version, offers to move to the
+   ``.venv`` folder (``app.core.environment``); "Later" starts the application as before.
+5. Otherwise opens the main window in this same process (``app.main``).
 
 A problem with the update never prevents the installed version from starting.
 """
@@ -20,7 +22,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from app.core import updater
+from app.core import environment, updater
 from app.core.settings_manager import SettingsManager
 
 # What the loading page says for each outcome of the update check: (state, English text).
@@ -128,6 +130,34 @@ def package_update_command(root: Path) -> list[str]:
     ]
 
 
+def move_command(root: Path) -> list[str]:
+    """Return the command that installs into ``.venv`` and then starts the application again."""
+    script = str(root / "scripts" / "setup.ps1")
+    return ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-StartAfter"]
+
+
+def _ask_to_move(translate) -> bool:
+    """Ask the operator whether to move this PC to ``.venv`` now."""
+    from PySide6.QtWidgets import QMessageBox
+
+    box = QMessageBox()
+    box.setIcon(QMessageBox.Icon.Question)
+    box.setWindowTitle(translate("AIGAIKAN Trainer"))
+    box.setText(translate("AIGAIKAN Trainer no longer uses Conda. Move this PC to the new environment now?"))
+    box.setInformativeText(
+        translate(
+            "This needs the internet and several minutes, more on a slow connection. Projects, trained models and "
+            "settings stay as they are. With Later, the program starts as before and asks again in a week."
+        )
+    )
+    move = box.addButton(translate("Move Now"), QMessageBox.ButtonRole.AcceptRole)
+    later = box.addButton(translate("Later"), QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(later)
+    box.setEscapeButton(later)
+    box.exec()
+    return box.clickedButton() is move
+
+
 def _start_detached(command: list[str], root: Path, console: bool = False) -> bool:
     flags = 0
     if sys.platform == "win32":
@@ -145,12 +175,21 @@ def main(argv: list[str] | None = None) -> int:
     parser = ArgumentParser(prog="app.launcher")
     parser.add_argument("--no-update", action="store_true", help="start without looking for a newer version")
     parser.add_argument("--skip-package-check", action="store_true", help="do not compare the installed packages")
+    parser.add_argument("--environment-checked", action="store_true", help="stay in the Python that runs now")
     parser.add_argument("--updated-from", default="")
     parser.add_argument("--updated-to", default="")
-    arguments, _unknown = parser.parse_known_args(sys.argv[1:] if argv is None else argv)
+    given = sys.argv[1:] if argv is None else argv
+    arguments, _unknown = parser.parse_known_args(given)
 
     settings_manager = SettingsManager()
     _log_to_file_when_windowless(settings_manager)
+
+    root = updater.application_root()
+    in_place = arguments.environment_checked or environment.runs_in_own_environment(root)
+    if not in_place and (own_python := environment.finished_environment_python(root)) is not None:
+        # An old shortcut (for example one pinned to the taskbar) started the earlier environment.
+        if _start_detached([str(own_python), "-m", "app.launcher", "--environment-checked", *given], root):
+            return 0
 
     import app.main as application_main
 
@@ -187,7 +226,6 @@ def main(argv: list[str] | None = None) -> int:
     global _INSTANCE_LOCK  # noqa: PLW0603 - kept alive (and locked) until the process ends
     _INSTANCE_LOCK = lock
 
-    root = updater.application_root()
     loading = LoadingPage(
         steps=(STEP_UPDATE, STEP_INSTALL, STEP_LOAD, STEP_OPEN),
         translator=translator,
@@ -232,6 +270,15 @@ def main(argv: list[str] | None = None) -> int:
         if _start_detached(package_update_command(root), root, console=True):
             return 0
         lock.tryLock(200)
+
+    if not in_place and environment.should_ask_to_move(root):
+        if _ask_to_move(translator.text):
+            lock.unlock()
+            if _start_detached(move_command(root), root, console=True):
+                return 0
+            lock.tryLock(200)
+        else:
+            environment.remember_later(root)
 
     try:
         return application_main.main(application=application, loading=loading)

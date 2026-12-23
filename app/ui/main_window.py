@@ -52,6 +52,7 @@ from app.core.image_explorer import (
 from app.core.inference_controller import InferenceController
 from app.core.mask_evaluation import evaluate_location
 from app.core.mask_store import MaskStore, list_masks
+from app.core.live_check import LiveCheckController, LiveJudgement, read_checked_area
 from app.core.speed_test import SpeedTestRequest, SpeedTestResult
 from app.core.speed_test_controller import SpeedTestController
 from app.core.model_comparison import (
@@ -205,6 +206,7 @@ class MainWindow(QMainWindow):
         self._viewer_test_error = ""
         self.speed_test_controller = SpeedTestController(self)
         self._speed_test_run_directory: Path | None = None
+        self.live_check_controller = LiveCheckController(self)
         self.benchmark_controller = BenchmarkController(self)
         self.result_parser = ResultParser()
         self.export_service = ExportService()
@@ -618,6 +620,13 @@ class MainWindow(QMainWindow):
         self.camera_page.picture_saved.connect(lambda kind, _path: self._camera_image_changed(kind, 1))
         self.camera_page.picture_deleted.connect(lambda kind, _path: self._camera_image_changed(kind, -1))
         self.camera_page.train_requested.connect(self._show_training_choices)
+        self.camera_page.page_shown.connect(self._refresh_live_check_model)
+        self.camera_page.check_start_requested.connect(self._start_live_check)
+        self.camera_page.check_stop_requested.connect(self.live_check_controller.stop)
+        self.camera_page.check_picture_ready.connect(self.live_check_controller.ask)
+        self.live_check_controller.ready.connect(self.camera_page.check_is_ready)
+        self.live_check_controller.judged.connect(self._live_picture_judged)
+        self.live_check_controller.failed.connect(self.camera_page.fail_check)
         self.compare_page.refresh_requested.connect(lambda: self._refresh_compare_page(force=True))
         self.compare_page.train_models_requested.connect(self._start_model_comparison)
         self.compare_page.cancel_queue_requested.connect(self._stop_model_comparison_after_current)
@@ -655,6 +664,7 @@ class MainWindow(QMainWindow):
         viewer = self.results_page.viewer
         viewer.test_image_requested.connect(self._choose_viewer_test_image)
         viewer.test_folder_requested.connect(self._choose_viewer_test_folder)
+        viewer.test_camera_requested.connect(self._open_live_check)
         viewer.path_dropped.connect(self._start_viewer_test)
         viewer.cancel_requested.connect(self.viewer_test_controller.cancel)
         self.viewer_test_controller.progress_changed.connect(viewer.set_test_progress)
@@ -1151,6 +1161,8 @@ class MainWindow(QMainWindow):
         self.dataset_page.stop()
         self.viewer_test_controller.cancel()
         self.speed_test_controller.cancel()
+        self.camera_page.stop_check()
+        self.live_check_controller.stop()
         self.camera_page.stop()
         if self._camera_save_timer.isActive():
             self._camera_save_timer.stop()
@@ -1176,10 +1188,12 @@ class MainWindow(QMainWindow):
         project = self.current_project
         if project is None:
             self.camera_page.set_project(None)
+            self._refresh_live_check_model()
             return
         folders = {kind: self._camera_folder(project, role) for kind, role in self.CAMERA_ROLES.items()}
         counts = {kind: self._known_image_count(project.dataset.folders[role]) for kind, role in self.CAMERA_ROLES.items()}
         self.camera_page.set_project(project.root_path, project.name, folders, counts)
+        self._refresh_live_check_model()
 
     def _create_camera_project(self, name: str) -> None:
         try:
@@ -1398,6 +1412,40 @@ class MainWindow(QMainWindow):
         except Exception as exc:  # noqa: BLE001 - shown in the viewer instead of a dialog
             viewer.fail_test(str(exc))
             viewer.set_running(False)
+
+    # -------------------------------------------- live picture and trained model
+
+    def _refresh_live_check_model(self) -> None:
+        """The Camera page uses the run shown on the Results page, like every other test of a model."""
+        run = self.results_page.current_run
+        usable = run is not None and self.results_page.current_run_directory is not None
+        self.camera_page.set_check_model(f"{self._model_title(run.model_name)} ({local_time_text(run.run_date)})" if usable else "")
+
+    def _open_live_check(self) -> None:
+        """Go from the Results page to the live picture and start checking it."""
+        self._show_page("Camera")
+        self.camera_page.start_check()
+
+    def _start_live_check(self) -> None:
+        """Check the live picture with the run shown on the Results page."""
+        run_directory = self.results_page.current_run_directory
+        if run_directory is None or self.live_check_controller.is_busy():
+            return
+        problem = self._viewer_test_problem(run_directory) or (
+            "The benchmark on the Inference page is running. Wait until it has finished." if self.benchmark_controller.is_busy() else ""
+        )
+        if problem:
+            self.camera_page.show_check_note(problem)
+            return
+        try:
+            area = read_checked_area(run_directory)
+            if self.camera_page.begin_check(self.live_check_controller, area):
+                self.live_check_controller.start(run_directory, area)
+        except (OSError, ValueError, TypeError, RuntimeError) as exc:
+            self.camera_page.fail_check(str(exc))
+
+    def _live_picture_judged(self, judgement: LiveJudgement) -> None:
+        self.camera_page.show_judgement(judgement, self.live_check_controller.rate)
 
     # ---------------------------------------------------- speed test on Results
 
@@ -2483,6 +2531,7 @@ class MainWindow(QMainWindow):
         # models never share the GPU.
         self.viewer_test_controller.cancel()
         self.speed_test_controller.cancel()
+        self.camera_page.stop_check()
         try:
             self.training_controller.start(snapshot)
         except RuntimeError as exc:

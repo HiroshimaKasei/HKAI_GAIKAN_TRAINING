@@ -2,7 +2,6 @@
 param(
     # Python interpreter of this installation. Found automatically when omitted.
     [string]$PythonPath = "",
-    [string]$EnvironmentName = "anomalib-trainer",
     [string]$ShortcutName = "AIGAIKAN Trainer",
     # Where to put the shortcuts; the desktop and the Start menu when omitted. Used by tests.
     [string[]]$Destination = @(),
@@ -16,7 +15,7 @@ $ErrorActionPreference = "Stop"
 
 $python = $PythonPath
 if (-not $python -or -not (Test-Path -LiteralPath $python)) {
-    $python = Resolve-TrainerPython -EnvironmentName $EnvironmentName
+    $python = Resolve-TrainerPython
 }
 if (-not $python) {
     throw "AIGAIKAN Trainer is not installed in this folder yet. Run 'Install AIGAIKAN Trainer.bat' first."

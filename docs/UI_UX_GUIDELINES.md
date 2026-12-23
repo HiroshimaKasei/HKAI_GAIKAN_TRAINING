@@ -29,6 +29,13 @@
 
 Still open: model export runs on the UI thread, and the Home page's **New Project** / bottom **Create Project** actions overlap with Quick Train. The Inference page has no device choice of its own; it uses the device stored with the run.
 
+## Implemented in 0.8.0
+
+- **The answer is on the part.** The live check writes OK or NG on the picture itself, large enough to read from beside the machine, with a frame in the same colour; word and colour always appear together. Score, threshold and model name are below the picture for those who want them.
+- **A verdict never travels to another picture.** While the model works, the last judged picture stays; a slow model shows fewer pictures instead of old verdicts on new ones.
+- **From result to camera in one press.** **Test with the Camera** is beside the images on the Results page; the check starts without another choice. A wrong picture size is named, and the check continues by itself once it is right.
+- **One question about the installation, asked rarely.** The move from Conda is one question with two buttons, at the start, when nothing is open yet; **Later** is respected for a week.
+
 ## Implemented in 0.7.0
 
 - **From part to picture in one press.** The Camera page has two large buttons, OK (teal) and NG (red), with keys (F8, F9) for a hand that holds the part. Each press is answered in the live picture itself. Folder names, file names and formats are never asked.

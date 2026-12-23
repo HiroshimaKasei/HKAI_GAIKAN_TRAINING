@@ -55,7 +55,8 @@ The layout target is a 1920×1080 display. 1920×1280, 1600×900 and 1280×800 w
 
 - Windows 10 or 11, 64-bit, about 15 GB of free disk space for the GPU build
 - Git for Windows (needed for the automatic update)
-- Miniconda or Anaconda, **or** Python 3.11 from python.org. With Conda the installer creates the `anomalib-trainer` environment; without it, it creates a `.venv` folder inside the application folder. Conda is found on `PATH` and in its usual install locations.
+- Python 3.11 (64-bit) from python.org; the installer offers to install it when it is missing. Conda is not needed and not used: everything is installed in a `.venv` folder inside the application folder.
+- Microsoft Visual C++ runtime (part of most PCs; the installer checks it and offers to install it)
 - PowerShell 5.1+ (part of Windows) or PowerShell 7+
 - For GPU training: an NVIDIA graphics card and a current NVIDIA driver (see [CPU or GPU, and supported graphics cards](#cpu-or-gpu-and-supported-graphics-cards))
 
@@ -90,7 +91,8 @@ The installer explains each step in its window and ends with `INSTALLATION COMPL
 | --- | --- |
 | Checks this PC | 64-bit Windows, free disk space, a warning when the installation folder path is very long |
 | Checks Git | finds Git (offers to install it with `winget` when that is available), confirms the folder is a checkout of this repository and signs in to GitHub once so later updates need no password |
-| Prepares Python | creates the `anomalib-trainer` Conda environment, or a `.venv` folder from Python 3.11 when Conda is not installed |
+| Checks the Visual C++ runtime | PyTorch needs it; offers to install it with `winget` when it is missing or too old |
+| Prepares Python | creates the `.venv` folder in the application folder with Python 3.11 (offers to install Python 3.11 with `winget` when it is missing) |
 | Chooses the PyTorch build | GPU build when an NVIDIA GPU is present (CUDA 13.0, or CUDA 12.6 for GTX 900/1000-series cards), CPU build otherwise; warns when the NVIDIA driver is too old (580 for CUDA 13.0, 525 for CUDA 12.6) |
 | Installs the packages | the exact versions pinned in `requirements/` (several GB the first time) |
 | Verifies the installation | imports every package, checks that the GPU can really be used and says which cameras were found |
@@ -109,15 +111,24 @@ powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 | Option | Meaning |
 | --- | --- |
 | `-Backend auto` / `cuda` / `cpu` | choose the PyTorch build instead of detecting it |
-| `-EnvironmentType auto` / `conda` / `venv` | choose how Python is installed |
-| `-EnvironmentName <name>` | name of the Conda environment (default `anomalib-trainer`) |
-| `-Recreate` | delete and rebuild the Python environment |
+| `-PythonPath <python.exe>` | the Python 3.11 to use when it is not found automatically |
+| `-Recreate` | delete the `.venv` folder and build it again |
 | `-AllWeights` | also download the weights of the High accuracy and PatchCore models |
 | `-NoWeights` | do not download weights now |
 | `-NoShortcut` | do not create shortcuts |
 | `-AssumeYes` | answer yes to every question (unattended installation) |
 
 The desktop shortcut is also created without the installer: **`Start AIGAIKAN Trainer.bat`** puts it on the desktop (and in the Start menu) whenever it is missing, for example on a PC that was installed before 0.3.0 or after the shortcut was deleted. A shortcut that works is never rewritten; one that points to a Python that no longer exists is repaired. To write the shortcuts again in any case, double-click **`Create AIGAIKAN Trainer Shortcut.bat`**.
+
+### Moving a PC from Conda to .venv
+
+Up to version 0.7.2 the application could also be installed in a Conda environment. Such a PC has to be moved **once**; nothing has to be uninstalled first.
+
+1. Start the application as usual. It updates itself and then asks whether to move this PC to the new environment. **Move Now** does everything; **Later** starts the program as before and asks again in a week. Double-clicking `Install AIGAIKAN Trainer.bat` does the same as **Move Now**.
+2. When Python 3.11 is missing, the installer asks whether to install it. The packages are downloaded again (several GB), so plan some minutes, more on a slow connection.
+3. At the end the installer replaces the shortcuts and names the old Conda environment. Once the application starts from the new one, the old one can be deleted with the command the installer shows; it is never deleted automatically.
+
+Projects, trained models, exported packages and settings stay as they are. If the move is interrupted, the old environment keeps working and the installer continues where it stopped.
 
 EfficientAD uses a fixed training batch size of one and defaults to 100 trainable epochs in the UI. Its first training run also needs Anomalib's pretrained teacher weights and ImageNette reference images. A source checkout reuses `datasets\imagenette` when present; an installed build downloads ImageNette into `%LOCALAPPDATA%\AIGAIKAN Trainer\datasets\imagenette`. Set `AIGAIKAN_EFFICIENTAD_IMAGENETTE_DIR` to use a prepared offline copy in another location.
 
@@ -153,7 +164,7 @@ To switch the automatic update off on one PC, create an empty file `.aigaikan\no
 
 Only one copy of the application runs at a time; a second double-click says so instead of starting a second update. If the application cannot start at all, the loading page shows the reason; the log of a start from the shortcut is `%LOCALAPPDATA%\AnomalibTrainer\logs\launcher.log`.
 
-`%LOCALAPPDATA%\AnomalibTrainer`, the `anomalib-trainer` environment name and `Documents\AnomalibProjects` keep their original names so that existing settings and projects are found after the rename to AIGAIKAN Trainer.
+`%LOCALAPPDATA%\AnomalibTrainer` and `Documents\AnomalibProjects` keep their original names so that existing settings and projects are found after the rename to AIGAIKAN Trainer.
 
 ## Running from source
 
@@ -166,7 +177,7 @@ powershell -ExecutionPolicy Bypass -File scripts\run.ps1 -Console
 Add `-NoUpdate` to skip the update check and `-NoShortcut` to start without creating a missing shortcut. Without the launcher (no loading page, no update):
 
 ```powershell
-conda run --live-stream -n anomalib-trainer python -m app.main
+.venv\Scripts\python.exe -m app.main
 ```
 
 ## Managing projects
@@ -215,7 +226,7 @@ The last pictures are listed under the buttons. **Delete Picture** moves the sel
 
 **Camera settings.** Connecting never changes the camera: the values it already has stay until you change one. The important ones (exposure, gain, white balance, brightness, frame rate) are always visible; **More Settings** lists everything else the camera offers, with a search field, and **Show expert settings** adds the rarely needed ones. The settings of the newest picture are stored with the project. When they differ later, the page says which ones, and **Use the Earlier Settings** puts them back: OK and NG pictures taken with different settings teach the model the difference in brightness instead of the defect. For the same reason the page warns while an automatic function (exposure, gain, white balance) is on.
 
-**Which pictures.** Use another part for every picture, or at least place the part again: almost identical pictures make the test result look better than it is. Keep camera, light and settings the same for OK and NG.
+**Which pictures.** Use another part for every picture, or at least place the part again: almost identical pictures make the test result look better than it is, and the model then calls the smallest change NG, even slightly different daylight. Keep camera, light and settings the same for OK and NG.
 
 **Which picture size.** Training uses the pictures in the size they were taken. More pixels show smaller defects but need more memory and time. Choose the smallest size in which the defect is still clearly visible; the page suggests one when the pictures are large. Measured with 50 good and 6 defect images on a PC with an 8 GB graphics card and 32 GB of memory:
 
@@ -228,6 +239,24 @@ The last pictures are listed under the buttons. **Delete Picture** moves the sel
 Many Imaging Source cameras offer the full view in half the size (**full view, half size**), which keeps everything in the picture. When memory runs out, the training stops with a message that says so.
 
 **Imaging Source cameras** need the manufacturer's driver once per PC: *IC4 GenTL Driver for USB3Vision Devices*. IC Capture itself is not needed, and must not use the same camera at the same time. The camera is released as soon as another page is opened.
+
+### Checking the live picture with the trained model
+
+After training, the model can judge what the camera sees now: put a part under the camera and read the answer on the picture.
+
+1. Click **Test with the Camera** beside the pictures on the Results page, or **Start Live Check** below the live picture on the Camera page.
+2. The model is loaded; the live picture goes on meanwhile. This took 20 to 30 seconds on the development PC.
+3. Every picture then carries **OK** or **NG** and a frame in the same colour. The coloured spots are the heat map: they show where the model sees something unusual (**Show heat map** hides them). The bar below shows how close the score is to the threshold, which is always in the middle.
+
+![Live check: verdict, heat map and score on the picture of the camera](docs/images/en/live_check.png)
+
+- The run shown on the Results page is used, with its threshold, inspection region and preprocessing. To try another one, open that run first.
+- The verdict always belongs to the picture it is shown on. A slow model therefore shows fewer pictures per second; the line below the picture says how many (measured on the development PC: about 2 per second with **Standard** at 1536 x 1024, about 30 with **Quick check** at 256 x 256). The exact time per image: [Speed Test](#testing-the-speed-on-this-pc).
+- The camera has to deliver the picture size the model was trained with. When it does not, the page names the size; the check starts by itself once it is chosen. Use the same light and camera settings as for the training pictures.
+- The model knows only good parts in the place where they were photographed. A hand, an empty table or a shifted part is NG as well.
+- Pictures can be saved during the check. A good part that was judged NG by mistake is worth keeping: press **Save as OK** and train again.
+
+This is for trying a model, not for inspecting production: nothing is counted, sorted out or sent to a PLC. Training and other tests cannot use the model at the same time; the check ends when another page is opened.
 
 ## Dataset page
 
@@ -402,6 +431,7 @@ AUROC and F1 are supplementary ranking metrics. An escaped NG is always treated 
 - **Final-test images** – the images the run was tested with. Mistakes (false alarms and missed defects) come first, then the other images from the highest anomaly score down. Each thumbnail shows the model's decision (OK or NG) and a ✓ or ✕ for whether it matched the ground truth.
 - **Original**, **Heat map**, **Overlay** – what the large picture shows. The chosen view is kept when another image is selected. Below the picture are the decision, the score and the threshold, and for a final-test image whether it was **Correct**.
 - **Test an Image...** and **Test a Folder...** – run the trained model on new images. An image or a folder can also be dropped on the viewer. The list switches to **New images** and fills as the model judges each image; the line under the buttons shows the progress and ends with the number of OK and NG images. Loading the model takes some seconds before the first image (about 10 seconds on the development PC). **Stop Test** stops a test.
+- **Test with the Camera** – opens the Camera page and judges the [live picture](#checking-the-live-picture-with-the-trained-model).
 
 ![Check Images after testing a folder of new images](docs/images/en/viewer.png)
 
@@ -625,7 +655,7 @@ Torch `.pt` inference uses Anomalib's legacy `TorchInferencer`, which requires `
 ## Building the executable
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -EnvironmentName anomalib-trainer
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 ```
 
 ## Creating the installer
@@ -639,7 +669,7 @@ iscc installer\AnomalibTrainer.iss
 Pretrained backbone weights are downloaded from the Hugging Face hub into the user's cache (`%USERPROFILE%\.cache\huggingface\hub`). The installer fetches the weights of the Standard and Quick check models; to fetch every model offered by Quick Train and PatchCore as well:
 
 ```powershell
-conda run --live-stream -n anomalib-trainer python scripts\download_weights.py --all
+.venv\Scripts\python.exe scripts\download_weights.py --all
 ```
 
 For a PC without internet access, run this on a connected PC with the same installation and copy the cache folder to the same location on the target PC. A PC that is offline also cannot update itself; it starts the installed version.
@@ -679,7 +709,7 @@ The **Run on** card on the Home page states the reason. The usual ones:
 
 ### Missing model weights
 
-- run `conda run --live-stream -n anomalib-trainer python scripts\download_weights.py --all`; it lists each model and whether its weights are ready
+- run `.venv\Scripts\python.exe scripts\download_weights.py --all`; it lists each model and whether its weights are ready
 - if internet access is blocked, download the weights on a connected PC and copy `%USERPROFILE%\.cache\huggingface\hub` to the same location on this PC
 
 ### The application does not start from the shortcut
@@ -691,9 +721,9 @@ The **Run on** card on the Home page states the reason. The usual ones:
 
 ### PyTorch DLL issues
 
-- confirm the `anomalib-trainer` Conda environment uses Python 3.11
+- double-click `Install AIGAIKAN Trainer.bat`: it checks the Visual C++ runtime and repairs the packages
 - rerun `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Backend cpu` or replace `cpu` with `cuda`
-- verify VC++ runtime availability on the target machine
+- a damaged `.venv` folder is built again by `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Recreate`
 - do not mix CPU and CUDA PyTorch builds in one environment; uninstall `torch` and `torchvision` before switching backends
 - PySide6 6.7.2 ships an older `msvcp140.dll` than PyTorch 2.14 needs. `app/runtime_libraries.py` loads the newest installed copy when the `app` package is imported, so always start the application through the shortcut, `scripts\run.ps1`, `python -m app.launcher` or `python -m app.main`. A script that imports PySide6 before `app` can fail with `WinError 1114` on `c10.dll`.
 
@@ -710,11 +740,12 @@ The **Run on** card on the Home page states the reason. The usual ones:
 - `app/runtime_libraries.py`: C++ runtime preload required by PyTorch on Windows
 - `app/core/project_library.py`: read-only project summaries for the Home page list; `app/core/hardware.py` and `app/workers/hardware_probe.py`: GPU compatibility rule and the start-up hardware check
 - `app/ui/theme_icons.py`: the sun and moon theme symbols; `app/ui/elided_label.py`: path labels that shorten instead of clipping
-- `app/launcher.py`: what the shortcut starts (loading page, update, hand-over to `app/main.py`); `app/core/updater.py`: the fast-forward-only self-update; `app/ui/loading_page.py`: the loading page
+- `app/launcher.py`: what the shortcut starts (loading page, update, hand-over to `app/main.py`); `app/core/updater.py`: the fast-forward-only self-update; `app/core/environment.py`: `.venv` and the move from Conda; `app/ui/loading_page.py`: the loading page
 - `scripts/setup.ps1`, `scripts/run.ps1`, `scripts/create_shortcut.ps1`, `scripts/common.ps1`: installer, starter and shortcut scripts behind the three `.bat` files
 - `app/core/result_charts.py` and `app/ui/charts.py`: the numbers behind the result graphs and the chart widgets
 - `app/core/image_explorer.py` and `app/ui/pages/explorer_page.py`: the Image Explorer
 - `app/camera/`: cameras for collecting images (`imaging_source.py`, `directshow.py`, the thread `worker.py`, saving in `capture.py`); `app/ui/pages/camera_page.py`: the Camera page
+- `app/core/live_check.py` and `app/workers/live_check_worker.py`: the live picture judged by a trained model in a process of its own (pictures and heat maps in shared memory)
 - `app/core/mask_store.py`, `app/core/mask_evaluation.py` and `app/ui/mask_editor.py`: storing and painting defect masks, and checking that the model looks at the right place
 - `app/core/result_viewer.py` and `app/ui/result_viewer.py`: Check Images on the Results page; `MainWindow` runs the model for it with its own `InferenceController`
 - `app/core/speed_test.py`, `app/core/frame_inference.py`, `app/workers/speed_test_worker.py` and `app/ui/speed_test_panel.py`: Speed Test on the Results page (rules and clock, judging one frame in memory, the worker process, the tab)

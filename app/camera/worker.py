@@ -11,7 +11,7 @@ from collections.abc import Callable
 from queue import Empty, SimpleQueue
 from threading import Lock
 from time import monotonic
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 from PySide6.QtCore import QObject, QThread, Signal
@@ -27,6 +27,16 @@ NO_PICTURE = "No picture arrives. Check the cable, and that Trigger Mode is Off.
 CAMERA_LOST = "The connection to the camera was lost."
 
 
+class PictureChecker(Protocol):
+    """Judges live pictures with a model; both are called from the camera's thread."""
+
+    def take(self, picture: np.ndarray) -> int:
+        """Copy the picture when the model waits for one and return the check's number, otherwise 0."""
+
+    def is_answering(self) -> bool:
+        """Return whether answers arrive, so that only judged pictures should be shown."""
+
+
 class CameraWorker(QThread):
     cameras_found = Signal(list, list)  # [CameraInfo], [English problem sentence]
     opened = Signal(object)  # CameraState
@@ -36,6 +46,9 @@ class CameraWorker(QThread):
     message = Signal(str)  # a problem that leaves the camera open; "" clears it
     preview = Signal(QImage, float)  # picture for the screen, pictures per second
     captured = Signal(object, object)  # request, uint8 BGR picture in full size
+    # A picture was handed to the model: the number ``take`` gave, how it looks on screen, which part
+    # of it that is (left, top, width, height; 0..1), pictures per second of the camera.
+    taken_for_check = Signal(int, QImage, tuple, float)
     restored = Signal(list)  # names of settings the camera did not accept
 
     def __init__(
@@ -55,6 +68,7 @@ class CameraWorker(QThread):
         self._view_size = (1280, 853)
         self._view_point: tuple[float, float] | None = None
         self._screen_ready = True
+        self._checker: PictureChecker | None = None
         self._camera: Camera | None = None
         self._state: CameraState | None = None  # what was read from the camera last
         self._state_is_old = False
@@ -108,6 +122,10 @@ class CameraWorker(QThread):
         with self._lock:
             self._view_size = (max(width, 16), max(height, 16))
             self._view_point = point
+
+    def set_checker(self, checker: PictureChecker | None) -> None:
+        """Offer every picture to a model; ``None`` ends it."""
+        self._checker = checker
 
     def picture_shown(self) -> None:
         """The page has drawn the last picture and can take the next one."""
@@ -174,7 +192,14 @@ class CameraWorker(QThread):
                 captures, self._captures = self._captures, []
             for request in captures:
                 self.captured.emit(request, picture)
-            if self._screen_ready and now - last_preview >= PREVIEW_INTERVAL_SECONDS:
+            checker = self._checker
+            if checker is not None and (number := checker.take(picture)):
+                # Shown when the answer is there, together with it: a verdict must never appear on
+                # another picture than the one it was given for.
+                self.taken_for_check.emit(number, *self._screen_view(picture), rate)
+            if checker is not None and checker.is_answering():
+                pass
+            elif self._screen_ready and now - last_preview >= PREVIEW_INTERVAL_SECONDS:
                 last_preview = now
                 self._screen_ready = False
                 self.preview.emit(self._screen_picture(picture), rate)
@@ -183,24 +208,42 @@ class CameraWorker(QThread):
                 self._refresh_automatic_values()
         self._do_close()
 
-    def _screen_picture(self, picture: np.ndarray) -> QImage:
-        """Make the picture for the screen here, so that the window only has to draw it."""
-        import cv2
-
+    def _crop_on_screen(self, columns: int, rows: int) -> tuple[int, int, int, int] | None:
+        """Return the spot shown in real size (left, top, width, height), ``None`` for the whole picture."""
         with self._lock:
             (width, height), point = self._view_size, self._view_point
+        if point is None or (columns <= width and rows <= height):
+            return None
+        crop_width, crop_height = min(width, columns), min(height, rows)
+        left = int(min(max(point[0] * columns - crop_width / 2, 0), columns - crop_width))
+        top = int(min(max(point[1] * rows - crop_height / 2, 0), rows - crop_height))
+        return left, top, crop_width, crop_height
+
+    def _screen_picture(self, picture: np.ndarray) -> QImage:
+        return self._screen_view(picture)[0]
+
+    def _screen_view(self, picture: np.ndarray) -> tuple[QImage, tuple[float, float, float, float]]:
+        """Make the picture for the screen here, so that the window only has to draw it.
+
+        Also returns which part of the picture it shows (left, top, width, height; 0..1).
+        """
+        import cv2
+
         rows, columns = picture.shape[:2]
-        if point is not None and (columns > width or rows > height):
-            crop_width, crop_height = min(width, columns), min(height, rows)
-            left = int(min(max(point[0] * columns - crop_width / 2, 0), columns - crop_width))
-            top = int(min(max(point[1] * rows - crop_height / 2, 0), rows - crop_height))
-            shown = picture[top : top + crop_height, left : left + crop_width]
+        crop = self._crop_on_screen(columns, rows)
+        if crop is not None:
+            left, top, width, height = crop
+            shown = picture[top : top + height, left : left + width]
         else:
+            with self._lock:
+                width, height = self._view_size
             factor = min(width / columns, height / rows, 1.0)
             size = (max(int(columns * factor), 1), max(int(rows * factor), 1))
             shown = picture if factor == 1.0 else cv2.resize(picture, size, interpolation=cv2.INTER_AREA)
         shown = np.ascontiguousarray(shown)
-        return QImage(shown.data, shown.shape[1], shown.shape[0], shown.strides[0], QImage.Format.Format_BGR888).copy()
+        image = QImage(shown.data, shown.shape[1], shown.shape[0], shown.strides[0], QImage.Format.Format_BGR888).copy()
+        left, top, width, height = crop or (0, 0, columns, rows)
+        return image, (left / columns, top / rows, width / columns, height / rows)
 
     def _do_search(self) -> None:
         self.cameras_found.emit(*self._search())

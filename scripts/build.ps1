@@ -1,20 +1,20 @@
 [CmdletBinding()]
-param(
-    [string]$EnvironmentName = "anomalib-trainer"
-)
+param()
 
 $ErrorActionPreference = "Stop"
-$conda = Get-Command conda -ErrorAction SilentlyContinue
-if (-not $conda) {
-    throw "Conda was not found. Run scripts/setup.ps1 after installing Miniconda or Anaconda."
+. (Join-Path $PSScriptRoot "common.ps1")
+Set-Location -LiteralPath $script:TrainerRoot
+$python = Resolve-TrainerPython
+if (-not $python) {
+    throw "AIGAIKAN Trainer is not installed in this folder yet. Run 'Install AIGAIKAN Trainer.bat' first."
 }
 
 Remove-Item build, dist, release -Recurse -Force -ErrorAction SilentlyContinue
-& $conda.Source run --name $EnvironmentName python -m pytest tests
+& $python -m pytest tests
 if ($LASTEXITCODE -ne 0) {
     throw "Tests failed. Build cancelled."
 }
-& $conda.Source run --name $EnvironmentName python -m PyInstaller --noconfirm AnomalibTrainer.spec
+& $python -m PyInstaller --noconfirm AnomalibTrainer.spec
 if ($LASTEXITCODE -ne 0) {
     throw "PyInstaller build failed."
 }

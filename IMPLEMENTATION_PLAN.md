@@ -50,4 +50,4 @@
 - Results Graphs tab: score histogram with threshold, outcome tiles, ROC curve.
 - Image Explorer page: every image with ground truth, use and model result.
 - Compare Models page: train several models in a queue on the same split, compare them with charts, choose one with Use This Model.
-- Open: run the installer on a PC without Conda, on a CPU-only PC and on RTX 30/40-series hardware; a second untouched test set for confirming a model chosen by comparison; device choice for inference.
+- Open: run the installer on a second PC (since 0.8.0 it always uses `.venv`), on a CPU-only PC and on RTX 30/40-series hardware; a second untouched test set for confirming a model chosen by comparison; device choice for inference.

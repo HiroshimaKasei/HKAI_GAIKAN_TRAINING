@@ -48,6 +48,8 @@ class FrameJudgement:
     model_forward_ms: float | None = None
     postprocess_ms: float | None = None
     decision_ms: float | None = None
+    # Postprocessed anomaly map of the inspected area, only when it was asked for.
+    anomaly_map: np.ndarray | None = None
 
 
 def read_rgb(path: Path) -> np.ndarray:
@@ -97,6 +99,7 @@ def judge_frame(
     device: str,
     *,
     measure_phases: bool = False,
+    with_map: bool = False,
 ) -> FrameJudgement:
     """Return the decision score of one uint8 RGB frame.
 
@@ -129,22 +132,24 @@ def judge_frame(
         post_processor = getattr(model, "post_processor", None)
         output, postprocess_ms = run(lambda: post_processor(raw) if post_processor is not None else raw)
 
-        def decide() -> DecisionScore:
+        def decide() -> tuple[DecisionScore, np.ndarray | None]:
             single = len(prepared) == 1
             reconstructed = None
-            if plan.tiled or plan.preprocessing_contract_version == LEGACY_PREPROCESSING_CONTRACT_VERSION:
+            score_needs_map = plan.tiled or plan.preprocessing_contract_version == LEGACY_PREPROCESSING_CONTRACT_VERSION
+            if score_needs_map or with_map:
                 maps = _value(output, "anomaly_map")
                 reconstructed = pipeline.reconstruct_anomaly_maps(maps[index] for index in range(len(prepared)))
-            return resolve_decision_score(
+            decision = resolve_decision_score(
                 plan,
                 postprocessed_image_score=_scalar(_value(output, "pred_score")) if single else None,
                 raw_image_score=_scalar(_value(raw, "pred_score")) if single else None,
-                reconstructed_map=reconstructed,
+                reconstructed_map=reconstructed if score_needs_map else None,
                 preprocessing_pipeline=pipeline,
             )
+            return decision, reconstructed.anomaly_map if with_map and reconstructed is not None else None
 
         # Reading the score waits for the GPU, so a frame is only finished when its decision is known.
-        score, decision_ms = run(decide, on_device=False)
+        (score, anomaly_map), decision_ms = run(decide, on_device=False)
     return FrameJudgement(
         score=score,
         tile_count=len(prepared),
@@ -157,6 +162,7 @@ def judge_frame(
         model_forward_ms=model_forward_ms,
         postprocess_ms=postprocess_ms,
         decision_ms=decision_ms,
+        anomaly_map=anomaly_map,
     )
 
 
@@ -208,7 +214,7 @@ class RunFrameJudge:
         checkpoint_path = read_canonical_checkpoint(run_directory).path
         plan = read_verified_preprocessing_plan(run_directory)
         if plan is None:
-            raise ValueError("This run was made by an old version. Train the model again to test its speed.")
+            raise ValueError("This run was made by an old version. Train the model again.")
         pipeline = PreprocessingPipeline(read_verified_inspection_region(run_directory), plan)
         revision = ThresholdRevisionService.read_active_revision(run_directory)
         if revision is not None:
@@ -218,7 +224,7 @@ class RunFrameJudge:
             threshold = read_persisted_threshold(run_directory)
             semantic = str(read_persisted_threshold_metadata(run_directory).get("score_semantic", ""))
 
-        with TemporaryDirectory(prefix="aigaikan-speed-test-") as temporary:
+        with TemporaryDirectory(prefix="aigaikan-frame-judge-") as temporary:
             workspace = Path(temporary)
             components = AnomalibService().create_inference_components(config, workspace, plan)
             model = components["model"]
@@ -238,16 +244,20 @@ class RunFrameJudge:
         judge.direct_score = judge.judge(read_rgb(reference_image)).score.value
         if not scores_agree(reference_score, judge.direct_score):
             raise RuntimeError(
-                "The speed test does not reproduce the model's result "
-                f"({judge.direct_score:.6g} instead of {reference_score:.6g}), so its timing would be meaningless."
+                "Judging a single picture directly does not reproduce the model's result "
+                f"({judge.direct_score:.6g} instead of {reference_score:.6g}), so it is not used."
             )
         return judge
 
-    def judge(self, image_rgb: np.ndarray) -> FrameJudgement:
+    def judge(self, image_rgb: np.ndarray, with_map: bool = False) -> FrameJudgement:
         """Judge one frame; the score is compared with the threshold the run really uses."""
-        judgement = judge_frame(self.model, self.pipeline, image_rgb, self.device)
+        judgement = judge_frame(self.model, self.pipeline, image_rgb, self.device, with_map=with_map)
         require_matching_score_semantic(judgement.score, self.threshold_semantic)
         return judgement
+
+    def is_ng(self, judgement: FrameJudgement) -> bool:
+        """Apply the decision rule of the inference worker (``DECISION_COMPARATOR``)."""
+        return judgement.score.value >= self.threshold
 
 
 def _worker_score(
